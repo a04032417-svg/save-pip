@@ -1,1 +1,6 @@
-{"space":"VAST-AI/AniGen","calls":[]}
+{"space": "VAST-AI/AniGen", "calls": [
+ {"api": "/start_session", "args": []},
+ {"api": "/prepare_input_for_generation", "args": ["file:games/save-pip/assets/provided/boy_idle.png"], "tag": "prep"},
+ {"api": "/generate_preview", "args": [42, "ss_flow_solo", "slat_flow_auto", 7.5, 25, 3.0, 25, 1], "tag": "prev"},
+ {"api": "/extract_glb", "args": [2048, 0.95, true], "tag": "boy"}
+]}
