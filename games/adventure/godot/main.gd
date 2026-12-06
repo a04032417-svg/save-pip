@@ -31,16 +31,16 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0
 	env.sdfgi_enabled = true; env.ssao_enabled = true; env.ssil_enabled = true; env.ssr_enabled = true
 	env.glow_enabled = true; env.glow_intensity = 0.35
-	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.008; env.volumetric_fog_albedo = Color(0.9, 0.95, 1.0)
+	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.0025; env.volumetric_fog_albedo = Color(0.9, 0.95, 1.0)
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-28, -35, 0); sun.light_energy = 2.2
 	sun.light_color = Color(1.0, 0.95, 0.86); sun.shadow_enabled = true; sun.light_angular_distance = 0.6
 	sun.directional_shadow_max_distance = 60; add_child(sun)
 	# ground
-	var gm := StandardMaterial3D.new(); var g := PH + "aerial_grass_rock/"
-	gm.albedo_texture = tex(first(g, "Diffuse")); gm.normal_enabled = true; gm.normal_texture = tex(first(g, "nor_gl"))
-	gm.roughness_texture = tex(first(g, "Rough")); gm.uv1_scale = Vector3(40, 40, 1); gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var gm := StandardMaterial3D.new(); var g := PH + "aerial_grass_rock/textures"
+	gm.albedo_texture = tex(first(g, "_diff")); gm.normal_enabled = true; gm.normal_texture = tex(first(g, "nor_gl"))
+	gm.roughness_texture = tex(first(g, "_rough")); gm.uv1_scale = Vector3(60, 60, 1); gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var plane := PlaneMesh.new(); plane.size = Vector2(160, 160); plane.subdivide_width = 64; plane.subdivide_depth = 64
 	var ground := MeshInstance3D.new(); ground.mesh = plane; ground.material_override = gm; add_child(ground)
 	# props
