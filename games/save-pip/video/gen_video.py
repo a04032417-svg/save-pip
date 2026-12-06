@@ -48,7 +48,8 @@ def worker(gpu, mine):
     dtype = torch.bfloat16 if torch.cuda.get_device_capability(0)[0] >= 8 else torch.float16
     pipe = WanVACEPipeline.from_pretrained(mid, vae=vae, torch_dtype=dtype)
     pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config, flow_shift=3.0)
-    pipe.enable_model_cpu_offload()
+    # streams weights layer by layer: the umt5-xxl text encoder alone (~11 GB) filled the 15 GB T4 with whole-model offload
+    pipe.enable_sequential_cpu_offload()
     try: pipe.vae.enable_tiling()
     except Exception as e: say('vae tiling unavailable', repr(e)[:120])
     say('gpu', gpu, 'loaded', torch.cuda.get_device_name(0))
@@ -95,11 +96,15 @@ def sheet(frames, key):
 if __name__ == '__main__':
     if len(sys.argv) > 1:  # child process: python gen_video.py <gpu> <job-indices>
         g = int(sys.argv[1]); idx = [int(x) for x in sys.argv[2].split(',') if x]
-        worker(g, [jobs()[i] for i in idx]); sys.exit(0)
+        try: worker(g, [jobs()[i] for i in idx])
+        except BaseException as e:
+            import traceback; say('WORKER CRASH', g, repr(e)[:300], traceback.format_exc()[-600:]); raise
+        sys.exit(0)
     subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'diffusers>=0.35.1', 'transformers>=4.49', 'accelerate', 'ftfy', 'imageio', 'imageio-ffmpeg', 'rembg>=2.0.62', 'onnxruntime-gpu'], check=False)
     import torch
-    n = max(1, torch.cuda.device_count()); J = jobs(); say('gpus', n, 'jobs', len(J))
+    # one worker: each worker holds the whole pipeline in RAM (~15 GB); two of them exceeded Kaggle's ~29 GB and one died silently
+    n = 1; J = jobs(); say('gpus', torch.cuda.device_count(), 'workers', n, 'jobs', len(J))
     procs = [subprocess.Popen([sys.executable, __file__, str(g), ','.join(str(i) for i in range(len(J)) if i % n == g)]) for g in range(n)]
-    for p in procs: p.wait()
+    for g, p in enumerate(procs): p.wait(); say('worker', g, 'exit code', p.returncode)
     files = sorted(os.listdir(OUT)); json.dump({'files': files, 'seconds': int(time.time() - T0)}, open(f'{OUT}/manifest.json', 'w'), indent=1)
     say('done', len(files))
