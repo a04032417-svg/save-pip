@@ -1,0 +1,19 @@
+# Poly Haven (CC0) assets for the 3D rebuild: "<id> <resolution>". Unknown ids are reported as FAILED.
+# world 1 - sunny meadow
+meadow_2 2k
+kloofendal_48d_partly_cloudy_puresky 2k
+aerial_grass_rock 1k
+forrest_ground_01 1k
+island_tree_01 1k
+tree_small_02 1k
+shrub_01 1k
+dandelion_01 1k
+boulder_01 1k
+rock_moss_set_01 1k
+# world 2 - canyon
+goegap 2k
+red_sand 1k
+coast_sand_rocks_02 1k
+# world 3 - night forest
+moonless_golf 2k
+forest_leaves_02 1k
