@@ -1,7 +1,8 @@
 """Reliable clock for the projects, on Modal (GitHub's scheduler skipped most runs, and the private repo's free
 Actions minutes ran out). Every 20 minutes:
   1. asks GitHub to run this repo's `keeper` workflow (public repo: Actions minutes are free);
-  2. runs one PATROLL controller cycle of the private repo (research/patroll/cycle.sh) here on Modal CPU.
+  2. runs one cycle of the private repo's own controller (ops/cycle.sh) here on Modal CPU; its output stays in
+     Modal's private logs.
 Needs the Modal secret "ci" with GITHUB_TOKEN (fine-grained: contents + actions read/write on save-pip and
 commerce-intel), KAGGLE_API_TOKEN and GEMINI_API_KEY. Deployed by .github/workflows/deploy-ticker.yml."""
 import os
@@ -35,10 +36,10 @@ def tick():
     if c.returncode:
         _say("clone failed:", c.stderr.replace(tok, "***")[-300:])
         return
-    p = subprocess.run(["bash", "research/patroll/cycle.sh"], cwd=d, capture_output=True, text=True,
+    p = subprocess.run(["bash", "ops/cycle.sh"], cwd=d, capture_output=True, text=True,
                        env={**os.environ, "PT_CACHE": "/tmp/ptc"})
     out = (p.stdout + p.stderr).replace(tok, "***")
-    _say("patroll cycle exit", p.returncode)
+    _say("private cycle exit", p.returncode)
     _say(out[-3000:])
 
 
