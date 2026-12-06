@@ -103,6 +103,46 @@
    "touches_edge": false,
    "area": 0.127,
    "source": "provided"
+  },
+  "boy_happy": {
+   "file": "boy_happy.png",
+   "w": 333,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.488,
+   "source": "provided"
+  },
+  "boy_surprised": {
+   "file": "boy_surprised.png",
+   "w": 167,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.237,
+   "source": "provided"
+  },
+  "girl_happy": {
+   "file": "girl_happy.png",
+   "w": 261,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.371,
+   "source": "provided"
+  },
+  "girl_scared": {
+   "file": "girl_scared.png",
+   "w": 334,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.427,
+   "source": "provided"
+  },
+  "girl_surprised": {
+   "file": "girl_surprised.png",
+   "w": 168,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.262,
+   "source": "provided"
   }
  },
  "backgrounds": {
@@ -132,10 +172,15 @@
   "bg_w1",
   "bg_w2",
   "bg_w3",
+  "boy_happy",
   "boy_idle",
   "boy_scared",
+  "boy_surprised",
   "fan",
+  "girl_happy",
   "girl_idle",
+  "girl_scared",
+  "girl_surprised",
   "hive",
   "plank",
   "rock_0",
