@@ -6,7 +6,13 @@
    "h": 560,
    "touches_edge": false,
    "area": 0.282,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.5056,
+    0.0589,
+    0.3966,
+    0.0
+   ]
   },
   "girl_idle": {
    "file": "girl_idle.png",
@@ -14,7 +20,13 @@
    "h": 560,
    "touches_edge": false,
    "area": 0.278,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.5202,
+    0.0554,
+    0.4277,
+    0.0
+   ]
   },
   "boy_scared": {
    "file": "boy_scared.png",
@@ -22,7 +34,13 @@
    "h": 470,
    "touches_edge": false,
    "area": 0.288,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.5245,
+    0.1191,
+    0.4612,
+    0.0
+   ]
   },
   "ball": {
    "file": "ball.png",
@@ -110,7 +128,13 @@
    "h": 560,
    "touches_edge": false,
    "area": 0.488,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.509,
+    0.1268,
+    0.2072,
+    0.0
+   ]
   },
   "boy_surprised": {
    "file": "boy_surprised.png",
@@ -118,7 +142,13 @@
    "h": 560,
    "touches_edge": false,
    "area": 0.237,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.491,
+    0.0554,
+    0.4671,
+    0.0
+   ]
   },
   "girl_happy": {
    "file": "girl_happy.png",
@@ -126,7 +156,13 @@
    "h": 560,
    "touches_edge": false,
    "area": 0.371,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.4808,
+    0.1643,
+    0.2261,
+    0.0
+   ]
   },
   "girl_scared": {
    "file": "girl_scared.png",
@@ -134,7 +170,13 @@
    "h": 560,
    "touches_edge": false,
    "area": 0.427,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.6888,
+    0.1082,
+    0.3174,
+    0.175
+   ]
   },
   "girl_surprised": {
    "file": "girl_surprised.png",
@@ -142,7 +184,13 @@
    "h": 560,
    "touches_edge": false,
    "area": 0.262,
-   "source": "provided"
+   "source": "provided",
+   "head": [
+    0.5149,
+    0.0518,
+    0.4702,
+    0.0
+   ]
   },
   "butterfly": {
    "file": "butterfly.png",
@@ -166,6 +214,30 @@
    "h": 128,
    "touches_edge": false,
    "area": 0.236,
+   "source": "provided"
+  },
+  "hat_bow": {
+   "file": "hat_bow.png",
+   "w": 190,
+   "h": 200,
+   "touches_edge": false,
+   "area": 0.611,
+   "source": "provided"
+  },
+  "hat_cap": {
+   "file": "hat_cap.png",
+   "w": 256,
+   "h": 244,
+   "touches_edge": false,
+   "area": 0.305,
+   "source": "provided"
+  },
+  "hat_flower": {
+   "file": "hat_flower.png",
+   "w": 256,
+   "h": 172,
+   "touches_edge": false,
+   "area": 0.517,
    "source": "provided"
   }
  },
@@ -207,6 +279,9 @@
   "girl_scared",
   "girl_surprised",
   "hand",
+  "hat_bow",
+  "hat_cap",
+  "hat_flower",
   "hive",
   "plank",
   "rock_0",
