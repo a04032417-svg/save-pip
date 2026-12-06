@@ -13,7 +13,8 @@ SRC, OUT = HERE / "provided", HERE / "out"
 OUT.mkdir(exist_ok=True)
 SIDE = {"bee": 192, "bee_big": 224, "bee_sneaky": 192, "hive": 320, "rock_0": 256, "rock_1": 256, "ball": 256,
         "plank": 512, "fan": 256, "seed": 160,
-        "butterfly": 128, "spike": 128, "hand": 160}
+        "butterfly": 128, "spike": 128, "hand": 160,
+        "hat_cap": 256, "hat_flower": 256, "hat_crown": 256, "hat_wizard": 256, "hat_bow": 200}
 KIDS = [f"{k}_{p}" for k in ("boy", "girl") for p in ("idle", "scared", "happy", "surprised")]
 
 
@@ -38,6 +39,35 @@ def cutout(img, side, sess):
     c = rgba.crop(box)
     c.thumbnail((side, side), Image.LANCZOS)
     return c, meta
+
+
+def head_of(c):
+    """Where the child's head is in a cutout, so hats can sit on it: [face centre x, face top y, face width] as
+    fractions of the sprite, plus the head tilt in radians. Tries upright first, then small rotations (a child
+    looking up has a tilted face). None when no face is found (the game then shows no hat for that pose)."""
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return None
+    from math import cos, sin, radians
+    W, H = c.size
+    bg = Image.new("RGB", c.size, (255, 255, 255))
+    bg.paste(c, mask=c.split()[-1])
+    cas = [cv2.CascadeClassifier(cv2.data.haarcascades + f) for f in
+           ("haarcascade_frontalface_alt2.xml", "haarcascade_frontalface_default.xml")]
+    for a in (0, 10, -10, 20, -20, 30, -30):
+        g = cv2.cvtColor(np.array(bg.rotate(a, fillcolor=(255, 255, 255)) if a else bg), cv2.COLOR_RGB2GRAY)
+        found = [f for cc in cas if not cc.empty() for f in cc.detectMultiScale(g, 1.05, 3, minSize=(W // 12, W // 12))]
+        found = [f for f in found if f[1] + f[3] / 2 < H * 0.5]
+        if not found:
+            continue
+        x, y, w, h = max(found, key=lambda f: f[2])
+        r = radians(a)
+        dx, dy = x + w / 2 - W / 2, y - H / 2  # top-centre of the face box, relative to the image centre
+        ox, oy = dx * cos(r) - dy * sin(r) + W / 2, dx * sin(r) + dy * cos(r) + H / 2
+        return [round(float(ox) / W, 4), round(float(oy) / H, 4), round(float(w) / W, 4), round(float(r), 3)]
+    return None
 
 
 def seamless(img, n=512):
@@ -86,6 +116,11 @@ def main():
                 continue
             c.save(OUT / f"{key}.png")
             m["sprites"][key] = {"file": f"{key}.png", "w": c.width, "h": c.height, **meta, "source": "provided"}
+            if key in KIDS:
+                hd = head_of(c)
+                if hd:
+                    m["sprites"][key]["head"] = hd
+                print("compose: head", key, hd)
         else:
             print("compose: unknown key", key)
             continue

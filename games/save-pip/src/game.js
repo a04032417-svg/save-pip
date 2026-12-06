@@ -184,7 +184,7 @@ function musicTick(dt, world, intensity) {
 }
 
 // ---------------- photoreal assets (optional; game falls back to vector art) ----------------
-const ART = { img: {}, ok: false };
+const ART = { img: {}, head: {}, ok: false };
 async function loadArt() {
   try {
     let man = null, src = (f) => 'assets/' + f;
@@ -192,7 +192,7 @@ async function loadArt() {
     else { const r = await fetch('assets/manifest.json'); if (r.ok) man = await r.json(); }
     if (!man) return;
     const want = [];
-    for (const k in man.sprites) want.push([k, man.sprites[k].file]);
+    for (const k in man.sprites) { want.push([k, man.sprites[k].file]); if (man.sprites[k].head) ART.head[k] = man.sprites[k].head; }
     for (const k in man.textures) want.push(['tx_' + k, man.textures[k]]);
     for (const k in man.backgrounds) want.push(['bg_' + k, man.backgrounds[k][0]]);
     await Promise.all(want.map(([k, f]) => new Promise((res) => { const im = new Image(); im.onload = () => { ART.img[k] = im; res(); }; im.onerror = () => res(); im.src = src(f); })));
@@ -205,7 +205,11 @@ function drawKid(x, footY, pose, flip, t, dance) {
   const im = kidSprite(pose); if (!im) return false;
   const h = (HERO_HH * 2 + HERO_R * 2) * S * (pose === 'scared' ? 0.92 : 1.08), w = h * im.width / im.height, br = 1 + Math.sin(t * 2.4) * 0.008;
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(x, footY, w * 0.42, h * 0.045, 0, 0, TAU); ctx.fill();
-  ctx.save(); ctx.translate(x, footY); ctx.rotate(dance); ctx.scale(flip ? -1 : 1, br); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+  ctx.save(); ctx.translate(x, footY); ctx.rotate(dance); ctx.scale(flip ? -1 : 1, br); ctx.drawImage(im, -w / 2, -h, w, h);
+  // the hat the player unlocked with golden seeds, placed on the face found in this pose (manifest "head")
+  const hk = HATS[save.hat], hi = hk && hk !== 'none' && ART.img['hat_' + hk], hd = ART.head[save.kid + '_' + pose], fit = HAT_FIT[hk];
+  if (hi && hd && fit) { const fw = hd[2] * w, hw = fw * fit[0], hh = hw * hi.height / hi.width; ctx.translate(-w / 2 + hd[0] * w, -h + hd[1] * h); ctx.rotate(hd[3] || 0); ctx.drawImage(hi, -hw / 2 + fit[2] * fw, fit[1] * fw - hh, hw, hh); }
+  ctx.restore();
   return true;
 }
 function drawSprite(key, x, y, w, ang, flipX) {
@@ -440,6 +444,8 @@ const rockVel = new Map();
 let ghost = null, ghostFor = -1, idleT = 0, replay = null, mainSim = null, leafGone = false, bubble = null, emojiT = 0;
 const seedCount = () => Object.keys(save.seeds).length;
 const HATS = ['none', 'cap', 'flower', 'crown', 'wizard', 'bow'];
+// hat size and seat, in face widths: [width, bottom edge below the face top, sideways shift]
+const HAT_FIT = { cap: [1.35, 0.18, 0], flower: [1.45, 0.08, 0], crown: [0.9, -0.3, 0], wizard: [1.5, 0.12, 0], bow: [0.7, -0.25, 0.4] };
 const hatsUnlocked = () => Math.min(HATS.length, 1 + Math.floor(seedCount() / 3));
 function loadLevel(i) {
   if (i !== li) { ghost = null; }
