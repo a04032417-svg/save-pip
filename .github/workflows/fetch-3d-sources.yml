@@ -19,21 +19,23 @@ jobs:
           set -u
           mkdir -p out
           # Poly Haven catalogue (small JSON lists)
-          for t in hdris textures models; do curl -sfL "https://api.polyhaven.com/assets?t=$t" -o out/ph_$t.json || echo "list $t failed"; done
+          for t in hdris textures models; do curl -sfL -A "save-pip-3d-build/1.0" "https://api.polyhaven.com/assets?t=$t" -o out/ph_$t.json || echo "list $t failed"; done
           # chosen Poly Haven assets: "<id> <res>" per line, e.g. "meadow_2 2k"
           if [ -f games/save-pip-3d/polyhaven.txt ]; then
             python3 - <<'EOF'
           import json, os, urllib.request, zipfile
           out = 'out/ph'; os.makedirs(out, exist_ok=True)
+          UA = {'User-Agent': 'save-pip-3d-build/1.0 (github.com/a04032417-svg/save-pip)'}  # Poly Haven refuses requests without one
+          def fetch(u): return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=120)
           def get(u, p):
               os.makedirs(os.path.dirname(p), exist_ok=True)
-              urllib.request.urlretrieve(u, p)
+              open(p, 'wb').write(fetch(u).read())
           for line in open('games/save-pip-3d/polyhaven.txt'):
               line = line.split('#')[0].split()
               if not line: continue
               aid, res = line[0], (line[1] if len(line) > 1 else '1k')
               try:
-                  f = json.load(urllib.request.urlopen(f'https://api.polyhaven.com/files/{aid}'))
+                  f = json.load(fetch(f'https://api.polyhaven.com/files/{aid}'))
                   d = f'{out}/{aid}'
                   if 'hdri' in f:
                       get(f['hdri'][res]['hdr']['url'], f'{d}/{aid}_{res}.hdr')
