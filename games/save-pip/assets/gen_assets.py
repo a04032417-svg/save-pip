@@ -139,8 +139,25 @@ def best_kid(prompt, seeds, **kw):
         score = (0 if meta['touches_edge'] else 1) + min(meta['area'], 0.45)
         if best is None or score > best[2]: best = (c, meta, score)
     return best
+def provided(key):
+    """A ready-made photo (e.g. from ChatGPT) committed in assets/provided/ wins over generating one."""
+    import io, urllib.request
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'provided', f'{key}.png')
+    try:
+        if os.path.exists(p): return Image.open(p).convert('RGB')
+        u = f'https://raw.githubusercontent.com/a04032417-svg/save-pip/main/games/save-pip/assets/provided/{key}.png'
+        return Image.open(io.BytesIO(urllib.request.urlopen(u, timeout=30).read())).convert('RGB')
+    except Exception:
+        return None
 refs = {}
 for kid, desc in KIDS.items():
+    pr = None if TEST else provided(f'{kid}_idle')
+    if pr is not None:   # the same face is then carried into every pose by IP-Adapter
+        c, meta = cutout(pr, 560)
+        if c is not None:
+            c.save(f'{OUT}/{kid}_idle.png'); manifest['sprites'][f'{kid}_idle'] = {'file': f'{kid}_idle.png', 'w': c.width, 'h': c.height, **meta, 'source': 'provided'}
+            bg = Image.new('RGB', c.size, (200, 200, 200)); bg.paste(c, mask=c.split()[-1]); refs[kid] = bg
+            say('kid ref provided', kid); continue
     b = best_kid(f'{desc}, standing, facing the camera, smiling, arms relaxed, {STYLE}', [400, 401, 402, 403][:2 * N])
     if not b: say('kid ref failed', kid); continue
     b[0].save(f'{OUT}/{kid}_idle.png'); manifest['sprites'][f'{kid}_idle'] = {'file': f'{kid}_idle.png', 'w': b[0].width, 'h': b[0].height, **b[1]}

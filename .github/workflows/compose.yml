@@ -1,0 +1,25 @@
+name: compose
+# Turns ready-made photos in games/save-pip/assets/provided/ into game art on CPU (cutouts, tiling, manifest).
+on:
+  workflow_dispatch:
+  push:
+    paths: ['games/save-pip/assets/provided/**', 'games/save-pip/assets/compose.py']
+permissions: {contents: write}
+concurrency: {group: compose, cancel-in-progress: false}
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q "rembg>=2.0.62" onnxruntime pillow
+      - run: python games/save-pip/assets/compose.py
+      - name: Commit
+        run: |
+          git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
+          git add -A games/save-pip/assets
+          git diff --cached --quiet && exit 0
+          git commit -qm "compose: art from provided photos [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
