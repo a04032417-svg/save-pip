@@ -201,9 +201,12 @@ async function loadArt() {
 }
 function makeGrain() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = 110 + Math.random() * 145; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; }
 // a hat is never pasted on top of a photo: it shows only when the child was photographed wearing it (e.g. girl_scared_cap)
-const kidSprite = (pose) => { const hk = HATS[save.hat]; return (hk && hk !== 'none' && ART.img[`${save.kid}_${pose}_${hk}`]) || ART.img[`${save.kid}_${pose}`] || ART.img[`${save.kid}_idle`]; };
-function drawKid(x, footY, pose, flip, t, dance) {
-  const im = kidSprite(pose); if (!im) return false;
+// In play the hat is used only once all four poses exist with it, so it never vanishes when the pose changes.
+const POSES = ['idle', 'scared', 'happy', 'surprised'];
+const hatFor = (menu) => { const hk = HATS[save.hat]; if (!hk || hk === 'none') return null; return (menu ? ART.img[`${save.kid}_idle_${hk}`] : POSES.every((p) => ART.img[`${save.kid}_${p}_${hk}`])) ? hk : null; };
+const kidSprite = (pose, menu) => { const hk = hatFor(menu); return (hk && ART.img[`${save.kid}_${pose}_${hk}`]) || ART.img[`${save.kid}_${pose}`] || ART.img[`${save.kid}_idle`]; };
+function drawKid(x, footY, pose, flip, t, dance, menu) {
+  const im = kidSprite(pose, menu); if (!im) return false;
   const h = (HERO_HH * 2 + HERO_R * 2) * S * (pose === 'scared' ? 0.92 : 1.08), w = h * im.width / im.height, br = 1 + Math.sin(t * 2.4) * 0.008;
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(x, footY, w * 0.42, h * 0.045, 0, 0, TAU); ctx.fill();
   ctx.save(); ctx.translate(x, footY); ctx.rotate(dance); ctx.scale(flip ? -1 : 1, br); ctx.drawImage(im, -w / 2, -h, w, h);
@@ -787,7 +790,7 @@ function renderMenu() {
       ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(x, gy - hgt, 2.4 * UI, 0, TAU); ctx.fill();
     }
     const bob = Math.sin(clock * 2.2) * 6 * UI, py = VH * 0.86 - 46 * UI + bob * 0.3;
-    if (ART.ok) { const S0 = S; S = 110 * UI / (HERO_HH * 2 + HERO_R * 2); drawKid(cx, VH * 0.86 + 4, 'idle', false, clock, 0); S = S0; }
+    if (ART.ok) { const S0 = S; S = 110 * UI / (HERO_HH * 2 + HERO_R * 2); drawKid(cx, VH * 0.86 + 4, 'idle', false, clock, 0, true); S = S0; }
     else drawPip(cx, py, 44 * UI, 'idle', { x: Math.sin(clock * 0.7), y: 0.2 }, clock, Math.max(0, Math.sin(clock * 2.2)) * 0.05, { hat: HATS[save.hat] || 'none' });
     if (ART.ok) { const kn = KIDS[LANG] || KIDS.en; ['boy', 'girl'].forEach((k, i) => button('kid' + k, cx + (i ? 1 : -1) * 70 * UI * (RTL() ? -1 : 1), VH * 0.6 + 70 * UI, 120 * UI, 44 * UI, save.kid === k ? (k === 'girl' ? '#ff6fae' : '#4a90ff') : '#9aa0b4', kn[i], () => { save.kid = k; persist(); })); }
     if (hatsUnlocked() > 1) { buttons.push({ x: cx - 50 * UI, y: py - 60 * UI, w: 100 * UI, h: 110 * UI, onTap: () => { save.hat = (save.hat + 1) % hatsUnlocked(); persist(); burst(cx, py - 40 * UI, '#ffd23f', 10, 160); } }); }
