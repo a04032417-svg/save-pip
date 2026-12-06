@@ -167,6 +167,86 @@
    "touches_edge": false,
    "area": 0.236,
    "source": "provided"
+  },
+  "boy_idle_bow": {
+   "file": "boy_idle_bow.png",
+   "w": 181,
+   "h": 560,
+   "touches_edge": true,
+   "area": 0.257,
+   "source": "provided"
+  },
+  "boy_idle_cap": {
+   "file": "boy_idle_cap.png",
+   "w": 180,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.281,
+   "source": "provided"
+  },
+  "boy_idle_crown": {
+   "file": "boy_idle_crown.png",
+   "w": 177,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.274,
+   "source": "provided"
+  },
+  "boy_idle_flower": {
+   "file": "boy_idle_flower.png",
+   "w": 179,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.281,
+   "source": "provided"
+  },
+  "boy_idle_wizard": {
+   "file": "boy_idle_wizard.png",
+   "w": 156,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.245,
+   "source": "provided"
+  },
+  "girl_idle_bow": {
+   "file": "girl_idle_bow.png",
+   "w": 171,
+   "h": 560,
+   "touches_edge": true,
+   "area": 0.339,
+   "source": "provided"
+  },
+  "girl_idle_cap": {
+   "file": "girl_idle_cap.png",
+   "w": 174,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.334,
+   "source": "provided"
+  },
+  "girl_idle_crown": {
+   "file": "girl_idle_crown.png",
+   "w": 173,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.338,
+   "source": "provided"
+  },
+  "girl_idle_flower": {
+   "file": "girl_idle_flower.png",
+   "w": 173,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.332,
+   "source": "provided"
+  },
+  "girl_idle_wizard": {
+   "file": "girl_idle_wizard.png",
+   "w": 151,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.294,
+   "source": "provided"
   }
  },
  "backgrounds": {
@@ -198,12 +278,22 @@
   "bg_w3",
   "boy_happy",
   "boy_idle",
+  "boy_idle_bow",
+  "boy_idle_cap",
+  "boy_idle_crown",
+  "boy_idle_flower",
+  "boy_idle_wizard",
   "boy_scared",
   "boy_surprised",
   "butterfly",
   "fan",
   "girl_happy",
   "girl_idle",
+  "girl_idle_bow",
+  "girl_idle_cap",
+  "girl_idle_crown",
+  "girl_idle_flower",
+  "girl_idle_wizard",
   "girl_scared",
   "girl_surprised",
   "hand",
