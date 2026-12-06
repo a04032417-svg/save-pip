@@ -41,7 +41,7 @@ jobs:
             rm -rf /tmp/o && kaggle kernels output qaysaldharif/$k -p /tmp/o > /dev/null 2>&1 || return 0
             mkdir -p "$dst" && cp -r /tmp/o/$src/* "$dst"/ 2>/dev/null; cp /tmp/o/contact.jpg games/save-pip/assets/ 2>/dev/null || true
             [ -f "$dst/manifest.json" ] && echo "$k" > "$dst/SOURCE"; return 0; }
-          if [ ! -f games/save-pip/assets/out/manifest.json ] && [ -z "${MODAL_TOKEN_ID:-}" ]; then
+          if [ ! -f games/save-pip/assets/out/manifest.json ] && [ ! -f games/save-pip/MODAL_GPU_OK ]; then
             s=$(kaggle kernels status qaysaldharif/save-pip-assets-cpu 2>&1 || true)
             case "$s" in *RUNNING*|*QUEUED*|*COMPLETE*) ;;
               *) GPU=0 bash games/save-pip/kaggle_push.sh save-pip-assets-cpu games/save-pip/assets/gen_assets.py \
@@ -53,7 +53,9 @@ jobs:
           mstart() { modal deploy games/save-pip/modal_app.py > /tmp/mdeploy.log 2>&1 || { tail -5 /tmp/mdeploy.log; return 1; }
                      python -c "import modal; modal.Function.from_name('save-pip', '$1').spawn()"; }
           mget() { rm -rf /tmp/m && mkdir /tmp/m && modal volume get save-pip "$1" /tmp/m > /dev/null 2>&1; }
-          if [ -n "${MODAL_TOKEN_ID:-}" ] && [ ! -f games/save-pip/assets/out/manifest.json ]; then
+          # Modal GPUs need a payment method on the account (seen: "Please add a payment method to use T4 GPU functions");
+          # create games/save-pip/MODAL_GPU_OK once one is added
+          if [ -n "${MODAL_TOKEN_ID:-}" ] && [ -f games/save-pip/MODAL_GPU_OK ] && [ ! -f games/save-pip/assets/out/manifest.json ]; then
             l=$(mls art); echo "modal art: $(echo "$l" | tr '\n' ' ' | cut -c1-200)"
             if echo "$l" | grep -q DONE && mget art; then
               m=$(find /tmp/m -name manifest.json | head -1)
