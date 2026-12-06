@@ -41,8 +41,6 @@ jobs:
             rm -rf /tmp/o && kaggle kernels output qaysaldharif/$k -p /tmp/o > /dev/null 2>&1 || return 0
             mkdir -p "$dst" && cp -r /tmp/o/$src/* "$dst"/ 2>/dev/null; cp /tmp/o/contact.jpg games/save-pip/assets/ 2>/dev/null || true
             [ -f "$dst/manifest.json" ] && echo "$k" > "$dst/SOURCE"; return 0; }
-          echo "patroll-judge: $(kaggle kernels status qaysaldharif/patroll-judge 2>&1 || true)"
-          kaggle quota 2>&1 | sed 's/^/quota: /' || true
           if [ ! -f games/save-pip/assets/out/manifest.json ] && [ -z "${MODAL_TOKEN_ID:-}" ]; then
             s=$(kaggle kernels status qaysaldharif/save-pip-assets-cpu 2>&1 || true)
             case "$s" in *RUNNING*|*QUEUED*|*COMPLETE*) ;;

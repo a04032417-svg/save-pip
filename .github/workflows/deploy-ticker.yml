@@ -1,0 +1,27 @@
+name: deploy-ticker
+# Deploys the 20-minute Modal clock (ticker/modal_ticker.py) and starts one run now. The run's output stays in Modal's
+# private logs: this repo is public, and the PATROLL cycle output is confidential, so it is never streamed here.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ticker/**', '.github/workflows/deploy-ticker.yml']
+permissions: {contents: read}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODAL_TOKEN_ID: "${{ secrets.MODAL_TOKEN_ID }}"
+      MODAL_TOKEN_SECRET: "${{ secrets.MODAL_TOKEN_SECRET }}"
+      MODAL_ONE: "${{ secrets.MODAL || secrets.MODEL }}"
+    steps:
+      - uses: actions/checkout@v4
+      - run: python games/save-pip/modal_token.py
+      - run: pip install -q modal
+      - name: Deploy and run once
+        run: |
+          [ -n "$MODAL_TOKEN_ID" ] || { echo "no usable Modal token yet"; exit 1; }
+          modal secret list | grep -qw ci || { echo "Modal secret 'ci' is missing (GITHUB_TOKEN, KAGGLE_API_TOKEN, GEMINI_API_KEY)"; exit 1; }
+          modal deploy ticker/modal_ticker.py > /tmp/deploy.log 2>&1 || { tail -5 /tmp/deploy.log; exit 1; }
+          echo "ticker deployed"
+          python -c "import modal; modal.Function.from_name('ticker', 'tick').spawn(); print('one run started')"
