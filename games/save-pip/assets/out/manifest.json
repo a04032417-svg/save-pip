@@ -95,6 +95,14 @@
    "touches_edge": false,
    "area": 0.444,
    "source": "provided"
+  },
+  "seed": {
+   "file": "seed.png",
+   "w": 160,
+   "h": 74,
+   "touches_edge": false,
+   "area": 0.127,
+   "source": "provided"
   }
  },
  "backgrounds": {
@@ -108,7 +116,14 @@
    "bg_w3_0.jpg"
   ]
  },
- "textures": {},
+ "textures": {
+  "w1_soil": "tx_w1_soil.jpg",
+  "w1_top": "tx_w1_top.jpg",
+  "w2_soil": "tx_w2_soil.jpg",
+  "w2_top": "tx_w2_top.jpg",
+  "w3_soil": "tx_w3_soil.jpg",
+  "w3_top": "tx_w3_top.jpg"
+ },
  "provided": [
   "ball",
   "bee",
@@ -124,6 +139,13 @@
   "hive",
   "plank",
   "rock_0",
-  "rock_1"
+  "rock_1",
+  "seed",
+  "tx_w1_soil",
+  "tx_w1_top",
+  "tx_w2_soil",
+  "tx_w2_top",
+  "tx_w3_soil",
+  "tx_w3_top"
  ]
 }
