@@ -1,0 +1,46 @@
+name: anigen-test
+# Tests AniGen (MIT, VAST-AI) on a kid photo through its public Hugging Face Space and stores the rigged GLB.
+on:
+  workflow_dispatch:
+  push:
+    paths: [games/save-pip-3d/anigen/request.json, .github/workflows/anigen-test.yml]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q gradio_client
+      - name: AniGen
+        run: |
+          mkdir -p games/save-pip-3d/anigen/out
+          python3 - <<'PY' 2>&1 | tee games/save-pip-3d/anigen/out/log.txt
+          import json, shutil, os, traceback
+          from gradio_client import Client, handle_file
+          req = json.load(open('games/save-pip-3d/anigen/request.json'))
+          c = Client(req.get('space', 'VAST-AI/AniGen'))
+          api = c.view_api(return_format='dict', print_info=False)
+          json.dump(api, open('games/save-pip-3d/anigen/out/api.json', 'w'), indent=1, default=str)
+          print('endpoints', list(api.get('named_endpoints', {})))
+          for call in req.get('calls', []):
+              try:
+                  args = [handle_file(a[5:]) if isinstance(a, str) and a.startswith('file:') else a for a in call['args']]
+                  res = c.predict(*args, api_name=call['api'])
+                  print('result', call['api'], str(res)[:800])
+                  items = res if isinstance(res, (list, tuple)) else [res]
+                  for i, it in enumerate(items):
+                      p = it.get('value') if isinstance(it, dict) else it
+                      if isinstance(p, dict): p = p.get('path') or p.get('name')
+                      if isinstance(p, str) and os.path.exists(p):
+                          shutil.copy(p, f"games/save-pip-3d/anigen/out/{call.get('tag','r')}_{i}{os.path.splitext(p)[1]}")
+              except Exception:
+                  print('FAILED', call['api']); traceback.print_exc()
+          PY
+      - name: Commit
+        run: |
+          git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
+          git add games/save-pip-3d/anigen/out && git commit -qm "anigen: results [skip ci]" && git pull -q --rebase && git push -q || echo "nothing to commit"
