@@ -143,6 +143,30 @@
    "touches_edge": false,
    "area": 0.262,
    "source": "provided"
+  },
+  "butterfly": {
+   "file": "butterfly.png",
+   "w": 128,
+   "h": 70,
+   "touches_edge": false,
+   "area": 0.367,
+   "source": "provided"
+  },
+  "hand": {
+   "file": "hand.png",
+   "w": 62,
+   "h": 160,
+   "touches_edge": true,
+   "area": 0.296,
+   "source": "provided"
+  },
+  "spike": {
+   "file": "spike.png",
+   "w": 60,
+   "h": 128,
+   "touches_edge": false,
+   "area": 0.236,
+   "source": "provided"
   }
  },
  "backgrounds": {
@@ -176,16 +200,19 @@
   "boy_idle",
   "boy_scared",
   "boy_surprised",
+  "butterfly",
   "fan",
   "girl_happy",
   "girl_idle",
   "girl_scared",
   "girl_surprised",
+  "hand",
   "hive",
   "plank",
   "rock_0",
   "rock_1",
   "seed",
+  "spike",
   "tx_w1_soil",
   "tx_w1_top",
   "tx_w2_soil",
