@@ -445,7 +445,7 @@ let ghost = null, ghostFor = -1, idleT = 0, replay = null, mainSim = null, leafG
 const seedCount = () => Object.keys(save.seeds).length;
 const HATS = ['none', 'cap', 'flower', 'crown', 'wizard', 'bow'];
 // hat size and seat, in face widths: [width, bottom edge below the face top, sideways shift]
-const HAT_FIT = { cap: [1.25, 0.42, 0], flower: [1.35, 0.36, 0], crown: [0.9, 0.05, 0], wizard: [1.45, 0.4, 0], bow: [0.62, 0.0, 0.33] };
+const HAT_FIT = { cap: [1.02, 0.4, 0], flower: [1.12, 0.3, 0], crown: [0.7, 0.05, 0], wizard: [1.15, 0.38, 0], bow: [0.44, 0.06, 0.34] };
 const hatsUnlocked = () => Math.min(HATS.length, 1 + Math.floor(seedCount() / 3));
 function loadLevel(i) {
   if (i !== li) { ghost = null; }
