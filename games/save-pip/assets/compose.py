@@ -12,7 +12,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 SRC, OUT = HERE / "provided", HERE / "out"
 OUT.mkdir(exist_ok=True)
 SIDE = {"bee": 192, "bee_big": 224, "bee_sneaky": 192, "hive": 320, "rock_0": 256, "rock_1": 256, "ball": 256,
-        "plank": 512, "fan": 256, "seed": 160}
+        "plank": 512, "fan": 256, "seed": 160,
+        "butterfly": 128, "spike": 128, "hand": 160}
 KIDS = [f"{k}_{p}" for k in ("boy", "girl") for p in ("idle", "scared", "happy", "surprised")]
 
 

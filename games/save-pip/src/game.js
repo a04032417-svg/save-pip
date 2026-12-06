@@ -298,6 +298,7 @@ function buildStatic(level) {
     const ax = sx(s.x1), ay = sy(s.y1), bx = sx(s.x2), by = sy(s.y2), n = Math.max(3, Math.round(Math.hypot(bx - ax, by - ay) / (0.22 * S)));
     for (let i = 0; i < n; i++) {
       const x0 = lerp(ax, bx, i / n), y0 = lerp(ay, by, i / n), x1 = lerp(ax, bx, (i + 1) / n), y1 = lerp(ay, by, (i + 1) / n), mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - 0.32 * S;
+      const sp = ART.img.spike; if (sp) { const w = Math.hypot(x1 - x0, y1 - y0) * 1.15, h = Math.max(0.36 * S, w * sp.height / sp.width); g.drawImage(sp, mx - w / 2, (y0 + y1) / 2 - h + 0.03 * S, w, h); continue; }
       const gr = g.createLinearGradient(x0, my, x1, y1); gr.addColorStop(0, '#f2f4f8'); gr.addColorStop(1, '#8a93a6');
       g.fillStyle = gr; g.beginPath(); g.moveTo(x0, y0); g.lineTo(mx, my); g.lineTo(x1, y1); g.closePath(); g.fill();
       g.strokeStyle = 'rgba(200,40,60,0.7)'; g.lineWidth = 1; g.stroke();
@@ -674,12 +675,14 @@ function renderPlay() {
 }
 function drawButterfly(x, y, t) {
   const f = Math.abs(Math.sin(t * 14)), s = 9 * UI;
+  const bi = ART.img.butterfly; if (bi) { const w = 30 * UI, h = w * bi.height / bi.width; ctx.save(); ctx.translate(x, y); ctx.scale(0.18 + 0.82 * f, 1); ctx.drawImage(bi, -w / 2, -h / 2, w, h); ctx.restore(); return; }
   ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#ff8fc7';
   ctx.beginPath(); ctx.ellipse(-s * 0.6 * f, -s * 0.3, s * 0.7 * f + 1, s * 0.55, -0.4, 0, TAU); ctx.ellipse(s * 0.6 * f, -s * 0.3, s * 0.7 * f + 1, s * 0.55, 0.4, 0, TAU); ctx.fill();
   ctx.fillStyle = '#c77dff'; ctx.beginPath(); ctx.ellipse(-s * 0.45 * f, s * 0.35, s * 0.45 * f + 1, s * 0.35, 0.3, 0, TAU); ctx.ellipse(s * 0.45 * f, s * 0.35, s * 0.45 * f + 1, s * 0.35, -0.3, 0, TAU); ctx.fill();
   ctx.fillStyle = '#2d2a4a'; ctx.fillRect(-1, -s * 0.7, 2, s * 1.3); ctx.restore();
 }
 function drawHand(x, y) {
+  const hi = ART.img.hand; if (hi) { const h = 64 * UI, w = h * hi.width / hi.height; ctx.save(); ctx.translate(x, y); ctx.rotate(-0.35); ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 8 * UI; ctx.drawImage(hi, -w * 0.38, 0, w, h); ctx.restore(); return; }
   ctx.save(); ctx.translate(x + 10 * UI, y + 14 * UI); const s = 22 * UI;
   ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(4, 6, s * 0.6, s * 0.8, -0.3, 0, TAU); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2d2a4a'; ctx.lineWidth = 2.5 * UI;
@@ -755,7 +758,9 @@ function drawWin() {
 function drawLose() {
   const h = 300 * UI, p = panel(h), cx = VW / 2;
   text(T('oops'), cx, p.y + 58 * UI, 40 * UI, '#ff4d6d', 'center', 900);
-  drawPip(cx, p.y + 128 * UI, 34 * UI, 'dead', { x: 0, y: 0 }, clock, 0);
+  let kidShown = false;
+  if (ART.ok) { const S0 = S; S = 96 * UI / ((HERO_HH * 2 + HERO_R * 2) * 0.92); kidShown = drawKid(cx, p.y + 186 * UI, 'scared', false, clock, 0); S = S0; }
+  if (!kidShown) drawPip(cx, p.y + 128 * UI, 34 * UI, 'scared', { x: 0, y: -0.3 }, clock, 0);
   const bh = 60 * UI;
   button('retry3', cx, p.y + h - 100 * UI + bh * 0.1, p.w * 0.7, bh, '#4cd88a', T('retry'), () => retry(), { icon: IC.retry, pulse: true });
   const freeHint = failsHere >= 3 && !save.free[level.world];
