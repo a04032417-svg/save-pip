@@ -43,7 +43,7 @@ def _run(script: str, sub: str) -> str:
     return f"{sub}: exit {rc}"
 
 
-@app.function(image=image, gpu="L4", timeout=3 * 3600, volumes={"/vol": vol})
+@app.function(image=image, gpu=os.environ.get("ART_GPU", "T4"), timeout=3 * 3600, volumes={"/vol": vol})
 def art():
     return _run("gen_assets.py", "art")
 
