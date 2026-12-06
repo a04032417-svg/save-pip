@@ -43,10 +43,14 @@ def worker(gpu, mine):
     from diffusers.utils import export_to_video
     mid = 'Wan-AI/Wan2.1-VACE-1.3B-diffusers'
     vae = AutoencoderKLWan.from_pretrained(mid, subfolder='vae', torch_dtype=torch.float32)
-    dtype = torch.bfloat16
+    # T4 (sm75) has no bf16 fast attention: bf16 fell back to the plain attention kernel, which needs the whole
+    # attention matrix in memory -> every clip ran out of GPU memory. fp16 keeps the memory-efficient kernel.
+    dtype = torch.bfloat16 if torch.cuda.get_device_capability(0)[0] >= 8 else torch.float16
     pipe = WanVACEPipeline.from_pretrained(mid, vae=vae, torch_dtype=dtype)
     pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config, flow_shift=3.0)
     pipe.enable_model_cpu_offload()
+    try: pipe.vae.enable_tiling()
+    except Exception as e: say('vae tiling unavailable', repr(e)[:120])
     say('gpu', gpu, 'loaded', torch.cuda.get_device_name(0))
     refs = {}
     for kid in KIDS:
@@ -57,8 +61,8 @@ def worker(gpu, mine):
     for kind, kid, name in mine:
         if time.time() - T0 > BUDGET: say('budget reached'); break
         ref = refs.get(kid)
-        if kind == 'act': prompt, w, h, n = f'{ACTIONS[name]}, {STYLE_STUDIO}', 480, 832, 49
-        else: prompt, w, h, n = f'{STORY[name]}, {STYLE_STORY}', 832, 480, 81
+        if kind == 'act': prompt, w, h, n = f'{ACTIONS[name]}, {STYLE_STUDIO}', 480, 832, 33
+        else: prompt, w, h, n = f'{STORY[name]}, {STYLE_STORY}', 832, 480, 49
         kw = {'reference_images': [ref.resize((w, int(ref.height * w / ref.width)) if kind == 'act' else (int(ref.width * h / ref.height), h))]} if ref else {}
         t = time.time()
         try:
