@@ -8,4 +8,4 @@
 1-8: rate 0.225 (target 0.216) fams dome/cage/free ink 3.557/6.439 near 0.902
 1-9: rate 0.156 (target 0.168) fams cage/dome ink 3.761/6.168 near 0.904
 1-10: rate 0.138 (target 0.12) fams dome/cage ink 3.678/5.406 near 0.958
-world 1 done in 4351s
+world 1 done in 1621s

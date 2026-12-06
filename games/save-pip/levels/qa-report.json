@@ -1,1 +1,1 @@
-{"errors": [], "ref_fail": [], "checks": {"levels": 30, "mouse_draw_started": "running", "mouse_draw_outcome": "won", "lose_outcome": "lost", "fps_cpu4x": 57.7, "after_resize_state": "running"}}
+{"errors": [], "ref_fail": [], "checks": {"levels": 30, "mouse_draw_started": "running", "mouse_draw_outcome": "won", "lose_outcome": "lost", "fps_cpu4x": 61, "after_resize_state": "running"}}

@@ -8,4 +8,4 @@
 3-8: rate 0.188 (target 0.14) fams cage/roof/dome ink 3.38/6.118 near 0.896
 3-9: rate 0.113 (target 0.11) fams roof/cage ink 3.855/6.322 near 0.773
 3-10: rate 0.113 (target 0.08) fams cage/dome ink 3.7/5.439 near 0.718
-world 3 done in 1937s
+world 3 done in 1494s
