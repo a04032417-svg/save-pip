@@ -1,0 +1,29 @@
+name: anigen-kaggle
+# push: start the AniGen kernel on a free Kaggle GPU.  dispatch mode=collect: fetch its output into the repo.
+on:
+  push:
+    paths: [games/save-pip-3d/anigen/anigen_kaggle.py]
+  workflow_dispatch:
+    inputs:
+      mode: {description: "push or collect", default: collect}
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env: { KAGGLE_API_TOKEN: "${{ secrets.KAGGLE_API_TOKEN }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q "kaggle>=1.8"
+      - name: Push kernel
+        if: github.event_name == 'push' || inputs.mode == 'push'
+        run: bash games/save-pip/kaggle_push.sh save-pip-anigen games/save-pip-3d/anigen/anigen_kaggle.py
+      - name: Collect
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'collect'
+        run: |
+          kaggle kernels status qaysaldharif/save-pip-anigen || true
+          rm -rf /tmp/o && kaggle kernels output qaysaldharif/save-pip-anigen -p /tmp/o > /dev/null 2>&1 || true
+          mkdir -p games/save-pip-3d/anigen/kaggle && cp -r /tmp/o/anigen/. games/save-pip-3d/anigen/kaggle/ 2>/dev/null || true
+          tail -c 4000 /tmp/o/*.log 2>/dev/null > games/save-pip-3d/anigen/kaggle/kernel.log || true
+          git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
+          git add games/save-pip-3d/anigen/kaggle && git commit -qm "anigen: kaggle output [skip ci]" && git pull -q --rebase && git push -q || echo "nothing new"
