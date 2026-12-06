@@ -28,6 +28,7 @@ jobs:
       - name: Render
         run: |
           cd games/adventure/godot
+          mkdir -p /tmp/frames
           xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver vulkan --write-movie /tmp/frames/f.png --fixed-fps 2 --quit-after 12 2>&1 | tail -30 || true
           mkdir -p ../look && ls /tmp/frames | tail -3 && cp "$(ls /tmp/frames/*.png | tail -1)" ../look/meadow.png
       - name: Commit
