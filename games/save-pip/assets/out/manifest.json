@@ -1,0 +1,26 @@
+{
+ "sprites": {
+  "boy_idle": {
+   "file": "boy_idle.png",
+   "w": 179,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.282,
+   "source": "provided"
+  },
+  "girl_idle": {
+   "file": "girl_idle.png",
+   "w": 173,
+   "h": 560,
+   "touches_edge": false,
+   "area": 0.278,
+   "source": "provided"
+  }
+ },
+ "backgrounds": {},
+ "textures": {},
+ "provided": [
+  "boy_idle",
+  "girl_idle"
+ ]
+}
