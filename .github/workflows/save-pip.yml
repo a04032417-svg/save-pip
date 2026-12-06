@@ -1,0 +1,64 @@
+name: save-pip
+on:
+  workflow_dispatch:
+    inputs:
+      per_slot: { description: candidate levels per slot, default: '30' }
+      strokes: { description: solver strokes per level, default: '160' }
+      from_run: { description: "reuse the levels of this earlier run id (skips the ~70 min generation)", default: '' }
+  push:
+    paths: ['games/save-pip/src/**', 'games/save-pip/tools/**', 'games/save-pip/tests/**']
+permissions:
+  contents: write
+  actions: read
+concurrency: { group: save-pip, cancel-in-progress: true }
+jobs:
+  gen:
+    if: ${{ !inputs.from_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy: { matrix: { world: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Generate and solve levels
+        shell: bash
+        run: node games/save-pip/tools/gen.js ${{ matrix.world }} ${{ inputs.per_slot || '30' }} ${{ inputs.strokes || '160' }} | tee games/save-pip/levels/gen-world${{ matrix.world }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: world-${{ matrix.world }}
+          path: |
+            games/save-pip/levels/world${{ matrix.world }}.json
+            games/save-pip/levels/gen-world${{ matrix.world }}.txt
+  build:
+    needs: gen
+    if: ${{ !cancelled() && (needs.gen.result == 'success' || inputs.from_run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+          pattern: world-*
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - run: cp art/world-*/* games/save-pip/levels/
+      - run: node games/save-pip/tools/build.js
+      # runner default python is 3.14; greenlet for playwright 1.48 does not build there
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q playwright==1.48.0
+      - name: Browser QA (every level's reference solution, real drawing, panels, perf)
+        shell: bash  # -eo pipefail: a failing QA must fail the run, not hide behind tee
+        run: python3 games/save-pip/tests/browser.py | tee games/save-pip/levels/qa-report.json
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: games/save-pip/dist }
+      - name: Commit levels and QA report (dist is git-ignored; it is kept as the "dist" artifact)
+        run: |
+          git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
+          git add games/save-pip/levels
+          git commit -m "save-pip: regenerate levels [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

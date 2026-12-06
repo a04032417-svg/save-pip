@@ -1,0 +1,11 @@
+3-1: rate 0.513 (target 0.6) fams cage/roof/dome/free/wall ink 2.316/6.949 near 0.933
+3-2: rate 0.319 (target 0.32) fams roof/cage/dome/free/wall ink 1.395/3.947 near 0.766
+3-3: rate 0.281 (target 0.29) fams roof/cage/free/dome/wall ink 1.809/4.811 near 0.809
+3-4: rate 0.25 (target 0.26) fams roof/cage/dome/wall/free ink 1.731/4.309 near 0.877
+3-5: rate 0.231 (target 0.23) fams cage/dome/roof/wall/free ink 2.171/5.037 near 0.767
+3-6: rate 0.219 (target 0.2) fams cage/dome/roof ink 3.292/7.078 near 0.777
+3-7: rate 0.156 (target 0.17) fams dome/cage/roof/wall/free ink 2.35/4.653 near 0.881
+3-8: rate 0.188 (target 0.14) fams cage/roof/dome ink 3.38/6.118 near 0.896
+3-9: rate 0.113 (target 0.11) fams roof/cage ink 3.855/6.322 near 0.773
+3-10: rate 0.113 (target 0.08) fams cage/dome ink 3.7/5.439 near 0.718
+world 3 done in 1937s

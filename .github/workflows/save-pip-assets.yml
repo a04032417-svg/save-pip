@@ -1,0 +1,49 @@
+name: save-pip-assets
+# Starts a Kaggle kernel that paints the photoreal art, then exits (no runner minutes spent waiting).
+#   gpu: save-pip-assets on a T4 (full quality; may wait in Kaggle's GPU queue)
+#   cpu: save-pip-assets-cpu (Lightning model, never waits for a GPU)
+# The spider's "Save Pip keeper" collects whichever finishes first and then starts the video kernel.
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: "gpu or cpu", default: gpu }
+  push:
+    paths: ['games/save-pip/assets/gen_assets.py']
+permissions:
+  contents: write
+concurrency: { group: "save-pip-assets-${{ inputs.mode || 'gpu' }}", cancel-in-progress: false }
+jobs:
+  smoke:
+    # the full art script on a tiny random SDXL model on CPU (~5 min): catches install and API breakage
+    # (seen: rembg pin missing on Python 3.13, diffusers 0.43 removing enable_vae_tiling) before any GPU time
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      # numpy held at an older version, like Kaggle's preinstalled one: catches installs that would swap it mid-run
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers pillow "numpy==2.1.3"
+      - name: Run the art script in test mode
+        run: |
+          mkdir -p /tmp/w && ART_TEST=1 WORK_DIR=/tmp/w python games/save-pip/assets/gen_assets.py
+          python -c "import json; m=json.load(open('/tmp/w/assets/manifest.json')); n=len(m['sprites']); print('sprites', n, 'bg', len(m['backgrounds']), 'tx', len(m['textures'])); assert len(m['textures']) == 6 and len(m['backgrounds']) == 3"
+  assets:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { KAGGLE_API_TOKEN: "${{ secrets.KAGGLE_API_TOKEN }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q "kaggle>=1.8" six
+      - if: ${{ inputs.mode != 'cpu' }}
+        run: bash games/save-pip/kaggle_push.sh save-pip-assets games/save-pip/assets/gen_assets.py
+      - if: ${{ inputs.mode == 'cpu' }}
+        run: GPU=0 bash games/save-pip/kaggle_push.sh save-pip-assets-cpu games/save-pip/assets/gen_assets.py
+      - name: Forget the previous art and video so the keeper collects and chains the new ones
+        if: ${{ inputs.mode != 'cpu' }}
+        run: |
+          git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
+          git rm -rq --ignore-unmatch games/save-pip/assets/out games/save-pip/video/STARTED
+          git commit -qm "save-pip: new art run started [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

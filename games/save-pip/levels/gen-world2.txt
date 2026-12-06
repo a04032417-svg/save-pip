@@ -1,0 +1,11 @@
+2-1: rate 0.571 (target 0.6) fams dome/wall ink 0.357/1.072 near 0.424
+2-2: rate 0.388 (target 0.411) fams wall/dome/free ink 0.509/1.439 near 0.664
+2-3: rate 0.431 (target 0.372) fams free/roof/wall/dome ink 1.009/2.683 near 0.632
+2-4: rate 0.277 (target 0.333) fams wall/dome/free ink 0.674/1.679 near 0.785
+2-5: rate 0.344 (target 0.294) fams free/dome/roof/wall ink 1.248/2.895 near 0.691
+2-6: rate 0.306 (target 0.256) fams cage/roof/dome/free ink 1.966/4.226 near 0.747
+2-7: rate 0.252 (target 0.217) fams roof/wall/dome/free ink 1.07/2.118 near 0.603
+2-8: rate 0.169 (target 0.178) fams cage/dome/free/wall/roof ink 3.3/5.972 near 0.5
+2-9: rate 0.104 (target 0.139) fams dome/wall/roof ink 1.069/1.753 near 0.749
+2-10: rate 0.244 (target 0.1) fams dome/cage/roof/wall ink 2.314/3.401 near 0.698
+world 2 done in 1373s

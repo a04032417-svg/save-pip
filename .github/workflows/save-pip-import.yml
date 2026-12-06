@@ -1,0 +1,30 @@
+name: save-pip-import
+# Brings in art made outside Kaggle (e.g. a Colab GPU run): a zip of the assets folder (+ contact.jpg) at a URL.
+# Skipped when art is already collected. The keeper then starts the video kernel as usual.
+on:
+  workflow_dispatch:
+    inputs:
+      url: { description: "https URL of the zip", required: true }
+      source: { description: "where it was made", default: colab }
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and unpack
+        env: { URL: "${{ inputs.url }}", SRC: "${{ inputs.source }}" }
+        run: |
+          case "$URL" in https://*) ;; *) echo "https only"; exit 1;; esac
+          [ -f games/save-pip/assets/out/manifest.json ] && { echo "art already collected"; exit 0; }
+          curl -fsSL --max-time 300 -o /tmp/art.zip "$URL"
+          rm -rf /tmp/u && mkdir /tmp/u && unzip -q /tmp/art.zip -d /tmp/u
+          m=$(find /tmp/u -name manifest.json | head -1); [ -n "$m" ] || { echo "no manifest.json in zip"; exit 1; }
+          mkdir -p games/save-pip/assets/out && cp -r "$(dirname "$m")"/. games/save-pip/assets/out/
+          c=$(find /tmp/u -name contact.jpg | head -1); [ -n "$c" ] && cp "$c" games/save-pip/assets/contact.jpg
+          echo "$SRC" > games/save-pip/assets/out/SOURCE
+          git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
+          git add games/save-pip/assets; git commit -qm "save-pip: art imported from $SRC [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

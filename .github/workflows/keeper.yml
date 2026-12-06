@@ -1,0 +1,110 @@
+name: keeper
+# Save Pip keeper: starts and collects the art and video jobs (Modal first, Kaggle as fallback), reviews new art with
+# Gemini, commits results. Runs every 20 min from the Modal ticker (reliable), plus GitHub's own schedule as a backup.
+on:
+  workflow_dispatch:
+  schedule: [{cron: "13,43 * * * *"}]
+  workflow_run:
+    workflows: [save-pip, save-pip-assets, save-pip-import]
+    types: [completed]
+permissions: {contents: write}
+concurrency: {group: keeper, cancel-in-progress: false}
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KAGGLE_API_TOKEN: "${{ secrets.KAGGLE_API_TOKEN }}"
+      MODAL_TOKEN_ID: "${{ secrets.MODAL_TOKEN_ID }}"
+      MODAL_TOKEN_SECRET: "${{ secrets.MODAL_TOKEN_SECRET }}"
+      MODAL_ONE: "${{ secrets.MODAL || secrets.MODEL }}"
+      GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY || secrets.GIM }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Modal token from one pasted secret (only a safe diagnosis is printed)
+        run: python games/save-pip/modal_token.py
+      - run: pip install -q "kaggle>=1.8" six httpx modal
+      - name: Save Pip keeper
+        run: |
+          grab() { k=$1; src=$2; dst=$3
+            [ -f "$dst/manifest.json" ] && return 0
+            s=$(kaggle kernels status qaysaldharif/$k 2>&1 || true); echo "$k: $s"
+            case "$s" in
+              *COMPLETE*|*complete*) ;;
+              *ERROR*|*error*|*CANCEL*) log="games/save-pip/$k.error.log"   # refreshed every cycle: always the latest version's error
+                rm -rf /tmp/o && kaggle kernels output qaysaldharif/$k -p /tmp/o > /dev/null 2>&1 || true
+                { echo "$s"; tail -c 20000 /tmp/o/*.log 2>/dev/null; } > "$log"; return 0;;
+              *) return 0;;
+            esac
+            rm -rf /tmp/o && kaggle kernels output qaysaldharif/$k -p /tmp/o > /dev/null 2>&1 || return 0
+            mkdir -p "$dst" && cp -r /tmp/o/$src/* "$dst"/ 2>/dev/null; cp /tmp/o/contact.jpg games/save-pip/assets/ 2>/dev/null || true
+            [ -f "$dst/manifest.json" ] && echo "$k" > "$dst/SOURCE"; return 0; }
+          echo "patroll-judge: $(kaggle kernels status qaysaldharif/patroll-judge 2>&1 || true)"
+          kaggle quota 2>&1 | sed 's/^/quota: /' || true
+          if [ ! -f games/save-pip/assets/out/manifest.json ] && [ -z "${MODAL_TOKEN_ID:-}" ]; then
+            s=$(kaggle kernels status qaysaldharif/save-pip-assets-cpu 2>&1 || true)
+            case "$s" in *RUNNING*|*QUEUED*|*COMPLETE*) ;;
+              *) GPU=0 bash games/save-pip/kaggle_push.sh save-pip-assets-cpu games/save-pip/assets/gen_assets.py \
+                   && echo "save-pip-assets-cpu (re)started" || echo "save-pip-assets-cpu: no free CPU slot yet";;
+            esac
+          fi
+          # Modal (instant GPUs) when its token is set: art job, then the video job, results pulled from the Volume
+          mls() { modal volume ls save-pip "$1" 2>/dev/null || true; }
+          mstart() { modal deploy games/save-pip/modal_app.py > /tmp/mdeploy.log 2>&1 || { tail -5 /tmp/mdeploy.log; return 1; }
+                     python -c "import modal; modal.Function.from_name('save-pip', '$1').spawn()"; }
+          mget() { rm -rf /tmp/m && mkdir /tmp/m && modal volume get save-pip "$1" /tmp/m > /dev/null 2>&1; }
+          if [ -n "${MODAL_TOKEN_ID:-}" ] && [ ! -f games/save-pip/assets/out/manifest.json ]; then
+            l=$(mls art); echo "modal art: $(echo "$l" | tr '\n' ' ' | cut -c1-200)"
+            if echo "$l" | grep -q DONE && mget art; then
+              m=$(find /tmp/m -name manifest.json | head -1)
+              if [ -n "$m" ]; then mkdir -p games/save-pip/assets/out && cp -r "$(dirname "$m")"/. games/save-pip/assets/out/
+                c=$(find /tmp/m -name contact.jpg | head -1); [ -n "$c" ] && cp "$c" games/save-pip/assets/contact.jpg
+                echo modal > games/save-pip/assets/out/SOURCE; fi
+            elif echo "$l" | grep -q FAILED && mget art; then
+              tail -c 20000 "$(find /tmp/m -name run.log | head -1)" > games/save-pip/modal-art.error.log 2>/dev/null || true
+            elif [ ! -f games/save-pip/MODAL_ART ] && ! echo "$l" | grep -q STARTED; then
+              mstart art && date -u > games/save-pip/MODAL_ART && echo "modal art started"
+            fi
+          fi
+          grab save-pip-assets assets games/save-pip/assets/out        # T4 run (full quality)
+          grab save-pip-assets-cpu assets games/save-pip/assets/out    # CPU run (never waits for a GPU)
+          # chain: once art is in (from Kaggle, CPU or an imported Colab run), hand the kid photos to the
+          # video kernel through a private Kaggle dataset, then start the video kernel exactly once
+          if [ -f games/save-pip/assets/out/manifest.json ] && [ ! -f games/save-pip/video/STARTED ]; then
+            rm -rf /tmp/ds && mkdir /tmp/ds && cp games/save-pip/assets/out/*_idle.png /tmp/ds/
+            printf '{"title":"save-pip-art","id":"qaysaldharif/save-pip-art","licenses":[{"name":"CC0-1.0"}]}' > /tmp/ds/dataset-metadata.json
+            kaggle datasets create -p /tmp/ds -q 2>&1 | tail -2 || true
+            kaggle datasets version -p /tmp/ds -m "art $(cat games/save-pip/assets/out/SOURCE 2>/dev/null)" -q 2>&1 | tail -2 || true
+            for i in $(seq 1 20); do kaggle datasets status qaysaldharif/save-pip-art 2>&1 | grep -qi ready && break; sleep 15; done
+            if [ -n "${MODAL_TOKEN_ID:-}" ]; then
+              for f in /tmp/ds/*_idle.png; do modal volume put -f save-pip "$f" "input/$(basename "$f")" > /dev/null; done
+              mkdir -p games/save-pip/video && mstart video && echo modal > games/save-pip/video/STARTED && echo "modal video started"
+            else
+              bash games/save-pip/kaggle_push.sh save-pip-video games/save-pip/video/gen_video.py '[]' '["qaysaldharif/save-pip-art"]' \
+                && date -u > games/save-pip/video/STARTED
+            fi
+          fi
+          if grep -qs modal games/save-pip/video/STARTED && [ ! -f games/save-pip/video/out/manifest.json ]; then
+            l=$(mls video); echo "modal video: $(echo "$l" | tr '\n' ' ' | cut -c1-200)"
+            if echo "$l" | grep -q DONE && mget video; then
+              m=$(find /tmp/m -path '*video*' -name manifest.json | head -1)
+              [ -n "$m" ] && mkdir -p games/save-pip/video/out && cp -r "$(dirname "$m")"/. games/save-pip/video/out/
+            elif echo "$l" | grep -q FAILED && mget video; then
+              tail -c 20000 "$(find /tmp/m -name run.log | head -1)" > games/save-pip/modal-video.error.log 2>/dev/null || true
+            fi
+          fi
+          [ -f games/save-pip/video/STARTED ] && ! grep -qs modal games/save-pip/video/STARTED && grab save-pip-video video games/save-pip/video/out
+          # automatic review of a new art set (Gemini vision) -> games/save-pip/assets/out/qa.json
+          if [ -n "${GEMINI_API_KEY:-}" ] && [ -f games/save-pip/assets/out/manifest.json ] && [ -f games/save-pip/assets/contact.jpg ] && [ ! -f games/save-pip/assets/out/qa.json ]; then
+            python games/save-pip/art_qa.py || true
+          fi
+          # one directory pathspec: a missing file in a list (e.g. MODAL_ART before Modal runs) made git add skip everything
+          git add -A games/save-pip
+      - name: Commit
+        run: |
+          git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
+          git diff --cached --quiet && exit 0
+          git commit -qm "keeper: collected results [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

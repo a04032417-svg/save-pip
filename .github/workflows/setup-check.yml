@@ -1,0 +1,40 @@
+name: setup-check
+# One-minute check that the pasted keys work. Prints only OK / FAILED and safe shape hints, never values.
+on:
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KAGGLE_API_TOKEN: "${{ secrets.KAGGLE_API_TOKEN }}"
+      MODAL_TOKEN_ID: "${{ secrets.MODAL_TOKEN_ID }}"
+      MODAL_TOKEN_SECRET: "${{ secrets.MODAL_TOKEN_SECRET }}"
+      MODAL_ONE: "${{ secrets.MODAL || secrets.MODEL }}"
+      GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY || secrets.GIM }}"
+    steps:
+      - uses: actions/checkout@v4
+      - run: python games/save-pip/modal_token.py
+      - run: pip install -q modal httpx "kaggle>=1.8" six
+      - name: Modal
+        run: |
+          [ -n "$MODAL_TOKEN_ID" ] || { echo "MODAL: not usable yet"; exit 0; }
+          modal app list > /tmp/ml 2>&1 && echo "MODAL: login OK" || { echo "MODAL: login FAILED"; tail -3 /tmp/ml; }
+      - name: Kaggle
+        run: |
+          [ -n "$KAGGLE_API_TOKEN" ] || { echo "KAGGLE: no secret"; exit 0; }
+          s=$(kaggle kernels status qaysaldharif/save-pip-assets 2>&1 || true)
+          case "$s" in *status*) echo "KAGGLE: OK";; *) echo "KAGGLE: FAILED $(echo "$s" | head -c 120)";; esac
+      - name: Gemini
+        run: |
+          python - <<'PY'
+          import os, re, httpx
+          raw = os.environ.get("GEMINI_API_KEY", "")
+          m = re.search(r"AIza[\w-]{30,}|AQ\.[\w.-]{20,}", raw)
+          key = m.group(0) if m else raw.strip()
+          if not key:
+              print("GEMINI: no secret"); raise SystemExit
+          r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": key}, timeout=30)
+          print("GEMINI:", "OK" if r.status_code == 200 else f"FAILED {r.status_code}")
+          PY
