@@ -1,0 +1,1457 @@
+{
+ "named_endpoints": {
+  "/start_session": {
+   "parameters": [],
+   "returns": []
+  },
+  "/on_slat_model_change": {
+   "parameters": [
+    {
+     "label": "SLAT Model (Structured Latent)",
+     "parameter_name": "slat_model_name",
+     "parameter_has_default": true,
+     "parameter_default": "slat_flow_auto",
+     "type": {
+      "type": "string",
+      "enum": [
+       "slat_flow_auto",
+       "slat_flow_control"
+      ]
+     },
+     "python_type": {
+      "type": "Literal['slat_flow_auto', 'slat_flow_control']",
+      "description": ""
+     },
+     "component": "Dropdown",
+     "example_input": "slat_flow_auto"
+    }
+   ],
+   "returns": [
+    {
+     "label": "Joints Density",
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0 and 4"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0 and 4"
+     },
+     "component": "Slider"
+    },
+    {
+     "label": "value_28",
+     "type": {
+      "type": "string"
+     },
+     "python_type": {
+      "type": "str",
+      "description": ""
+     },
+     "component": "Markdown"
+    }
+   ]
+  },
+  "/get_seed": {
+   "parameters": [
+    {
+     "label": "Randomize Seed",
+     "parameter_name": "randomize_seed",
+     "parameter_has_default": true,
+     "parameter_default": false,
+     "type": {
+      "type": "boolean"
+     },
+     "python_type": {
+      "type": "bool",
+      "description": ""
+     },
+     "component": "Checkbox",
+     "example_input": true
+    },
+    {
+     "label": "Seed",
+     "parameter_name": "seed",
+     "parameter_has_default": true,
+     "parameter_default": 42,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0 and 100"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0 and 100"
+     },
+     "component": "Slider",
+     "example_input": 0
+    }
+   ],
+   "returns": [
+    {
+     "label": "Seed",
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0 and 100"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0 and 100"
+     },
+     "component": "Slider"
+    }
+   ]
+  },
+  "/prepare_input_for_generation": {
+   "parameters": [
+    {
+     "label": "Image Prompt",
+     "parameter_name": "image",
+     "parameter_has_default": false,
+     "parameter_default": null,
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Image",
+     "example_input": {
+      "path": "https://raw.githubusercontent.com/gradio-app/gradio/main/test/test_files/bus.png",
+      "meta": {
+       "_type": "gradio.FileData"
+      },
+      "orig_name": "bus.png",
+      "url": "https://raw.githubusercontent.com/gradio-app/gradio/main/test/test_files/bus.png"
+     }
+    }
+   ],
+   "returns": [
+    {
+     "label": "Processed Image",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Image"
+    }
+   ]
+  },
+  "/mark_generate_queued": {
+   "parameters": [
+    {
+     "label": "Sampling Steps",
+     "parameter_name": "ss_sampling_steps",
+     "parameter_has_default": true,
+     "parameter_default": 25,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 1 and 50"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 1 and 50"
+     },
+     "component": "Slider",
+     "example_input": 1
+    },
+    {
+     "label": "Sampling Steps",
+     "parameter_name": "slat_sampling_steps",
+     "parameter_has_default": true,
+     "parameter_default": 25,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 1 and 50"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 1 and 50"
+     },
+     "component": "Slider",
+     "example_input": 1
+    }
+   ],
+   "returns": [
+    {
+     "label": "value_45",
+     "type": {
+      "type": "string"
+     },
+     "python_type": {
+      "type": "str",
+      "description": ""
+     },
+     "component": "Markdown"
+    }
+   ]
+  },
+  "/generate_preview": {
+   "parameters": [
+    {
+     "label": "Seed",
+     "parameter_name": "seed",
+     "parameter_has_default": true,
+     "parameter_default": 42,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0 and 100"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0 and 100"
+     },
+     "component": "Slider",
+     "example_input": 0
+    },
+    {
+     "label": "SS Model (Sparse Structure)",
+     "parameter_name": "ss_model_name",
+     "parameter_has_default": true,
+     "parameter_default": "ss_flow_solo",
+     "type": {
+      "type": "string",
+      "enum": [
+       "ss_flow_duet",
+       "ss_flow_solo",
+       "ss_flow_epic"
+      ]
+     },
+     "python_type": {
+      "type": "Literal['ss_flow_duet', 'ss_flow_solo', 'ss_flow_epic']",
+      "description": ""
+     },
+     "component": "Dropdown",
+     "example_input": "ss_flow_duet"
+    },
+    {
+     "label": "SLAT Model (Structured Latent)",
+     "parameter_name": "slat_model_name",
+     "parameter_has_default": true,
+     "parameter_default": "slat_flow_auto",
+     "type": {
+      "type": "string",
+      "enum": [
+       "slat_flow_auto",
+       "slat_flow_control"
+      ]
+     },
+     "python_type": {
+      "type": "Literal['slat_flow_auto', 'slat_flow_control']",
+      "description": ""
+     },
+     "component": "Dropdown",
+     "example_input": "slat_flow_auto"
+    },
+    {
+     "label": "Guidance Strength",
+     "parameter_name": "ss_guidance_strength",
+     "parameter_has_default": true,
+     "parameter_default": 7.5,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0.0 and 15.0"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0.0 and 15.0"
+     },
+     "component": "Slider",
+     "example_input": 0.0
+    },
+    {
+     "label": "Sampling Steps",
+     "parameter_name": "ss_sampling_steps",
+     "parameter_has_default": true,
+     "parameter_default": 25,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 1 and 50"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 1 and 50"
+     },
+     "component": "Slider",
+     "example_input": 1
+    },
+    {
+     "label": "Guidance Strength",
+     "parameter_name": "slat_guidance_strength",
+     "parameter_has_default": true,
+     "parameter_default": 3.0,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0.0 and 10.0"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0.0 and 10.0"
+     },
+     "component": "Slider",
+     "example_input": 0.0
+    },
+    {
+     "label": "Sampling Steps",
+     "parameter_name": "slat_sampling_steps",
+     "parameter_has_default": true,
+     "parameter_default": 25,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 1 and 50"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 1 and 50"
+     },
+     "component": "Slider",
+     "example_input": 1
+    },
+    {
+     "label": "Joints Density",
+     "parameter_name": "joints_density",
+     "parameter_has_default": true,
+     "parameter_default": 1,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0 and 4"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0 and 4"
+     },
+     "component": "Slider",
+     "example_input": 0
+    }
+   ],
+   "returns": [
+    {
+     "label": "Generated Mesh",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Model3d"
+    },
+    {
+     "label": "Skeleton Preview / Final GLB",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Litmodel3d"
+    },
+    {
+     "label": "value_45",
+     "type": {
+      "type": "string"
+     },
+     "python_type": {
+      "type": "str",
+      "description": ""
+     },
+     "component": "Markdown"
+    }
+   ]
+  },
+  "/disable_download_buttons": {
+   "parameters": [],
+   "returns": [
+    {
+     "label": "Download Mesh GLB",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Downloadbutton"
+    },
+    {
+     "label": "Download Skeleton GLB",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Downloadbutton"
+    }
+   ]
+  },
+  "/mark_extract_queued": {
+   "parameters": [
+    {
+     "label": "Texture Resolution",
+     "parameter_name": "texture_size",
+     "parameter_has_default": true,
+     "parameter_default": 1024,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 256 and 2048"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 256 and 2048"
+     },
+     "component": "Slider",
+     "example_input": 256
+    },
+    {
+     "label": "Mesh Simplification Ratio",
+     "parameter_name": "simplify_ratio",
+     "parameter_has_default": true,
+     "parameter_default": 0.95,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0.0 and 0.99"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0.0 and 0.99"
+     },
+     "component": "Slider",
+     "example_input": 0.0
+    },
+    {
+     "label": "Fill Holes",
+     "parameter_name": "fill_holes",
+     "parameter_has_default": true,
+     "parameter_default": true,
+     "type": {
+      "type": "boolean"
+     },
+     "python_type": {
+      "type": "bool",
+      "description": ""
+     },
+     "component": "Checkbox",
+     "example_input": true
+    }
+   ],
+   "returns": [
+    {
+     "label": "value_45",
+     "type": {
+      "type": "string"
+     },
+     "python_type": {
+      "type": "str",
+      "description": ""
+     },
+     "component": "Markdown"
+    }
+   ]
+  },
+  "/extract_glb": {
+   "parameters": [
+    {
+     "label": "Texture Resolution",
+     "parameter_name": "texture_size",
+     "parameter_has_default": true,
+     "parameter_default": 1024,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 256 and 2048"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 256 and 2048"
+     },
+     "component": "Slider",
+     "example_input": 256
+    },
+    {
+     "label": "Mesh Simplification Ratio",
+     "parameter_name": "simplify_ratio",
+     "parameter_has_default": true,
+     "parameter_default": 0.95,
+     "type": {
+      "type": "number",
+      "description": "numeric value between 0.0 and 0.99"
+     },
+     "python_type": {
+      "type": "float",
+      "description": "numeric value between 0.0 and 0.99"
+     },
+     "component": "Slider",
+     "example_input": 0.0
+    },
+    {
+     "label": "Fill Holes",
+     "parameter_name": "fill_holes",
+     "parameter_has_default": true,
+     "parameter_default": true,
+     "type": {
+      "type": "boolean"
+     },
+     "python_type": {
+      "type": "bool",
+      "description": ""
+     },
+     "component": "Checkbox",
+     "example_input": true
+    }
+   ],
+   "returns": [
+    {
+     "label": "Generated Mesh",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Model3d"
+    },
+    {
+     "label": "Skeleton Preview / Final GLB",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Litmodel3d"
+    },
+    {
+     "label": "value_45",
+     "type": {
+      "type": "string"
+     },
+     "python_type": {
+      "type": "str",
+      "description": ""
+     },
+     "component": "Markdown"
+    }
+   ]
+  },
+  "/update_download_buttons": {
+   "parameters": [
+    {
+     "label": "Generated Mesh",
+     "parameter_name": "mesh_path",
+     "parameter_has_default": false,
+     "parameter_default": null,
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Model3d",
+     "example_input": {
+      "path": "https://raw.githubusercontent.com/gradio-app/gradio/main/demo/model3D/files/Fox.gltf",
+      "meta": {
+       "_type": "gradio.FileData"
+      },
+      "orig_name": "Fox.gltf",
+      "url": "https://raw.githubusercontent.com/gradio-app/gradio/main/demo/model3D/files/Fox.gltf"
+     }
+    },
+    {
+     "label": "Skeleton Preview / Final GLB",
+     "parameter_name": "skel_path",
+     "parameter_has_default": false,
+     "parameter_default": null,
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Litmodel3d",
+     "example_input": {
+      "path": "https://raw.githubusercontent.com/gradio-app/gradio/main/demo/model3D/files/Fox.gltf",
+      "meta": {
+       "_type": "gradio.FileData"
+      },
+      "orig_name": "Fox.gltf",
+      "url": "https://raw.githubusercontent.com/gradio-app/gradio/main/demo/model3D/files/Fox.gltf"
+     }
+    }
+   ],
+   "returns": [
+    {
+     "label": "Download Mesh GLB",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Downloadbutton"
+    },
+    {
+     "label": "Download Skeleton GLB",
+     "type": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "url": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Url"
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Size"
+       },
+       "orig_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Orig Name"
+       },
+       "mime_type": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Mime Type"
+       },
+       "is_stream": {
+        "default": false,
+        "title": "Is Stream",
+        "type": "boolean"
+       },
+       "meta": {
+        "default": {
+         "_type": "gradio.FileData"
+        },
+        "title": "Meta",
+        "type": "object"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "FileData",
+      "type": "object"
+     },
+     "python_type": {
+      "type": "filepath",
+      "description": ""
+     },
+     "component": "Downloadbutton"
+    }
+   ]
+  }
+ },
+ "unnamed_endpoints": {}
+}

@@ -1,0 +1,2 @@
+Loaded as API: https://vast-ai-anigen.hf.space
+endpoints ['/start_session', '/on_slat_model_change', '/get_seed', '/prepare_input_for_generation', '/mark_generate_queued', '/generate_preview', '/disable_download_buttons', '/mark_extract_queued', '/extract_glb', '/update_download_buttons']
