@@ -23,13 +23,107 @@
    "touches_edge": false,
    "area": 0.288,
    "source": "provided"
+  },
+  "ball": {
+   "file": "ball.png",
+   "w": 256,
+   "h": 255,
+   "touches_edge": false,
+   "area": 0.451,
+   "source": "provided"
+  },
+  "bee": {
+   "file": "bee.png",
+   "w": 192,
+   "h": 152,
+   "touches_edge": false,
+   "area": 0.429,
+   "source": "provided"
+  },
+  "bee_big": {
+   "file": "bee_big.png",
+   "w": 224,
+   "h": 181,
+   "touches_edge": false,
+   "area": 0.534,
+   "source": "provided"
+  },
+  "bee_sneaky": {
+   "file": "bee_sneaky.png",
+   "w": 192,
+   "h": 156,
+   "touches_edge": false,
+   "area": 0.528,
+   "source": "provided"
+  },
+  "fan": {
+   "file": "fan.png",
+   "w": 255,
+   "h": 256,
+   "touches_edge": true,
+   "area": 0.441,
+   "source": "provided"
+  },
+  "hive": {
+   "file": "hive.png",
+   "w": 186,
+   "h": 320,
+   "touches_edge": false,
+   "area": 0.315,
+   "source": "provided"
+  },
+  "plank": {
+   "file": "plank.png",
+   "w": 512,
+   "h": 39,
+   "touches_edge": false,
+   "area": 0.116,
+   "source": "provided"
+  },
+  "rock_0": {
+   "file": "rock_0.png",
+   "w": 256,
+   "h": 212,
+   "touches_edge": false,
+   "area": 0.442,
+   "source": "provided"
+  },
+  "rock_1": {
+   "file": "rock_1.png",
+   "w": 256,
+   "h": 212,
+   "touches_edge": false,
+   "area": 0.444,
+   "source": "provided"
   }
  },
- "backgrounds": {},
+ "backgrounds": {
+  "w1": [
+   "bg_w1_0.jpg"
+  ],
+  "w2": [
+   "bg_w2_0.jpg"
+  ],
+  "w3": [
+   "bg_w3_0.jpg"
+  ]
+ },
  "textures": {},
  "provided": [
+  "ball",
+  "bee",
+  "bee_big",
+  "bee_sneaky",
+  "bg_w1",
+  "bg_w2",
+  "bg_w3",
   "boy_idle",
   "boy_scared",
-  "girl_idle"
+  "fan",
+  "girl_idle",
+  "hive",
+  "plank",
+  "rock_0",
+  "rock_1"
  ]
 }
