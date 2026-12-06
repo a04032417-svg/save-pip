@@ -15,12 +15,21 @@
    "touches_edge": false,
    "area": 0.278,
    "source": "provided"
+  },
+  "boy_scared": {
+   "file": "boy_scared.png",
+   "w": 245,
+   "h": 470,
+   "touches_edge": false,
+   "area": 0.288,
+   "source": "provided"
   }
  },
  "backgrounds": {},
  "textures": {},
  "provided": [
   "boy_idle",
+  "boy_scared",
   "girl_idle"
  ]
 }
