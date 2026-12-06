@@ -1,5 +1,6 @@
 """Reliable clock for the projects, on Modal (GitHub's scheduler skipped most runs, and the private repo's free
-Actions minutes ran out). Every 20 minutes:
+Actions minutes ran out). Every hour (Modal's free tier without a card is $1/month: an hourly CPU tick costs
+well under that):
   1. asks GitHub to run this repo's `keeper` workflow (public repo: Actions minutes are free);
   2. runs one cycle of the private repo's own controller (ops/cycle.sh) here on Modal CPU; its output stays in
      Modal's private logs.
@@ -20,8 +21,8 @@ def _say(*a):
     print(*a, flush=True)
 
 
-@app.function(image=image, secrets=[modal.Secret.from_name("ci")], schedule=modal.Period(minutes=20),
-              timeout=25 * 60, max_containers=1)
+@app.function(image=image, secrets=[modal.Secret.from_name("ci")], schedule=modal.Period(hours=1),
+              timeout=25 * 60, max_containers=1, cpu=0.25, memory=1024)
 def tick():
     import httpx
     tok = os.environ["GITHUB_TOKEN"].strip()

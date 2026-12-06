@@ -1,6 +1,6 @@
 name: keeper
 # Save Pip keeper: starts and collects the art and video jobs (Modal first, Kaggle as fallback), reviews new art with
-# Gemini, commits results. Runs every 20 min from the Modal ticker (reliable), plus GitHub's own schedule as a backup.
+# Gemini, commits results. Runs every hour from the Modal ticker (reliable), plus GitHub's own schedule as a backup.
 on:
   workflow_dispatch:
   schedule: [{cron: "13,43 * * * *"}]
@@ -76,7 +76,8 @@ jobs:
             kaggle datasets create -p /tmp/ds -q 2>&1 | tail -2 || true
             kaggle datasets version -p /tmp/ds -m "art $(cat games/save-pip/assets/out/SOURCE 2>/dev/null)" -q 2>&1 | tail -2 || true
             for i in $(seq 1 20); do kaggle datasets status qaysaldharif/save-pip-art 2>&1 | grep -qi ready && break; sleep 15; done
-            if [ -n "${MODAL_TOKEN_ID:-}" ]; then
+            # the video needs ~11 GPU hours: Modal only when its full monthly credit is unlocked (marker file), else Kaggle
+            if [ -n "${MODAL_TOKEN_ID:-}" ] && [ -f games/save-pip/MODAL_VIDEO_OK ]; then
               for f in /tmp/ds/*_idle.png; do modal volume put -f save-pip "$f" "input/$(basename "$f")" > /dev/null; done
               mkdir -p games/save-pip/video && mstart video && echo modal > games/save-pip/video/STARTED && echo "modal video started"
             else
