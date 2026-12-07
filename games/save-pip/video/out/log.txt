@@ -1,0 +1,29 @@
+[41s] gpus 2 workers 1 jobs 16
+[184s] gpu 0 loaded Tesla T4
+[185s] refs ['girl', 'boy']
+[1164s] clip act girl idle 978s
+[1258s] sheet girl_idle 17 92 300
+[2226s] clip act girl surprised 967s
+[2258s] sheet girl_surprised 17 100 300
+[3221s] clip act girl scared 963s
+[3253s] sheet girl_scared 17 156 300
+[4226s] clip act girl happy 973s
+[4258s] sheet girl_happy 17 172 300
+[5224s] clip act boy idle 965s
+[5262s] sheet boy_idle 17 100 300
+[6232s] clip act boy surprised 970s
+[6284s] sheet boy_surprised 17 96 300
+[7274s] clip act boy scared 990s
+[7308s] sheet boy_scared 17 196 300
+[8282s] clip act boy happy 974s
+[8314s] sheet boy_happy 17 125 300
+[9857s] clip story girl intro 1542s
+[11422s] clip story girl w2 1564s
+[12968s] clip story girl w3 1546s
+[14500s] clip story girl end 1531s
+[16065s] clip story boy intro 1564s
+[17632s] clip story boy w2 1566s
+[19176s] clip story boy w3 1544s
+[20704s] clip story boy end 1527s
+[20755s] worker 0 exit code 0
+[20755s] done 33
