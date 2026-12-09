@@ -7,6 +7,9 @@ const SURFACE := preload("res://m2/surface.gdshader")
 func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 57129
+	var grass_random := RandomNumberGenerator.new()
+	grass_random.seed = 57130
+	var neighbors_per_clump := 3 if desktop else 2
 	var grass: Array[Transform3D] = []
 	var ferns: Array[Transform3D] = []
 	var tufts: Array[Transform3D] = []
@@ -29,6 +32,16 @@ func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 			tufts.append(transform.scaled_local(Vector3.ONE * 1.7))
 		else:
 			grass.append(transform)
+			# Add nearby blades without moving stones, ferns, or the clear route.
+			for neighbor in neighbors_per_clump:
+				var angle := (float(neighbor) + grass_random.randf_range(0.0, 0.8)) * TAU / neighbors_per_clump
+				var point := p + Vector2.from_angle(angle) * grass_random.randf_range(0.14, 0.66)
+				if absf(point.y) < 1.68 or not _contains(outlines, point):
+					continue
+				var blade_size := grass_random.randf_range(0.37, 1.12)
+				var blade_yaw := grass_random.randf_range(0.0, TAU)
+				var blade_basis := Basis(Vector3.UP, blade_yaw).scaled(Vector3.ONE * blade_size)
+				grass.append(Transform3D(blade_basis, Vector3(point.x, 0.016, point.y)))
 	for outline in outlines:
 		for edge in outline.size():
 			var a := outline[edge]
