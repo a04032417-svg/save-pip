@@ -10,9 +10,9 @@ const CHEST_POSITIONS := [
 ]
 const DOCK_CENTER := Vector3(31.4, -0.46, 0)
 const RAFT_CENTER := Vector3(35, -0.30, 0)
-const GRASS := Color("#83ce55")
-const SOIL := Color("#e69755")
-const SAND := Color("#ffd58a")
+const GRASS := Color("#65b85c")
+const SOIL := Color("#c48063")
+const SAND := Color("#eec380")
 const ROCK := Color("#b27273")
 const TIMBER := Color("#9b5750")
 const WHITE := Color("#fff4cd")
@@ -20,6 +20,7 @@ const WHITE := Color("#fff4cd")
 const GRASS_MODEL := preload("res://assets/kenney/grass-small.glb")
 const FLAG_MODEL := preload("res://assets/kenney/flag.glb")
 
+var outlines: Array[PackedVector2Array] = []
 var materials: Dictionary = {}
 var facet_meshes: Dictionary = {}
 var block_mesh := BoxMesh.new()
@@ -35,9 +36,9 @@ func _init() -> void:
 
 func _build_environment() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#329ade")
-	sky_material.sky_horizon_color = Color("#b7f7ee")
-	sky_material.ground_horizon_color = Color("#b7f7ee")
+	sky_material.sky_top_color = Color("#357fbd")
+	sky_material.sky_horizon_color = Color("#b9dfef")
+	sky_material.ground_horizon_color = Color("#b9dfef")
 	sky_material.ground_bottom_color = Color("#4786b8")
 	sky_material.sun_angle_max = 10.0
 	var sky := Sky.new()
@@ -54,9 +55,9 @@ func _build_environment() -> void:
 	add_child(world)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -36, 0)
-	sun.light_color = Color("#fff0c9")
-	sun.light_energy = 1.12
+	sun.rotation_degrees = Vector3(-37, -61, 0)
+	sun.light_color = Color("#ffe6b7")
+	sun.light_energy = 1.06
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 78.0
@@ -69,17 +70,41 @@ func _build_environment() -> void:
 
 func _build_canyon_geometry() -> void:
 	rng.seed = 1513
-	_terrain("SunbreakBeach", Vector3(-11.75, 0, 0), Vector2(18.5, 17), GRASS)
-	_terrain("PaintedCliffs", Vector3(7.75, 0, 0), Vector2(10.5, 15.5), Color("#a4d252"))
-	_terrain("RiverMouth", Vector3(22.4, 0, 0), Vector2(10.8, 16.5), GRASS)
-	_terrain("Sandbar", Vector3(28.2, 0, 0), Vector2(4.8, 12), SAND)
-	block(Vector3(-18.5, 0.016, 0), Vector3(4.5, 0.045, 16.6), SAND)
-	for pair in [Vector2(-11.4, 11), Vector2(7.7, 10), Vector2(22.2, 10)]:
-		block(Vector3(pair.x, 0.018, 0), Vector3(pair.y, 0.045, 2.55), Color("#efbf7b"))
+	var west := PackedVector2Array([
+		Vector2(-22, -2), Vector2(-21, -5), Vector2(-17.8, -8.6), Vector2(-13.5, -9.1),
+		Vector2(-8.9, -8.5), Vector2(-5.7, -7.4), Vector2(-3.5, -5.4), Vector2(-2.5, -1.75),
+		Vector2(-2.5, 1.55), Vector2(-3.6, 4.1), Vector2(-6.9, 6.9), Vector2(-11.6, 8.7),
+		Vector2(-16.3, 8.25), Vector2(-20.3, 6.4), Vector2(-22.2, 3.4)
+	])
+	var middle := PackedVector2Array([
+		Vector2(2.5, -1.7), Vector2(3.2, -4.6), Vector2(5.0, -7.2), Vector2(8.2, -8.25),
+		Vector2(11.8, -6.7), Vector2(13.6, -4.1), Vector2(13, -1.48), Vector2(13, 1.56),
+		Vector2(11.9, 4.8), Vector2(9.0, 7.0), Vector2(6.0, 7.2), Vector2(3.2, 4.9), Vector2(2.5, 1.45)
+	])
+	var east := PackedVector2Array([
+		Vector2(17, -1.68), Vector2(17.5, -4.8), Vector2(20.4, -7.8), Vector2(24.4, -8.9),
+		Vector2(28.2, -7.6), Vector2(30.4, -4.0), Vector2(31.0, -1.7), Vector2(31.0, 1.7),
+		Vector2(30.3, 4.9), Vector2(27.4, 7.0), Vector2(23.8, 8.25), Vector2(20.2, 7.0),
+		Vector2(18.2, 4.7), Vector2(17, 1.62)
+	])
+	_landmass("Sunbreak Cove", west, GRASS)
+	_landmass("Painted Cliffs", middle, Color("#88be55"))
+	_landmass("Tidebreak Point", east, Color("#79b85c"))
+	_ground_ribbon([Vector2(-21, -2.3), Vector2(-19.3, -0.3), Vector2(-17.3, 0.3),
+		Vector2(-13.7, 0.58), Vector2(-10, 0.13), Vector2(-5.3, 0.09), Vector2(-2.52, 0)],
+		[0.42, 1.3, 1.62, 1.22, 1.03, 0.95, 0.94], Color("#ecc38c"))
+	_ground_ribbon([Vector2(2.52, 0), Vector2(5.0, 0.12), Vector2(7.6, 0.68), Vector2(10.7, 0.2), Vector2(12.98, 0)],
+		[0.94, 1.05, 1.47, 1.11, 0.94], Color("#f1c581"))
+	_ground_ribbon([Vector2(17.02, 0), Vector2(20, 0.45), Vector2(23.3, 0.83), Vector2(26.4, 0.25), Vector2(30.94, 0)],
+		[0.94, 1.0, 1.55, 2.0, 1.72], Color("#efc48c"))
+	_ground_ribbon([Vector2(-15.1, 8.18), Vector2(-18.2, 6.75), Vector2(-20.45, 4.42),
+		Vector2(-21.35, 2.17), Vector2(-21.35, -1.01), Vector2(-20.08, -4.41)],
+		[0.22, 0.65, 1.25, 0.70, 0.56, 0.29], SAND)
 	_rock_spires()
 	_hive_grove()
 	_ruins()
 	_dock()
+	_landmark()
 	_clouds()
 	var water := PlaneMesh.new()
 	water.size = Vector2(360, 360)
@@ -112,30 +137,111 @@ func _build_navigation() -> void:
 func _build_extract_zone() -> void:
 	pass
 
-func _terrain(title: String, center: Vector3, size: Vector2, top: Color) -> void:
-	_create_platform(title, center + Vector3(0, -1.65, 0), Vector3(size.x, 3.3, size.y), material(SOIL))
-	block(center + Vector3(0, -0.106, 0), Vector3(size.x + 0.10, 0.25, size.y + 0.08), top)
-	var cliff_colors := [ROCK, SOIL, Color("#cb835f"), Color("#f5ac64")]
-	for side: int in [-1, 1]:
-		for j in 4:
-			var x := center.x + (j - 1.5) * size.x * 0.23
-			var z := center.z + side * (size.y * 0.5 - 0.7)
-			var width := rng.randf_range(1.45, 2.25)
-			var shelf := Vector3(x, -0.87, z)
-			facet(shelf, Vector3(width, 1.7, 2.5), SOIL, 7, j)
-			facet(shelf + Vector3(0, 0.86, 0), Vector3(width, 0.18, 2.5), top, 7, j)
-		for i in int(size.x / 1.32):
-			var x := center.x - size.x * 0.5 + 0.85 + i * 1.32
-			var far_edge := center.z + side * size.y * 0.5
-			var depth := rng.randf_range(1.5, 3.15)
-			facet(Vector3(x, -depth * 0.55 - 0.14, far_edge), Vector3(0.84, depth, 0.72),
-				cliff_colors[rng.randi_range(0, 3)], 5, rng.randf_range(0, TAU))
-		for i in int(size.y / 1.5):
-			var z := center.z - size.y * 0.5 + 0.72 + i * 1.5
-			if absf(z) < 1.15:
-				continue
-			facet(Vector3(center.x + side * size.x * 0.5, -1.72, z), Vector3(0.75, 2.8, 0.8),
-				cliff_colors[rng.randi_range(0, 3)], 5, rng.randf_range(0, TAU))
+func _landmass(title: String, outline: PackedVector2Array, top: Color) -> void:
+	outlines.append(outline)
+	var body := StaticBody3D.new()
+	body.name = title
+	body.collision_layer = 1
+	body.collision_mask = 0
+	add_child(body)
+
+	var center := Vector2.ZERO
+	for point in outline:
+		center += point
+	center /= outline.size()
+	var ground := SurfaceTool.new()
+	ground.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var surface := Geometry2D.triangulate_polygon(outline)
+	var collision_faces := PackedVector3Array()
+	for i in range(0, surface.size(), 3):
+		var tint := top.lerp(Color("#b2c261"), rng.randf_range(0.0, 0.15))
+		for corner in 3:
+			var p := _at(outline[surface[i + corner]], 0.0)
+			collision_faces.append(p)
+			_corner(ground, p, Vector3.UP, tint)
+
+	var collider := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(collision_faces)
+	shape.backface_collision = true
+	collider.shape = shape
+	body.add_child(collider)
+
+	var cliff_palette := [Color("#ae745c"), Color("#c58c64"), Color("#ba7d60"), Color("#92636b")]
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var shoulder_a := a + (a - center).normalized() * 0.33
+		var shoulder_b := b + (b - center).normalized() * 0.33
+		var foot_a := a + (a - center).normalized() * 0.89
+		var foot_b := b + (b - center).normalized() * 0.89
+		var normal := Vector3(b.y - a.y, 0, a.x - b.x).normalized()
+		var face: Color = cliff_palette[i % cliff_palette.size()]
+		_quad(ground, _at(a, 0), _at(b, 0), _at(shoulder_b, -0.25), _at(shoulder_a, -0.25),
+			normal.lerp(Vector3.UP, 0.45).normalized(), top.darkened(0.12))
+		_quad(ground, _at(shoulder_a, -0.25), _at(shoulder_b, -0.25), _at(foot_b, -1.37), _at(foot_a, -1.37),
+			normal, face)
+		_quad(ground, _at(foot_a, -1.37), _at(foot_b, -1.37), _at(b, -2.46), _at(a, -2.46),
+			normal, face.darkened(0.15))
+		if i % 3 != 0:
+			var a_foam := foot_a.lerp(foot_b, 0.09)
+			var b_foam := foot_a.lerp(foot_b, 0.91)
+			var edge_a := a_foam + (a_foam - center).normalized() * 0.74
+			var edge_b := b_foam + (b_foam - center).normalized() * 0.74
+			_quad(ground, _at(edge_a, -1.19), _at(edge_b, -1.19),
+				_at(edge_b.lerp(b_foam, 0.25), -1.19), _at(edge_a.lerp(a_foam, 0.25), -1.19),
+				Vector3.UP, Color("#a0dec5"))
+		var line_height := -0.72 - 0.07 * sin(i * 1.3)
+		var line_a := shoulder_a.lerp(foot_a, 0.45)
+		var line_b := shoulder_b.lerp(foot_b, 0.45)
+		_quad(ground, _at(line_a, line_height), _at(line_b, line_height + 0.07),
+			_at(line_b + (line_b - center).normalized() * 0.09, line_height - 0.05),
+			_at(line_a + (line_a - center).normalized() * 0.09, line_height - 0.11),
+			normal, face.lightened(0.18))
+	_add_surface(ground)
+
+func _ground_ribbon(points: Array, widths: Array, color: Color) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(points.size() - 1):
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i + 1]
+		var tangent_a: Vector2 = (b - points[maxi(0, i - 1)]).normalized()
+		var tangent_b: Vector2 = (points[mini(i + 2, points.size() - 1)] - a).normalized()
+		var side_a := tangent_a.orthogonal() * float(widths[i])
+		var side_b := tangent_b.orthogonal() * float(widths[i + 1])
+		_quad(surface, _at(a + side_a, 0.012), _at(b + side_b, 0.012),
+			_at(b - side_b, 0.012), _at(a - side_a, 0.012), Vector3.UP, color)
+	_add_surface(surface)
+
+func _add_surface(surface: SurfaceTool) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 1.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var instance := MeshInstance3D.new()
+	instance.mesh = surface.commit()
+	instance.material_override = mat
+	add_child(instance)
+
+func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, tint: Color) -> void:
+	for p in [a, b, c, a, c, d]:
+		_corner(surface, p, normal, tint)
+
+func _corner(surface: SurfaceTool, p: Vector3, normal: Vector3, tint: Color) -> void:
+	surface.set_normal(normal)
+	surface.set_color(tint)
+	surface.add_vertex(p)
+
+func _on_land(p: Vector2) -> bool:
+	for outline in outlines:
+		if Geometry2D.is_point_in_polygon(p, outline):
+			return true
+	return false
+
+func _at(point: Vector2, y: float) -> Vector3:
+	return Vector3(point.x, y, point.y)
 
 func _rock_spires() -> void:
 	for location in [Vector3(-21, -2.2, -10), Vector3(-8, -2.4, 10), Vector3(1, -2.5, -11),
@@ -159,7 +265,7 @@ func _hive_grove() -> void:
 	for i in 60:
 		var x := rng.randf_range(-20.0, 29.4)
 		var z := rng.randf_range(2.7, 6.6) * (-1 if i % 2 else 1)
-		if (x > -2.7 and x < 2.7) or (x > 12.8 and x < 17.3):
+		if not _on_land(Vector2(x, z)):
 			continue
 		var p := Vector3(x, 0.14, z)
 		if i % 3 == 0:
@@ -222,6 +328,25 @@ func _dock() -> void:
 	flag.position = Vector3(32.6, 0.1, -1.64)
 	add_child(flag)
 	_sign(Vector3(29.2, 0, 2.0), "RAFT DOCK", Color("#2c7995"))
+
+func _landmark() -> void:
+	var p := Vector3(28.3, 0, -4.25)
+	var red := Color("#eb6355")
+	var blue := Color("#23567b")
+	facet(p + Vector3(0, 0.31, 0), Vector3(1.67, 0.62, 1.67), ROCK, 9, 0)
+	for i in 5:
+		var width := 1.2 - i * 0.09
+		facet(p + Vector3(0, 0.9 + i * 0.65, 0), Vector3(width, 0.69, width),
+			WHITE if i % 2 == 0 else red, 9, 0)
+	facet(p + Vector3(0, 4.0, 0), Vector3(1.02, 0.39, 1.02), blue, 9, 0)
+	facet(p + Vector3(0, 4.51, 0), Vector3(0.72, 0.70, 0.72), Color("#ffeaa6"), 8, 0)
+	facet(p + Vector3(0, 5.01, 0), Vector3(1.03, 0.49, 1.03), blue, 8, 0)
+	facet(p + Vector3(0, 5.37, 0), Vector3(0.13, 0.40, 0.13), red, 7, 0)
+	for z: float in [-2.1, 2.1]:
+		var banner := Vector3(-4.0, 0, z)
+		facet(banner + Vector3(0, 1.47, 0), Vector3(0.089, 2.94, 0.089), TIMBER, 6, 0)
+		block(banner + Vector3(0.51, 2.48, 0), Vector3(1.1, 0.59, 0.075), Color("#f0a549"))
+		block(banner + Vector3(0.96, 2.48, 0.04), Vector3(0.16, 0.59, 0.05), WHITE)
 
 func _clouds() -> void:
 	for center in [Vector3(-17, 9.7, -25), Vector3(10, 11.8, -32), Vector3(30, 8.7, -22),

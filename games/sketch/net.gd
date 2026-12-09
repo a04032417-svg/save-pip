@@ -66,7 +66,10 @@ func _parse_args() -> void:
 					test_duration = 30.0
 		i += 1
 
-	if wants_join:
+	if not shot_path.is_empty():
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		is_host = true
+	elif wants_join:
 		start_client(join_address, DEFAULT_PORT)
 	elif wants_host:
 		start_host(DEFAULT_PORT)

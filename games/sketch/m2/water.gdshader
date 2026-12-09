@@ -13,8 +13,8 @@ void fragment() {
 	float streaks = smoothstep(0.86, 0.98, waves) * smoothstep(0.22, 0.86, sin(p.x * 1.46 - p.y * 0.42));
 	float currents = 0.5 + 0.5 * sin(p.y * 0.32 + p.x * 0.17 + sin(p.x * 0.53) + TIME * 0.3);
 	float distance_fade = smoothstep(12.0, 70.0, distance(p, CAMERA_POSITION_WORLD.xz));
-	ALBEDO = mix(vec3(0.012, 0.24, 0.46), vec3(0.025, 0.42, 0.55), currents * 0.82);
+	ALBEDO = mix(vec3(0.008, 0.145, 0.25), vec3(0.013, 0.31, 0.38), currents * 0.82);
 	ALBEDO = mix(ALBEDO, vec3(0.20, 0.59, 0.65), streaks * 0.42 * (1.0 - distance_fade));
-	ALBEDO = mix(ALBEDO, vec3(0.13, 0.43, 0.64), distance_fade * 0.67);
+	ALBEDO = mix(ALBEDO, vec3(0.06, 0.25, 0.43), distance_fade * 0.85);
 	ROUGHNESS = 1.0;
 }
