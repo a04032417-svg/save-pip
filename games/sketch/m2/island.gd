@@ -25,6 +25,7 @@ var outlines: Array[PackedVector2Array] = []
 var materials: Dictionary = {}
 var facet_meshes: Dictionary = {}
 var block_mesh: ArrayMesh
+var canopy_mesh: ArrayMesh
 var ocean: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 var desktop_effects := RenderingServer.get_current_rendering_method() == "forward_plus" and DisplayServer.get_name() != "headless"
@@ -231,14 +232,17 @@ func _ground_ribbon(points: Array, widths: Array, color: Color) -> void:
 		var tangent_b: Vector2 = (points[mini(i + 2, points.size() - 1)] - a).normalized()
 		var side_a := tangent_a.orthogonal() * float(widths[i])
 		var side_b := tangent_b.orthogonal() * float(widths[i + 1])
-		_quad(surface, _at(a + side_a, 0.012), _at(b + side_b, 0.012),
-			_at(b - side_b, 0.012), _at(a - side_a, 0.012), Vector3.UP, color)
-	_add_surface(surface)
+		var corners := [a + side_a, b + side_b, b - side_b, a - side_a]
+		for corner in [0, 1, 2, 0, 2, 3]:
+			surface.set_uv(Vector2(0.0 if corner < 2 else 1.0, 0.0))
+			_corner(surface, _at(corners[corner], 0.012), Vector3.UP, color)
+	_add_surface(surface, true)
 
-func _add_surface(surface: SurfaceTool) -> void:
+func _add_surface(surface: SurfaceTool, path: bool = false) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = SURFACE
 	mat.set_shader_parameter("terrain", true)
+	mat.set_shader_parameter("path", path)
 	var instance := MeshInstance3D.new()
 	instance.mesh = surface.commit()
 	instance.material_override = mat
@@ -301,13 +305,15 @@ func _hive_grove() -> void:
 func _tree(p: Vector3, scale_factor: float) -> void:
 	var s := scale_factor
 	facet(p + Vector3(0, 1.0 * s, 0), Vector3(0.32, 2.1, 0.3) * s, Color("#a96748"), 5, 0.5)
-	var foliage := SphereMesh.new()
-	foliage.radial_segments = 7
-	foliage.rings = 3
-	for i in 4:
-		var crown := p + Vector3(cos(i * 1.9) * 0.68, 2.24 + i * 0.28, sin(i * 1.9) * 0.63) * s
-		mesh_at(foliage, crown, Vector3(1.9, 2.14, 1.78) * s,
-			[Color("#29a770"), Color("#55bc62"), Color("#82c751"), Color("#55be70")][i])
+	if canopy_mesh == null:
+		canopy_mesh = preload("res://m2/foliage.gd").make_canopy()
+	var crown := MeshInstance3D.new()
+	crown.mesh = canopy_mesh
+	crown.position = p + Vector3.UP * 2.1 * s
+	crown.scale = Vector3.ONE * s
+	crown.rotation.y = fposmod(p.x + p.z, TAU)
+	crown.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	add_child(crown)
 
 func _ruins() -> void:
 	var stone := Color("#ead1ac")
@@ -325,7 +331,39 @@ func _ruins() -> void:
 	for x: float in [-8.9, -8.17, -7.44]:
 		block(Vector3(x, 3.29, -5.1), Vector3(0.50, 0.22, 0.81), Color("#55bead"))
 	for p in CHEST_POSITIONS:
-		block(Vector3(p.x, 0.10, p.z), Vector3(1.58, 0.18, 1.53), shade)
+		_chest_slab(Vector3(p.x, 0, p.z), shade)
+
+func _chest_slab(p: Vector3, tint: Color) -> void:
+	var outline := PackedVector2Array([Vector2(-0.82, -0.59), Vector2(-0.62, -0.79),
+		Vector2(0.62, -0.79), Vector2(0.82, -0.59), Vector2(0.82, 0.59),
+		Vector2(0.62, 0.79), Vector2(-0.62, 0.79), Vector2(-0.82, 0.59)])
+	var hull := PackedVector3Array()
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var low_a := _at(a, -0.014)
+		var low_b := _at(b, -0.014)
+		var top_a := _at(a * 0.68, 0.17)
+		var top_b := _at(b * 0.68, 0.17)
+		hull.append(low_a)
+		hull.append(top_a)
+		var normal := (top_a - low_a).cross(low_b - low_a).normalized()
+		_quad(surface, low_a, low_b, top_b, top_a, normal, Color.WHITE)
+		for point in [Vector3(0, 0.17, 0), top_b, top_a]:
+			_corner(surface, point, Vector3.UP, Color.WHITE)
+	mesh_at(surface.commit(), p, Vector3.ONE, tint)
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = p
+	var collider := CollisionShape3D.new()
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = hull
+	collider.shape = shape
+	body.add_child(collider)
+	add_child(body)
 
 func _camera_obstacle(p: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()

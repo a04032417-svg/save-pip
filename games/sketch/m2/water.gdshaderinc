@@ -1,3 +1,5 @@
+#include "res://m2/material_grain.gdshaderinc"
+
 uniform sampler2D shore_distance : filter_linear, repeat_disable;
 uniform sampler2D waves_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec4 shore_bounds = vec4(-25.0, -11.0, 59.0, 22.0);
@@ -9,7 +11,8 @@ void vertex() {
 
 float shoreline(vec2 p) {
 	vec2 uv = clamp((p - shore_bounds.xy) / shore_bounds.zw, 0.0, 1.0);
-	return texture(shore_distance, uv).r * 7.0;
+	vec2 nearest = shore_bounds.xy + uv * shore_bounds.zw;
+	return min(7.0, texture(shore_distance, uv).r * 7.0 + distance(p, nearest));
 }
 
 vec3 swell(vec2 p) {
@@ -18,18 +21,23 @@ vec3 swell(vec2 p) {
 	return normalize(vec3((a.x + b.y) * 0.25, 1.0, (a.y + b.x) * 0.25));
 }
 
-vec3 sea_color(vec2 p, float shore, float depth, vec3 n, vec3 eye) {
-	float wash = 0.5 + 0.5 * sin(p.x * 0.84 + p.y * 0.58 + sin(p.y * 0.75 + TIME * 0.58) + TIME * 0.72);
-	float strip = shore - mix(0.11, 0.31, wash);
-	float foam = (1.0 - smoothstep(0.09, 0.35, abs(strip - 0.96)))
-		* mix(0.70, 1.0, smoothstep(0.18, 0.78, wash));
-	float second = (1.0 - smoothstep(0.06, 0.25, abs(strip - 1.63))) * 0.53 * wash;
-	float shallow = 1.0 - smoothstep(0.42, 4.6, min(shore, depth * 1.42));
-	vec3 color = mix(vec3(0.012, 0.13, 0.245), vec3(0.023, 0.44, 0.36), shallow);
+float foam_coverage(vec2 p, float shore, float depth) {
+	vec2 flow = p + vec2(TIME * 0.20, -TIME * 0.13);
+	float patches = grain_noise(flow * 1.85);
+	float lace = grain_noise((flow + vec2(patches * 0.35)) * 8.0);
+	float flecks = grain_noise(flow * 19.0);
+	float waterline = shore + (patches - 0.50) * 0.48;
+	float crest = exp(-5.0 * abs(waterline - 0.23 - 0.12 * sin(TIME * 1.65 + p.x * 1.2)));
+	float wash = (1.0 - smoothstep(0.17, 0.94, waterline)) * 0.52;
+	float breakup = smoothstep(0.36, 0.73, patches * 0.45 + lace * 0.40 + flecks * 0.15);
+	float depth_fade = 1.0 - smoothstep(0.12, 1.25, depth);
+	return (crest * 0.88 + wash) * breakup * depth_fade;
+}
+
+vec3 sea_color(vec2 p, float shore, vec3 n, vec3 eye) {
+	float patches = grain_noise(p * 0.48);
+	float shallows = (1.0 - smoothstep(0.0, 4.5, shore + patches * 0.80)) * 0.56;
+	vec3 color = mix(vec3(0.019, 0.14, 0.235), vec3(0.048, 0.29, 0.25), shallows);
 	float fresnel = pow(1.0 - max(0.0, dot(eye, n)), 4.0);
-	color = mix(color, vec3(0.19, 0.36, 0.55), fresnel * 0.69);
-	float caustics = pow(max(0.0, sin(p.x * 5.8 + sin(p.y * 3.2 - TIME) * 1.9)
-		* sin(p.y * 6.9 + sin(p.x * 2.8 + TIME) * 2.3)), 5.0);
-	color += vec3(0.11, 0.19, 0.13) * caustics * shallow * wash * 0.54;
-	return mix(color, vec3(0.84, 0.98, 0.94), clamp(foam + second, 0.0, 0.93));
+	return mix(color, vec3(0.19, 0.36, 0.55), fresnel * 0.69);
 }

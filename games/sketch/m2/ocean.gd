@@ -30,13 +30,23 @@ static func build(outlines: Array[PackedVector2Array], desktop: bool) -> MeshIns
 	return ocean
 
 static func _shore_field(outlines: Array[PackedVector2Array]) -> ImageTexture:
+	var waterlines: Array[PackedVector2Array] = []
+	for outline in outlines:
+		var center := Vector2.ZERO
+		for point in outline:
+			center += point
+		center /= outline.size()
+		var waterline := PackedVector2Array()
+		for point in outline:
+			waterline.append(point + (point - center).normalized() * 0.815)
+		waterlines.append(waterline)
 	var field := Image.create_empty(FIELD_SIZE.x, FIELD_SIZE.y, false, Image.FORMAT_R8)
 	for y in FIELD_SIZE.y:
 		for x in FIELD_SIZE.x:
 			var uv := (Vector2(x, y) + Vector2(0.5, 0.5)) / Vector2(FIELD_SIZE)
 			var point := SHORE_BOUNDS.position + uv * SHORE_BOUNDS.size
 			var distance_squared := 49.0
-			for outline in outlines:
+			for outline in waterlines:
 				for edge in outline.size():
 					var nearest := Geometry2D.get_closest_point_to_segment(point, outline[edge], outline[(edge + 1) % outline.size()])
 					distance_squared = minf(distance_squared, nearest.distance_squared_to(point))

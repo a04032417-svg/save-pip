@@ -207,7 +207,7 @@ func _simulate_host_physics(delta: float) -> void:
 
 func _apply_animation_visuals() -> void:
 	if avatar != null:
-		avatar.update_pose(anim_state)
+		avatar.update_pose(anim_state, is_carrying)
 		return
 	if hands_mesh == null:
 		return

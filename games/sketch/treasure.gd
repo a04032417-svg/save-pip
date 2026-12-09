@@ -3,6 +3,9 @@ extends Area3D
 
 signal extracted
 
+const CARRY_SCALE := 0.76
+const CHEST_MATERIAL := preload("res://m2/chest.gdshader")
+
 @export var sync_position: Vector3 = Vector3(-7.0, 1.0, -1.5)
 @export var carrier_path: NodePath = NodePath("")
 @export var is_extracted: bool = false
@@ -47,25 +50,33 @@ func _build_visuals() -> void:
 func _build_island_chest() -> void:
 	island_visual = Node3D.new()
 	add_child(island_visual)
-	var body := BoxMesh.new()
-	body.size = Vector3(1.02, 0.58, 0.71)
-	_chest_piece(body, Vector3(0, -0.04, 0), loot_color)
-	var lid := BoxMesh.new()
-	lid.size = Vector3(1.11, 0.22, 0.79)
-	_chest_piece(lid, Vector3(0, 0.32, 0), loot_color.lightened(0.28))
-	for x: float in [-0.31, 0.31]:
-		var strap := BoxMesh.new()
-		strap.size = Vector3(0.085, 0.79, 0.81)
-		_chest_piece(strap, Vector3(x, 0.05, 0), Color("#ffefbc"))
-	var latch := BoxMesh.new()
-	latch.size = Vector3(0.19, 0.23, 0.08)
-	_chest_piece(latch, Vector3(0, 0.19, 0.43), Color("#fff19b"))
+	var ironwood := Color("#68392b").lerp(loot_color, 0.18)
+	var brass := Color("#d5a04c")
+	_chest_box(Vector3(1.02, 0.57, 0.70), Vector3(0, -0.035, 0), ironwood)
+	for row in 3:
+		var wood := ironwood.lerp(loot_color, 0.27 + row * 0.08)
+		_chest_box(Vector3(1.04, 0.15, 0.72), Vector3(0, -0.23 + row * 0.17, 0), wood)
+	_chest_box(Vector3(1.10, 0.14, 0.79), Vector3(0, 0.29, 0), ironwood.lerp(loot_color, 0.44))
+	_chest_box(Vector3(1.03, 0.10, 0.72), Vector3(0, 0.40, 0), ironwood.lerp(loot_color, 0.56))
+	for x: float in [-0.36, 0.36]:
+		_chest_box(Vector3(0.088, 0.07, 0.76), Vector3(x, 0.458, 0), brass, true)
+		for face: float in [-1.0, 1.0]:
+			_chest_box(Vector3(0.088, 0.68, 0.038), Vector3(x, 0.015, face * 0.372), brass, true)
+			for y: float in [-0.23, 0.08, 0.31]:
+				_chest_box(Vector3(0.04, 0.04, 0.036), Vector3(x, y, face * 0.40), brass.lightened(0.25), true)
+	for side: float in [-1.0, 1.0]:
+		_chest_box(Vector3(0.09, 0.065, 0.31), Vector3(side * 0.55, -0.13, -0.16), brass, true)
+	_chest_box(Vector3(0.18, 0.18, 0.07), Vector3(0, 0.22, -0.405), brass, true)
+	_chest_box(Vector3(0.035, 0.067, 0.018), Vector3(0, 0.21, -0.448), Color("#322620"))
 
-func _chest_piece(mesh: Mesh, p: Vector3, color: Color) -> void:
+func _chest_box(size: Vector3, p: Vector3, color: Color, brass: bool = false) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
 	var instance := MeshInstance3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.75
+	var mat := ShaderMaterial.new()
+	mat.shader = CHEST_MATERIAL
+	mat.set_shader_parameter("pigment", color)
+	mat.set_shader_parameter("brass", brass)
 	instance.mesh = mesh
 	instance.position = p
 	instance.material_override = mat
@@ -90,9 +101,8 @@ func _process(_delta: float) -> void:
 		island_visual.transform = Transform3D.IDENTITY
 		return
 	var anchor := carrier.avatar.get("carry_anchor") as Node3D
-	var basis := carrier.global_basis.orthonormalized()
-	var back := anchor.global_position if anchor != null else carrier.global_position + Vector3.UP * 0.32
-	island_visual.global_transform = Transform3D(basis, back + basis * Vector3(0.0, -0.17, 0.49))
+	if anchor != null:
+		island_visual.global_transform = anchor.global_transform.scaled_local(Vector3.ONE * CARRY_SCALE)
 
 func _physics_process(_delta: float) -> void:
 	if not Net.is_server_active():

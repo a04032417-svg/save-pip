@@ -1,27 +1,41 @@
 shader_type spatial;
-render_mode specular_disabled;
+
+#include "res://m2/material_grain.gdshaderinc"
 
 uniform sampler2D palette : source_color, filter_nearest, hint_default_white;
 uniform vec4 base_color : source_color = vec4(1.0);
 uniform bool navy_armor = false;
+varying vec3 model_pos;
+varying vec3 model_normal;
+
+void vertex() {
+	model_pos = VERTEX;
+	model_normal = NORMAL;
+}
 
 void fragment() {
 	vec3 pigment = texture(palette, UV).rgb * base_color.rgb;
-	float metal = smoothstep(0.0, 0.09, pigment.b - pigment.r) * (1.0 - smoothstep(0.11, 0.27, abs(pigment.r - pigment.g)));
+	float metal = 0.0;
 	if (navy_armor) {
-		pigment = mix(pigment, pigment * vec3(0.34, 0.59, 0.84) + vec3(0.008, 0.037, 0.077), metal * 0.84);
+		metal = smoothstep(0.025, 0.085, pigment.b - pigment.r)
+			* (1.0 - smoothstep(0.11, 0.27, abs(pigment.r - pigment.g)));
+		pigment = mix(pigment, pigment * vec3(0.34, 0.59, 0.84) + vec3(0.008, 0.037, 0.077), metal * 0.76);
 	}
-	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float rim = smoothstep(0.38, 0.94, 1.0 - facing);
-	float upper = smoothstep(-0.3, 0.75, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
-	vec3 rim_color = mix(vec3(0.11, 0.24, 0.47), vec3(0.79, 0.88, 1.0), upper);
-	EMISSION = rim_color * rim * mix(0.24, 0.41, upper);
-	ALBEDO = pigment;
-	ROUGHNESS = mix(0.86, 0.49, metal);
-}
+	float warp = surface_grain(model_pos, model_normal, vec2(36.0, 58.0));
+	float weave = surface_grain(model_pos, model_normal, vec2(63.0, 26.0));
+	float scuff = surface_grain(model_pos, model_normal, vec2(9.0, 27.0));
+	float rough_fiber = 0.58 * warp + 0.42 * weave;
+	float hammered = mix(warp, scuff, 0.53);
+	float facing = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
+	float fresnel = pow(1.0 - facing, 2.2);
+	vec3 world_normal = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	float backlight = smoothstep(-0.65, 0.65, dot(world_normal, normalize(vec3(-0.5, 0.56, -0.38))));
+	EMISSION = mix(vec3(0.39, 0.60, 0.85), vec3(1.0, 0.78, 0.46), backlight)
+		* fresnel * mix(0.20, 0.86, backlight);
 
-void light() {
-	float diffuse = max(dot(NORMAL, LIGHT), 0.0);
-	float ramp = mix(diffuse, smoothstep(0.08, 0.72, diffuse), 0.63);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ramp * ATTENUATION / PI;
+	NORMAL = grain_normal(normalize(NORMAL), VERTEX, mix(rough_fiber, hammered, metal), mix(0.010, 0.008, metal));
+	ALBEDO = pigment * mix(0.72, 1.19, mix(rough_fiber, scuff, metal));
+	METALLIC = metal * 0.48;
+	ROUGHNESS = mix(mix(0.70, 0.97, rough_fiber), mix(0.24, 0.59, scuff), metal);
+	SPECULAR = mix(0.24, 0.5, metal);
 }

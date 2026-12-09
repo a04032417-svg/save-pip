@@ -3,7 +3,7 @@ extends Node
 const SHOTS := [
 	["gameplay-gap", Vector3(-9.0, 3.65, 3.25), Vector3(-0.45, 0.91, 0.28), 65.0],
 	["island-overview", Vector3(12, 25, 36), Vector3(5.3, 0.4, -0.7), 50.0],
-	["character-closeup", Vector3(-6.93, 1.94, 4.08), Vector3(-8.15, 1.27, 0.02), 44.0]
+	["character-closeup", Vector3(-7.68, 1.94, 4.08), Vector3(-8.90, 1.27, 0.02), 44.0]
 ]
 
 var game: Node3D
@@ -31,9 +31,10 @@ func _capture() -> void:
 		actor.set_physics_process(false)
 		actor.set_process(false)
 		actor.global_position = positions[i]
-		actor.rotation.y = [-1.57, -1.22, -1.74][i]
+		actor.rotation.y = [-2.32, -1.22, -1.74][i]
 		_pose(actor, "run", 0.14 + i * 0.11)
 	round.chests[0].pickup(actors[0] as PlayerCharacter)
+	_pose(actors[0] as PlayerCharacter, "carry_run", 0.24)
 	game.bees.set_physics_process(false)
 	game.bees.global_position = Vector3(-3.9, 1.52, -2.65)
 	var cam := Camera3D.new()
@@ -43,9 +44,9 @@ func _capture() -> void:
 		round.hud.visible = shot[0] == "gameplay-gap"
 		if shot[0] == "character-closeup":
 			var hero := actors[0] as PlayerCharacter
-			hero.global_position = Vector3(-8.15, 0.86, 0.02)
+			hero.global_position = Vector3(-8.90, 0.86, 0.02)
 			hero.rotation.y = 2.78
-			_pose(hero, "idle", 0.24)
+			_pose(hero, "carry_idle", 0.24)
 		cam.position = _clear_camera_position(cam, shot[2], shot[1])
 		cam.look_at(shot[2], Vector3.UP)
 		cam.fov = shot[3]
@@ -76,7 +77,7 @@ func _clear_camera_position(cam: Camera3D, target: Vector3, position: Vector3) -
 	return position
 
 func _pose(actor: PlayerCharacter, state: String, moment: float) -> void:
-	actor.avatar.update_pose(state)
+	actor.avatar.update_pose(state, actor.is_carrying)
 	var animation: AnimationPlayer = actor.avatar.animation
 	if animation != null:
 		animation.seek(moment, true)

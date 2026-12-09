@@ -10,7 +10,8 @@ const MODELS: Array[PackedScene] = [
 var animation: AnimationPlayer
 var current_clip: StringName
 var contact_shadow: MeshInstance3D
-var carry_anchor: BoneAttachment3D
+var carry_anchor: Node3D
+var carry_pose: SkeletonModifier3D
 
 func setup(slot: int) -> void:
 	var model := MODELS[posmod(slot, MODELS.size())].instantiate() as Node3D
@@ -20,17 +21,19 @@ func setup(slot: int) -> void:
 	_apply_toon_materials(model, slot == 0)
 	_build_contact_shadow()
 	_build_carry_anchor(model)
-	for attachment in [&"handslot_l", &"handslot_r"]:
-		var slot_attachment := model.find_child(attachment, true, false) as Node3D
-		if slot_attachment != null:
-			slot_attachment.hide()
+	for node in model.find_children("*", "BoneAttachment3D", true, false):
+		var attachment := node as BoneAttachment3D
+		if attachment.bone_name.begins_with("handslot") or attachment.name.begins_with("handslot"):
+			attachment.hide()
 	animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	for clip in [&"Unarmed_Idle", &"Running_A", &"Walking_A"]:
 		if animation != null and animation.has_animation(clip):
 			animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	update_pose("idle")
 
-func update_pose(state: String) -> void:
+func update_pose(state: String, carrying: bool = false) -> void:
+	if carry_pose != null:
+		carry_pose.active = carrying and state != "cover_head"
 	var clip: StringName = &"Unarmed_Idle"
 	match state:
 		"run":
@@ -63,9 +66,13 @@ func _build_carry_anchor(model: Node3D) -> void:
 	for node in model.find_children("*", "Skeleton3D", true, false):
 		var skeleton := node as Skeleton3D
 		if skeleton.find_bone("chest") >= 0:
-			carry_anchor = BoneAttachment3D.new()
-			carry_anchor.bone_name = "chest"
-			skeleton.add_child(carry_anchor)
+			carry_anchor = Node3D.new()
+			carry_anchor.position = Vector3(0, 0.88, -0.63)
+			add_child(carry_anchor)
+			carry_pose = preload("res://m2/carry_pose.gd").new()
+			carry_pose.setup(skeleton, carry_anchor)
+			carry_pose.active = false
+			skeleton.add_child(carry_pose)
 			return
 
 func _build_contact_shadow() -> void:

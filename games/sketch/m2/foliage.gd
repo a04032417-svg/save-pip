@@ -1,7 +1,6 @@
 extends Node3D
 
 const COVER := preload("res://m2/ground_cover.gdshader")
-const KENNEY_GRASS := preload("res://assets/kenney/grass-small.glb")
 const SURFACE := preload("res://m2/surface.gdshader")
 
 func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
@@ -9,17 +8,17 @@ func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 	random.seed = 57129
 	var grass_random := RandomNumberGenerator.new()
 	grass_random.seed = 57130
-	var neighbors_per_clump := 3 if desktop else 2
+	var neighbors_per_clump := 4 if desktop else 2
 	var grass: Array[Transform3D] = []
 	var ferns: Array[Transform3D] = []
 	var tufts: Array[Transform3D] = []
 	var stone: Array[Transform3D] = []
-	for attempt in (3400 if desktop else 1900):
+	for attempt in (5100 if desktop else 2500):
 		var p := Vector2(random.randf_range(-22.4, 31), random.randf_range(-9.1, 8.7))
 		if absf(p.y) < 1.68 or not _contains(outlines, p):
 			continue
 		var cluster := sin(p.x * 1.25 + p.y * 0.35) * sin(p.y * 1.87 - p.x * 0.35)
-		if random.randf() < 0.33 - cluster * 0.44:
+		if random.randf() < 0.24 - cluster * 0.42:
 			continue
 		var size := random.randf_range(0.50, 1.37)
 		var transform := Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * size),
@@ -29,7 +28,7 @@ func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 		elif attempt % 9 == 0:
 			stone.append(transform)
 		elif attempt % 7 == 0:
-			tufts.append(transform.scaled_local(Vector3.ONE * 1.7))
+			tufts.append(transform)
 		else:
 			grass.append(transform)
 			# Add nearby blades without moving stones, ferns, or the clear route.
@@ -38,7 +37,7 @@ func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 				var point := p + Vector2.from_angle(angle) * grass_random.randf_range(0.14, 0.66)
 				if absf(point.y) < 1.68 or not _contains(outlines, point):
 					continue
-				var blade_size := grass_random.randf_range(0.37, 1.12)
+				var blade_size := grass_random.randf_range(0.29, 0.91)
 				var blade_yaw := grass_random.randf_range(0.0, TAU)
 				var blade_basis := Basis(Vector3.UP, blade_yaw).scaled(Vector3.ONE * blade_size)
 				grass.append(Transform3D(blade_basis, Vector3(point.x, 0.016, point.y)))
@@ -71,16 +70,59 @@ func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 	pebble.height = 0.108
 	pebble.radial_segments = 5
 	pebble.rings = 3
-	var source := KENNEY_GRASS.instantiate()
-	var grass_node := source as MeshInstance3D
-	if grass_node == null:
-		grass_node = source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	var imported_grass := grass_node.mesh
-	source.free()
+	var understory := ShaderMaterial.new()
+	understory.shader = COVER
+	understory.set_shader_parameter("root_color", Color("#276847"))
+	understory.set_shader_parameter("tip_color", Color("#73aa51"))
 	_instances("Wind Grass", _grass_mesh(), grass_material, grass, false)
-	_instances("Grass Tufts", imported_grass, grass_material, tufts, false)
+	_instances("Broadleaf Ground Cover", _understory_mesh(), understory, tufts, false)
 	_instances("Ferns", _fern_mesh(), fern_material, ferns, desktop)
 	_instances("Shore Pebbles", pebble, rock_material, stone, false)
+
+static func make_canopy() -> ArrayMesh:
+	var random := RandomNumberGenerator.new()
+	random.seed = 51282
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var colors := [Color("#158358"), Color("#239853"), Color("#4fa34e"), Color("#7bb54e"), Color("#a0bd52")]
+	for spray in 13:
+		var heading := spray * 2.399
+		var radius := 0.38 + 0.48 * sin(float(spray) / 12.0 * PI)
+		var center := Vector3(cos(heading) * radius, 0.12 + spray * 0.076, sin(heading) * radius)
+		for i in 34:
+			var outward := Vector3(random.randf_range(-1.0, 1.0), random.randf_range(-0.52, 0.92),
+				random.randf_range(-1.0, 1.0)).normalized()
+			var root := center + outward * random.randf_range(0.03, 0.44)
+			var direction := (outward + Vector3.UP * 0.35 + center.slide(Vector3.UP) * 0.40).normalized()
+			var length := random.randf_range(0.24, 0.58)
+			var color: Color = colors[clampi(int(root.y * 2.1) + random.randi_range(0, 2), 0, 4)]
+			_leaf(surface, root, direction, length, color)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://m2/canopy.gdshader")
+	surface.set_material(material)
+	return surface.commit()
+
+func _understory_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 9:
+		var angle := i * 2.399
+		var direction := Vector3(cos(angle), 0.24 + 0.064 * i, sin(angle)).normalized()
+		_leaf(surface, Vector3.UP * 0.018, direction, 0.22 + 0.027 * (i % 5), Color.WHITE)
+	return surface.commit()
+
+static func _leaf(surface: SurfaceTool, root: Vector3, axis: Vector3, length: float, tint: Color) -> void:
+	var side := axis.cross(Vector3.UP).normalized() * length * 0.25
+	var center := root + axis * length * 0.49
+	var ridge := center + Vector3.UP * length * 0.11
+	var tip := root + axis * length
+	var normal := (Vector3.UP + axis * 0.55).normalized()
+	for sign: float in [-1.0, 1.0]:
+		var edge := center + side * sign
+		surface.set_normal((normal + side.normalized() * sign * 0.39).normalized())
+		for point in [root, edge, ridge, ridge, edge, tip]:
+			surface.set_color(tint.darkened(0.25) if point == root or point == edge else tint)
+			surface.add_vertex(point)
 
 func _grass_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
