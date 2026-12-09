@@ -35,7 +35,7 @@ func _ready() -> void:
 	collision_mask = 1 | 8 # World + Bridges
 	_build_visuals()
 	_build_synchronizer()
-	if not is_bot and peer_id == multiplayer.get_unique_id():
+	if not is_bot and peer_id == Net.my_id():
 		_build_camera()
 
 func _build_visuals() -> void:
@@ -94,7 +94,7 @@ func _build_synchronizer() -> void:
 	add_child(synchronizer)
 
 func _process(_delta: float) -> void:
-	if not is_bot and peer_id == multiplayer.get_unique_id() and override_input.is_empty():
+	if not is_bot and peer_id == Net.my_id() and override_input.is_empty():
 		var move_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		var jump_pressed: bool = Input.is_action_just_pressed("jump")
 		var interact_pressed: bool = Input.is_action_just_pressed("interact")
@@ -104,7 +104,7 @@ func _process(_delta: float) -> void:
 	_apply_animation_visuals()
 
 func _physics_process(delta: float) -> void:
-	if multiplayer.is_server():
+	if Net.is_server_active():
 		_simulate_host_physics(delta)
 		sync_position = global_position
 		sync_yaw = rotation.y
@@ -185,7 +185,7 @@ func _apply_animation_visuals() -> void:
 			hands_mesh.scale = Vector3.ONE
 
 func trigger_bee_catch() -> void:
-	if not multiplayer.is_server() or is_stunned:
+	if not Net.is_server_active() or is_stunned:
 		return
 	is_stunned = true
 	anim_state = "cover_head"

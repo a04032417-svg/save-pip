@@ -29,7 +29,7 @@ func setup(p_body: PlayerCharacter, p_leader: PlayerCharacter, p_chalk: ChalkSys
 	body.add_child(nav_agent)
 
 func _physics_process(delta: float) -> void:
-	if not multiplayer.is_server() or body == null or leader == null:
+	if not Net.is_server_active() or body == null or leader == null:
 		return
 
 	_evaluate_gap_assist(delta)

@@ -31,7 +31,7 @@ func _build_visuals() -> void:
 	add_child(mesh_inst)
 
 func _process(delta: float) -> void:
-	if not multiplayer.is_server():
+	if not Net.is_server_active():
 		return
 	lifetime -= delta
 	if lifetime <= 0.0:

@@ -86,26 +86,26 @@ func _raycast_mouse() -> Dictionary:
 	return space.intersect_ray(query)
 
 func request_bridge(start_pos: Vector3, end_pos: Vector3) -> void:
-	if multiplayer.is_server():
+	if Net.is_server_active():
 		_validate_and_spawn_bridge(1, start_pos, end_pos)
 	else:
 		_rpc_request_bridge.rpc_id(1, start_pos, end_pos)
 
 func request_decoy(world_pos: Vector3) -> void:
-	if multiplayer.is_server():
+	if Net.is_server_active():
 		_validate_and_spawn_decoy(1, world_pos)
 	else:
 		_rpc_request_decoy.rpc_id(1, world_pos)
 
 @rpc("any_peer", "reliable")
 func _rpc_request_bridge(start_pos: Vector3, end_pos: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not Net.is_server_active():
 		return
 	_validate_and_spawn_bridge(multiplayer.get_remote_sender_id(), start_pos, end_pos)
 
 @rpc("any_peer", "reliable")
 func _rpc_request_decoy(world_pos: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not Net.is_server_active():
 		return
 	_validate_and_spawn_decoy(multiplayer.get_remote_sender_id(), world_pos)
 

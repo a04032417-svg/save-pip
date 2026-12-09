@@ -80,7 +80,23 @@ func start_host(port: int = DEFAULT_PORT) -> void:
 	is_host = true
 	client_inputs[1] = _default_input()
 
+var _client_addr: String = "127.0.0.1"
+var _client_port: int = DEFAULT_PORT
+var _client_retries: int = 0
+const CLIENT_MAX_RETRIES: int = 20
+
+func peer_active() -> bool:
+	return multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+func is_server_active() -> bool:
+	return is_host and peer_active()
+
+func my_id() -> int:
+	return multiplayer.get_unique_id() if peer_active() else 0
+
 func start_client(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> void:
+	_client_addr = address
+	_client_port = port
 	var peer: MultiplayerPeer = create_transport_peer(false, address, port)
 	if peer == null:
 		return
@@ -132,4 +148,11 @@ func _on_connected_to_server() -> void:
 	connected_ok.emit()
 
 func _on_connection_failed() -> void:
+	# retry only after a confirmed failure (e.g. the host was not listening yet)
+	if not is_host and _client_retries < CLIENT_MAX_RETRIES:
+		_client_retries += 1
+		print("[NET] connection failed, retry %d" % _client_retries)
+		multiplayer.multiplayer_peer = null
+		get_tree().create_timer(1.0).timeout.connect(func() -> void: start_client(_client_addr, _client_port))
+		return
 	connection_failed.emit()

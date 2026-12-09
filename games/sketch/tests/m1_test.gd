@@ -33,7 +33,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	elapsed += delta
-	if multiplayer.is_server():
+	if Net.is_server_active():
 		_step_host_script(delta)
 	else:
 		_step_client_check()
@@ -143,9 +143,9 @@ func _finalize_and_exit() -> void:
 	finished = true
 
 	var assertions: Dictionary = {}
-	var role: String = "host" if multiplayer.is_server() else "client"
+	var role: String = "host" if Net.is_host else "client"
 
-	if multiplayer.is_server():
+	if Net.is_host:
 		var bridge_ok: bool = _check_bridge_with_collision()
 		assertions = {
 			"bot_spawned": game.players_root.get_node_or_null("Bot_9001") != null,
@@ -173,6 +173,9 @@ func _finalize_and_exit() -> void:
 		"role": role,
 		"elapsed_sec": snappedf(elapsed, 0.01),
 		"all_passed": all_passed,
+		"debug": {"stage": Stage.keys()[stage], "stage_timer": snappedf(stage_timer, 0.01), "peer_active": Net.peer_active(),
+			"player_pos": str((game.players_root.get_node_or_null("Player_1") as Node3D).global_position) if game.players_root.get_node_or_null("Player_1") != null else "none",
+			"treasure_pos": str(game.treasure.global_position), "bees_target": str(game.bees.target_kind)},
 		"assertions": assertions
 	}
 

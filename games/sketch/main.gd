@@ -47,7 +47,7 @@ func _ready() -> void:
 	Net.peer_joined.connect(_on_peer_joined)
 	Net.peer_left.connect(_on_peer_left)
 
-	if multiplayer.is_server():
+	if Net.is_server_active():
 		_spawn_player_entity(1, false)
 		if Net.spawn_bot:
 			_spawn_player_entity(9001, true)
@@ -87,11 +87,11 @@ func _spawn_player_entity(peer_id: int, is_bot: bool) -> PlayerCharacter:
 	return p
 
 func _on_peer_joined(id: int) -> void:
-	if multiplayer.is_server() and id != 1:
+	if Net.is_server_active() and id != 1:
 		_spawn_player_entity(id, false)
 
 func _on_peer_left(id: int) -> void:
-	if multiplayer.is_server():
+	if Net.is_server_active():
 		var node: Node = players_root.get_node_or_null("Player_%d" % id)
 		if node != null:
 			node.queue_free()

@@ -48,7 +48,7 @@ func _build_synchronizer() -> void:
 	add_child(synchronizer)
 
 func _physics_process(_delta: float) -> void:
-	if not multiplayer.is_server():
+	if not Net.is_server_active():
 		global_position = global_position.lerp(sync_position, 0.4)
 		visible = not is_extracted
 		return
@@ -85,7 +85,7 @@ func _handle_interact_requests() -> void:
 					pickup(child)
 
 func pickup(player: PlayerCharacter) -> void:
-	if not multiplayer.is_server() or is_extracted:
+	if not Net.is_server_active() or is_extracted:
 		return
 	carrier_path = player.get_path()
 	player.is_carrying = true

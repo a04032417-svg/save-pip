@@ -49,7 +49,7 @@ func _build_synchronizer() -> void:
 	add_child(synchronizer)
 
 func _physics_process(delta: float) -> void:
-	if not multiplayer.is_server():
+	if not Net.is_server_active():
 		global_position = global_position.lerp(sync_position, 0.35)
 		return
 
