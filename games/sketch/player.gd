@@ -2,6 +2,9 @@ class_name PlayerCharacter
 extends CharacterBody3D
 
 var stun_count: int = 0
+var visual_slot: int = 0
+var carry_speed_factor: float = 1.0
+var avatar: Node3D
 
 const BASE_SPEED: float = 6.5
 const CARRY_SLOWDOWN: float = 0.65 # 35% slower when carrying treasure
@@ -48,6 +51,13 @@ func _build_visuals() -> void:
 	col.shape = cap
 	add_child(col)
 
+	if Net.island_mode:
+		avatar = load("res://m2/avatar.gd").new()
+		avatar.position.y = -0.85
+		add_child(avatar)
+		avatar.setup(visual_slot)
+		return
+
 	body_mesh = MeshInstance3D.new()
 	var cap_mesh := CapsuleMesh.new()
 	cap_mesh.radius = 0.4
@@ -74,8 +84,10 @@ func _build_visuals() -> void:
 func _build_camera() -> void:
 	spring_arm = SpringArm3D.new()
 	spring_arm.position = Vector3(0.0, 1.3, 0.0)
-	spring_arm.spring_length = 6.5
-	spring_arm.rotation_degrees = Vector3(-24.0, 0.0, 0.0)
+	spring_arm.spring_length = 8.4 if Net.island_mode else 6.5
+	spring_arm.rotation_degrees = Vector3(-29.0, -55.0, 0.0) if Net.island_mode else Vector3(-24.0, 0.0, 0.0)
+	if Net.island_mode:
+		spring_arm.collision_mask = 1
 	add_child(spring_arm)
 
 	camera = Camera3D.new()
@@ -101,6 +113,11 @@ func _process(_delta: float) -> void:
 		var jump_pressed: bool = Input.is_action_just_pressed("jump")
 		var interact_pressed: bool = Input.is_action_just_pressed("interact")
 		var yaw: float = spring_arm.rotation.y if spring_arm != null else 0.0
+		if Net.island_mode:
+			var turn := Input.get_axis("camera_left", "camera_right")
+			if spring_arm != null:
+				spring_arm.rotation.y -= turn * _delta * 1.95
+				yaw = spring_arm.rotation.y
 		Net.send_input_state(move_vec, jump_pressed, interact_pressed, yaw)
 
 	_apply_animation_visuals()
@@ -156,7 +173,7 @@ func _simulate_host_physics(delta: float) -> void:
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 
-	var speed: float = BASE_SPEED * (CARRY_SLOWDOWN if is_carrying else 1.0)
+	var speed: float = BASE_SPEED * (CARRY_SLOWDOWN * carry_speed_factor if is_carrying else 1.0)
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 
@@ -173,6 +190,9 @@ func _simulate_host_physics(delta: float) -> void:
 		anim_state = "carry_idle" if is_carrying else "idle"
 
 func _apply_animation_visuals() -> void:
+	if avatar != null:
+		avatar.update_pose(anim_state)
+		return
 	if hands_mesh == null:
 		return
 	match anim_state:

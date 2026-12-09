@@ -1,0 +1,8 @@
+# Sketch & Scavenge assets
+
+| Files | Source | License |
+| --- | --- | --- |
+| `kaykit/{Knight,Mage,Rogue,Barbarian}.glb` | [KayKit Adventurers 1.0 by Kay Lousberg](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures/tree/672074b73ba276876a19e8816ecdc5241817ab47) | [CC0 1.0](kaykit/LICENSE.txt) |
+| `kenney/{grass-small,flag}.glb`, `kenney/Textures/colormap.png` | [Kenney Starter Kit 3D Platformer, assets from Kenney's Platformer Kit](https://github.com/KenneyNL/Starter-Kit-3D-Platformer/tree/3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0#license) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+The island terrain, water, chalk effects, and UI are drawn by the project.

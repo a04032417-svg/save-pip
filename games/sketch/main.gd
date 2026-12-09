@@ -8,9 +8,11 @@ var bees: BeeSwarm
 var treasure: TreasureChest
 var bot_controller: CompanionBot
 var m1_test_runner: Node
+var island_round: SketchRound
+var island_bots: Node
 
 func _ready() -> void:
-	level = CanyonLevel.new()
+	level = SketchIsland.new() if Net.island_mode else CanyonLevel.new()
 	level.name = "CanyonLevel"
 	add_child(level)
 
@@ -36,20 +38,43 @@ func _ready() -> void:
 	bees.chalk_ref = chalk
 	add_child(bees)
 
-	treasure = TreasureChest.new()
-	treasure.name = "TreasureChest"
-	treasure.position = level.treasure_spawn
-	treasure.players_root = players_root
-	treasure.extract_zone = level.extract_zone
-	treasure.extracted.connect(_on_treasure_extracted)
-	add_child(treasure)
+	if Net.island_mode:
+		island_round = SketchRound.new()
+		island_round.name = "IslandRound"
+		add_child(island_round)
+		island_round.setup(self)
+		chalk.island_round = island_round
+	else:
+		treasure = TreasureChest.new()
+		treasure.name = "TreasureChest"
+		treasure.position = level.treasure_spawn
+		treasure.players_root = players_root
+		treasure.extract_zone = level.extract_zone
+		treasure.extracted.connect(_on_treasure_extracted)
+		add_child(treasure)
 
 	Net.peer_joined.connect(_on_peer_joined)
 	Net.peer_left.connect(_on_peer_left)
 
 	if Net.is_server_active():
-		_spawn_player_entity(1, false)
-		if Net.spawn_bot:
+		if Net.island_mode:
+			if not Net.island_test:
+				_spawn_player_entity(1, false)
+			_fill_island_bots()
+			island_bots = load("res://m2/bots.gd").new()
+			island_bots.game = self
+			add_child(island_bots)
+			if Net.island_test:
+				var runner: Node = load("res://tests/m2_test.gd").new()
+				runner.game = self
+				add_child(runner)
+			if not Net.shot_path.is_empty():
+				var shots: Node = load("res://tests/m2_shots.gd").new()
+				shots.game = self
+				add_child(shots)
+		else:
+			_spawn_player_entity(1, false)
+		if Net.spawn_bot and not Net.island_mode:
 			_spawn_player_entity(9001, true)
 
 	if Net.is_test_mode:
@@ -64,6 +89,7 @@ func _spawn_player_node(data: Variant) -> Node:
 	var p := PlayerCharacter.new()
 	p.peer_id = dict["peer_id"]
 	p.is_bot = dict["is_bot"]
+	p.visual_slot = dict.get("slot", 0)
 	p.name = "Bot_%d" % p.peer_id if p.is_bot else "Player_%d" % p.peer_id
 	p.spawn_point = dict["spawn"]
 	p.position = dict["spawn"]
@@ -71,13 +97,19 @@ func _spawn_player_node(data: Variant) -> Node:
 
 func _spawn_player_entity(peer_id: int, is_bot: bool) -> PlayerCharacter:
 	var spawn_pos: Vector3 = level.bot_spawn if is_bot else level.left_ledge_spawn
+	var slot := 0
+	if Net.island_mode:
+		slot = _available_visual_slot()
+		if is_bot and peer_id == 9002:
+			spawn_pos += Vector3(-1.9, 0, 1.0)
 	var p: PlayerCharacter = player_spawner.spawn({
 		"peer_id": peer_id,
 		"is_bot": is_bot,
-		"spawn": spawn_pos
+		"spawn": spawn_pos,
+		"slot": slot
 	}) as PlayerCharacter
 
-	if is_bot:
+	if is_bot and not Net.island_mode:
 		var host_player: PlayerCharacter = players_root.get_node_or_null("Player_1") as PlayerCharacter
 		bot_controller = CompanionBot.new()
 		bot_controller.name = "CompanionBot"
@@ -88,6 +120,12 @@ func _spawn_player_entity(peer_id: int, is_bot: bool) -> PlayerCharacter:
 
 func _on_peer_joined(id: int) -> void:
 	if Net.is_server_active() and id != 1:
+		if Net.island_mode and players_root.get_child_count() >= 4:
+			var bot := players_root.get_node_or_null("Bot_9002")
+			if bot == null:
+				bot = players_root.get_node_or_null("Bot_9001")
+			if bot != null:
+				bot.free()
 		_spawn_player_entity(id, false)
 
 func _on_peer_left(id: int) -> void:
@@ -95,6 +133,22 @@ func _on_peer_left(id: int) -> void:
 		var node: Node = players_root.get_node_or_null("Player_%d" % id)
 		if node != null:
 			node.queue_free()
+			if Net.island_mode:
+				_fill_island_bots.call_deferred()
+
+func _available_visual_slot() -> int:
+	var taken: Array[int] = []
+	for player in players_root.get_children():
+		taken.append(player.visual_slot)
+	for i in 4:
+		if i not in taken:
+			return i
+	return 0
+
+func _fill_island_bots() -> void:
+	for id in [9001, 9002]:
+		if players_root.get_child_count() < 4 and not players_root.has_node("Bot_%d" % id):
+			_spawn_player_entity(id, true)
 
 func _on_treasure_extracted() -> void:
 	level.extracted_count += 1

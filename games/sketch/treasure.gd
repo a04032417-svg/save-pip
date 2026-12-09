@@ -7,6 +7,9 @@ signal extracted
 @export var carrier_path: NodePath = NodePath("")
 @export var is_extracted: bool = false
 
+var carry_speed_factor: float = 1.0
+var loot_label: String = ""
+var loot_color: Color = Color("#f3bb41")
 var players_root: Node3D
 var extract_zone: Area3D
 var synchronizer: MultiplayerSynchronizer
@@ -25,6 +28,10 @@ func _build_visuals() -> void:
 	col.shape = box
 	add_child(col)
 
+	if not loot_label.is_empty():
+		_build_island_chest()
+		return
+
 	mesh_inst = MeshInstance3D.new()
 	var box_mesh := BoxMesh.new()
 	box_mesh.size = Vector3(0.95, 0.75, 0.7)
@@ -35,6 +42,31 @@ func _build_visuals() -> void:
 	mesh_inst.mesh = box_mesh
 	mesh_inst.material_override = mat
 	add_child(mesh_inst)
+
+func _build_island_chest() -> void:
+	var body := BoxMesh.new()
+	body.size = Vector3(1.02, 0.58, 0.71)
+	_chest_piece(body, Vector3(0, -0.04, 0), loot_color)
+	var lid := BoxMesh.new()
+	lid.size = Vector3(1.11, 0.22, 0.79)
+	_chest_piece(lid, Vector3(0, 0.32, 0), loot_color.lightened(0.28))
+	for x: float in [-0.31, 0.31]:
+		var strap := BoxMesh.new()
+		strap.size = Vector3(0.085, 0.79, 0.81)
+		_chest_piece(strap, Vector3(x, 0.05, 0), Color("#ffefbc"))
+	var latch := BoxMesh.new()
+	latch.size = Vector3(0.19, 0.23, 0.08)
+	_chest_piece(latch, Vector3(0, 0.19, 0.43), Color("#fff19b"))
+
+func _chest_piece(mesh: Mesh, p: Vector3, color: Color) -> void:
+	var instance := MeshInstance3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.75
+	instance.mesh = mesh
+	instance.position = p
+	instance.material_override = mat
+	add_child(instance)
 
 func _build_synchronizer() -> void:
 	synchronizer = MultiplayerSynchronizer.new()
@@ -57,7 +89,8 @@ func _physics_process(_delta: float) -> void:
 		visible = false
 		return
 
-	_handle_interact_requests()
+	if loot_label.is_empty():
+		_handle_interact_requests()
 
 	if not carrier_path.is_empty():
 		var carrier: PlayerCharacter = get_node_or_null(carrier_path) as PlayerCharacter
@@ -85,16 +118,18 @@ func _handle_interact_requests() -> void:
 					pickup(child)
 
 func pickup(player: PlayerCharacter) -> void:
-	if not Net.is_server_active() or is_extracted:
+	if not Net.is_server_active() or is_extracted or not carrier_path.is_empty() or player.is_carrying:
 		return
 	carrier_path = player.get_path()
 	player.is_carrying = true
+	player.carry_speed_factor = carry_speed_factor
 
 func drop() -> void:
 	if not carrier_path.is_empty():
 		var carrier: PlayerCharacter = get_node_or_null(carrier_path) as PlayerCharacter
 		if carrier != null:
 			carrier.is_carrying = false
+			carrier.carry_speed_factor = 1.0
 	carrier_path = NodePath("")
 
 func _complete_extraction() -> void:
@@ -102,3 +137,14 @@ func _complete_extraction() -> void:
 	is_extracted = true
 	visible = false
 	extracted.emit()
+
+func reset_at(spawn: Vector3) -> void:
+	drop()
+	is_extracted = false
+	global_position = spawn
+	sync_position = spawn
+	visible = true
+
+func extract_from_raft() -> void:
+	if Net.is_server_active() and not is_extracted:
+		_complete_extraction()
