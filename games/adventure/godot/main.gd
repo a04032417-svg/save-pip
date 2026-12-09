@@ -74,14 +74,15 @@ func _ready() -> void:
 	var sky := Sky.new(); sky.sky_material = sky_mat; sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.ambient_light_sky_contribution = 1.0; env.ambient_light_energy = 1.4
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 0.95
-	env.sdfgi_enabled = true; env.ssao_enabled = true; env.ssao_intensity = 1.6; env.ssil_enabled = true
+	env.sdfgi_enabled = true; env.ssao_enabled = true; env.ssao_intensity = 1.0; env.ssil_enabled = true
 	env.glow_enabled = true; env.glow_intensity = 0.3; env.glow_bloom = 0.05
 	env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.004; env.volumetric_fog_albedo = Color(1.0, 0.93, 0.82)
 	env.volumetric_fog_sky_affect = 0.15
 	env.adjustment_enabled = true; env.adjustment_saturation = 0.95; env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
-	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-16, -150, 0); sun.light_energy = 2.6
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-30, 40, 0); sun.light_energy = 2.4
 	sun.light_color = Color(1.0, 0.86, 0.68); sun.shadow_enabled = true; sun.light_angular_distance = 0.5
 	sun.light_volumetric_fog_energy = 1.4; sun.directional_shadow_max_distance = 45; add_child(sun)
 	# ground
