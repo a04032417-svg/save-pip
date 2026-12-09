@@ -52,10 +52,11 @@ func _build_visuals() -> void:
 	add_child(col)
 
 	if Net.island_mode:
-		avatar = load("res://m2/avatar.gd").new()
-		avatar.position.y = -0.85
-		add_child(avatar)
-		avatar.setup(visual_slot)
+		if DisplayServer.get_name() != "headless":
+			avatar = load("res://m2/avatar.gd").new()
+			avatar.position.y = -0.85
+			add_child(avatar)
+			avatar.setup(visual_slot)
 		return
 
 	body_mesh = MeshInstance3D.new()
