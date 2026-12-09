@@ -17,7 +17,8 @@ func configure(p_start: Vector3, p_end: Vector3, p_width: float = 2.4) -> void:
 	start_point = p_start
 	end_point = p_end
 	width = p_width
-	rebuild_geometry()
+	if is_node_ready():
+		rebuild_geometry()
 
 func rebuild_geometry() -> void:
 	for child in get_children():

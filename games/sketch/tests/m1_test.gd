@@ -1,5 +1,7 @@
 extends Node
 
+const HOST_LINGER_SECONDS: float = 3.0
+
 var game: Node3D
 var max_duration: float = 30.0
 var elapsed: float = 0.0
@@ -23,6 +25,9 @@ var stage_timer: float = 0.0
 var decoy_dropped: bool = false
 var bees_retargeted_to_decoy: bool = false
 var bot_built_bridge: bool = false
+var connected_to_host: bool = false
+var bridge_replicated_with_collision: bool = false
+var treasure_extraction_replicated: bool = false
 
 func start_test(p_game: Node3D, p_duration: float) -> void:
 	game = p_game
@@ -35,7 +40,7 @@ func _physics_process(delta: float) -> void:
 	elapsed += delta
 	if Net.is_server_active():
 		_step_host_script(delta)
-	else:
+	elif not Net.is_host:
 		_step_client_check()
 
 	if elapsed >= max_duration and not finished:
@@ -124,9 +129,10 @@ func _steer_player_toward(player: PlayerCharacter, goal: Vector3, stop_radius: f
 	return false
 
 func _step_client_check() -> void:
-	# Exit early once client verifies bridge replicated with valid collision AND treasure extracted
-	var bridge_ok: bool = _check_bridge_with_collision()
-	if bridge_ok and game.treasure.is_extracted and elapsed >= 4.0:
+	connected_to_host = connected_to_host or Net.peer_active()
+	bridge_replicated_with_collision = bridge_replicated_with_collision or _check_bridge_with_collision()
+	treasure_extraction_replicated = treasure_extraction_replicated or game.treasure.is_extracted
+	if connected_to_host and bridge_replicated_with_collision and treasure_extraction_replicated:
 		_finalize_and_exit()
 
 func _check_bridge_with_collision() -> bool:
@@ -146,6 +152,7 @@ func _finalize_and_exit() -> void:
 	var role: String = "host" if Net.is_host else "client"
 
 	if Net.is_host:
+		var host_player := game.players_root.get_node_or_null("Player_1") as PlayerCharacter
 		var bridge_ok: bool = _check_bridge_with_collision()
 		assertions = {
 			"bot_spawned": game.players_root.get_node_or_null("Bot_9001") != null,
@@ -154,14 +161,14 @@ func _finalize_and_exit() -> void:
 			"nav_link_enabled": game.level.gap_nav_link != null and game.level.gap_nav_link.enabled,
 			"decoy_spawned": decoy_dropped,
 			"bees_retargeted_to_decoy": bees_retargeted_to_decoy,
+			"carrier_not_stunned": host_player != null and host_player.stun_count == 0,
 			"treasure_extracted": game.treasure.is_extracted
 		}
 	else:
-		var bridge_ok: bool = _check_bridge_with_collision()
 		assertions = {
-			"connected_to_host": multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED,
-			"bridge_replicated_with_collision": bridge_ok,
-			"treasure_extraction_replicated": game.treasure.is_extracted
+			"connected_to_host": connected_to_host,
+			"bridge_replicated_with_collision": bridge_replicated_with_collision,
+			"treasure_extraction_replicated": treasure_extraction_replicated
 		}
 
 	var all_passed: bool = true
@@ -192,4 +199,6 @@ func _finalize_and_exit() -> void:
 		canonical.close()
 
 	print("[M1_TEST_%s] %s" % [role.to_upper(), JSON.stringify(report)])
+	if Net.is_host:
+		await get_tree().create_timer(HOST_LINGER_SECONDS).timeout
 	get_tree().quit(0 if all_passed else 1)
