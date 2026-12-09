@@ -3,6 +3,7 @@ extends Area3D
 
 const CHASE_SPEED: float = 4.4
 const CATCH_RADIUS: float = 1.25
+const SPAWN_GRACE_SECONDS: float = 3.0
 
 @export var sync_position: Vector3 = Vector3(-12.0, 2.5, -4.0)
 @export var target_kind: String = "none" # "player", "decoy", "none"
@@ -11,6 +12,8 @@ const CATCH_RADIUS: float = 1.25
 var players_root: Node3D
 var chalk_ref: ChalkSystem
 var synchronizer: MultiplayerSynchronizer
+var spawn_grace_remaining: float = SPAWN_GRACE_SECONDS
+var locked_decoy: ChalkDecoy
 
 func _ready() -> void:
 	collision_layer = 0
@@ -53,6 +56,7 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(sync_position, 0.35)
 		return
 
+	spawn_grace_remaining = maxf(0.0, spawn_grace_remaining - delta)
 	var target_node: Node3D = _acquire_target()
 	if target_node == null:
 		target_kind = "none"
@@ -73,6 +77,9 @@ func _physics_process(delta: float) -> void:
 		p.trigger_bee_catch()
 
 func _acquire_target() -> Node3D:
+	if is_instance_valid(locked_decoy) and not locked_decoy.is_queued_for_deletion():
+		return locked_decoy
+
 	# Priority 1: Active chalk decoys within attraction radius
 	if chalk_ref != null:
 		var best_decoy: ChalkDecoy = null
@@ -83,9 +90,13 @@ func _acquire_target() -> Node3D:
 				best_decoy_dist = d
 				best_decoy = decoy
 		if best_decoy != null:
+			locked_decoy = best_decoy
 			target_kind = "decoy"
 			target_name = best_decoy.name
 			return best_decoy
+
+	if spawn_grace_remaining > 0.0:
+		return null
 
 	# Priority 2: Nearest non-stunned player
 	if players_root != null:
