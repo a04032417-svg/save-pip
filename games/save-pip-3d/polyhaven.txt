@@ -17,3 +17,14 @@ coast_sand_rocks_02 1k
 # world 3 - night forest
 moonless_golf 2k
 forest_leaves_02 1k
+# v2 meadow: real scanned grass clumps, flowers, ground
+grass_medium_01 1k
+grass_medium_02 1k
+grass_bermuda_01 1k
+fern_02 1k
+flower_gazania 1k
+flower_ursinia 1k
+nettle_plant 1k
+leafy_grass 2k
+sparse_grass 2k
+grass_path_2 2k
