@@ -1,0 +1,208 @@
+class_name PlayerCharacter
+extends CharacterBody3D
+
+const BASE_SPEED: float = 6.5
+const CARRY_SLOWDOWN: float = 0.65 # 35% slower when carrying treasure
+const JUMP_VELOCITY: float = 6.8
+const GRAVITY: float = 18.0
+const COYOTE_TIME: float = 0.12
+const JUMP_BUFFER_TIME: float = 0.14
+
+@export var peer_id: int = 1
+@export var is_bot: bool = false
+@export var sync_position: Vector3 = Vector3.ZERO
+@export var sync_yaw: float = 0.0
+@export var anim_state: String = "idle"
+@export var is_carrying: bool = false
+@export var is_stunned: bool = false
+
+var coyote_timer: float = 0.0
+var jump_buffer_timer: float = 0.0
+var spawn_point: Vector3 = Vector3(-9.0, 1.2, 0.0)
+
+var spring_arm: SpringArm3D
+var camera: Camera3D
+var body_mesh: MeshInstance3D
+var hands_mesh: MeshInstance3D
+var body_mat: StandardMaterial3D
+var synchronizer: MultiplayerSynchronizer
+
+# External override for bot or scripted test steering
+var override_input: Dictionary = {}
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1 | 8 # World + Bridges
+	_build_visuals()
+	_build_synchronizer()
+	if not is_bot and peer_id == multiplayer.get_unique_id():
+		_build_camera()
+
+func _build_visuals() -> void:
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.4
+	cap.height = 1.7
+	col.shape = cap
+	add_child(col)
+
+	body_mesh = MeshInstance3D.new()
+	var cap_mesh := CapsuleMesh.new()
+	cap_mesh.radius = 0.4
+	cap_mesh.height = 1.7
+	body_mat = StandardMaterial3D.new()
+	if is_bot:
+		body_mat.albedo_color = Color(0.25, 0.72, 0.92)
+	elif peer_id == 1:
+		body_mat.albedo_color = Color(0.95, 0.65, 0.20)
+	else:
+		body_mat.albedo_color = Color(0.45, 0.88, 0.35)
+	body_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	body_mesh.mesh = cap_mesh
+	body_mesh.material_override = body_mat
+	add_child(body_mesh)
+
+	hands_mesh = MeshInstance3D.new()
+	var hands_box := BoxMesh.new()
+	hands_box.size = Vector3(0.7, 0.2, 0.35)
+	hands_mesh.mesh = hands_box
+	hands_mesh.position = Vector3(0.0, 0.15, -0.35)
+	add_child(hands_mesh)
+
+func _build_camera() -> void:
+	spring_arm = SpringArm3D.new()
+	spring_arm.position = Vector3(0.0, 1.3, 0.0)
+	spring_arm.spring_length = 6.5
+	spring_arm.rotation_degrees = Vector3(-24.0, 0.0, 0.0)
+	add_child(spring_arm)
+
+	camera = Camera3D.new()
+	camera.current = true
+	spring_arm.add_child(camera)
+
+func _build_synchronizer() -> void:
+	synchronizer = MultiplayerSynchronizer.new()
+	synchronizer.name = "PlayerSync"
+	var config := SceneReplicationConfig.new()
+	config.add_property(NodePath(".:sync_position"))
+	config.add_property(NodePath(".:sync_yaw"))
+	config.add_property(NodePath(".:anim_state"))
+	config.add_property(NodePath(".:is_carrying"))
+	config.add_property(NodePath(".:is_stunned"))
+	synchronizer.replication_config = config
+	synchronizer.set_multiplayer_authority(1)
+	add_child(synchronizer)
+
+func _process(_delta: float) -> void:
+	if not is_bot and peer_id == multiplayer.get_unique_id() and override_input.is_empty():
+		var move_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var jump_pressed: bool = Input.is_action_just_pressed("jump")
+		var interact_pressed: bool = Input.is_action_just_pressed("interact")
+		var yaw: float = spring_arm.rotation.y if spring_arm != null else 0.0
+		Net.send_input_state(move_vec, jump_pressed, interact_pressed, yaw)
+
+	_apply_animation_visuals()
+
+func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		_simulate_host_physics(delta)
+		sync_position = global_position
+		sync_yaw = rotation.y
+	else:
+		global_position = global_position.lerp(sync_position, 0.35)
+		rotation.y = lerp_angle(rotation.y, sync_yaw, 0.35)
+
+func _simulate_host_physics(delta: float) -> void:
+	if global_position.y < -8.0:
+		respawn_at_checkpoint()
+		return
+
+	if is_stunned:
+		velocity = Vector3.ZERO
+		anim_state = "cover_head"
+		return
+
+	var inp: Dictionary = override_input if not override_input.is_empty() else Net.get_peer_input(peer_id)
+	var move_2d: Vector2 = inp.get("move", Vector2.ZERO)
+	var wants_jump: bool = inp.get("jump", false)
+	var cam_yaw: float = inp.get("yaw", 0.0)
+
+	if is_on_floor():
+		coyote_timer = COYOTE_TIME
+	else:
+		coyote_timer = maxf(0.0, coyote_timer - delta)
+
+	if wants_jump:
+		jump_buffer_timer = JUMP_BUFFER_TIME
+		if not override_input.is_empty():
+			override_input["jump"] = false
+	else:
+		jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
+
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+
+	if jump_buffer_timer > 0.0 and coyote_timer > 0.0:
+		velocity.y = JUMP_VELOCITY
+		jump_buffer_timer = 0.0
+		coyote_timer = 0.0
+
+	var basis_rot := Basis(Vector3.UP, cam_yaw)
+	var forward: Vector3 = basis_rot * Vector3.FORWARD
+	var right: Vector3 = basis_rot * Vector3.RIGHT
+	var dir: Vector3 = (right * move_2d.x - forward * move_2d.y)
+	if dir.length() > 1.0:
+		dir = dir.normalized()
+
+	var speed: float = BASE_SPEED * (CARRY_SLOWDOWN if is_carrying else 1.0)
+	velocity.x = dir.x * speed
+	velocity.z = dir.z * speed
+
+	if dir.length_squared() > 0.01:
+		rotation.y = atan2(-dir.x, -dir.z)
+
+	move_and_slide()
+
+	if not is_on_floor():
+		anim_state = "jump"
+	elif dir.length_squared() > 0.05:
+		anim_state = "carry_run" if is_carrying else "run"
+	else:
+		anim_state = "carry_idle" if is_carrying else "idle"
+
+func _apply_animation_visuals() -> void:
+	if hands_mesh == null:
+		return
+	match anim_state:
+		"cover_head":
+			hands_mesh.position = Vector3(0.0, 0.72, -0.1)
+			hands_mesh.scale = Vector3(1.1, 1.4, 1.1)
+		"carry_run", "carry_idle":
+			hands_mesh.position = Vector3(0.0, 0.35, -0.45)
+			hands_mesh.scale = Vector3(1.2, 1.0, 1.2)
+		_:
+			hands_mesh.position = Vector3(0.0, 0.15, -0.35)
+			hands_mesh.scale = Vector3.ONE
+
+func trigger_bee_catch() -> void:
+	if not multiplayer.is_server() or is_stunned:
+		return
+	is_stunned = true
+	anim_state = "cover_head"
+	_rpc_fade_and_respawn.rpc()
+	await get_tree().create_timer(0.3).timeout
+	respawn_at_checkpoint()
+	is_stunned = false
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_fade_and_respawn() -> void:
+	if body_mat == null:
+		return
+	var tw: Tween = create_tween()
+	tw.tween_property(body_mat, "albedo_color:a", 0.15, 0.15)
+	tw.tween_property(body_mat, "albedo_color:a", 1.0, 0.15)
+
+func respawn_at_checkpoint() -> void:
+	global_position = spawn_point
+	sync_position = spawn_point
+	velocity = Vector3.ZERO

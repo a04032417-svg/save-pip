@@ -1,0 +1,71 @@
+name: Sketch & Scavenge M1 Headless Co-op Test
+
+on:
+  push:
+    paths:
+      - 'games/sketch/**'
+      - '.github/workflows/sketch-m1.yml'
+  workflow_dispatch:
+
+jobs:
+  m1-coop-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download latest Godot stable Linux x86_64
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/godot"
+          gh release download -R godotengine/godot -p "*_linux.x86_64.zip" -D "$HOME/godot"
+          unzip -q "$HOME/godot/"*_linux.x86_64.zip -d "$HOME/godot"
+          GODOT_BIN=$(find "$HOME/godot" -maxdepth 1 -type f -name "Godot_v*_linux.x86_64" | head -n 1)
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Run headless Host + Bot and Client in parallel (30s)
+        run: |
+          mkdir -p /tmp/godot_host_home /tmp/godot_client_home
+
+          HOME=/tmp/godot_host_home "$GODOT_BIN" --headless --path games/sketch -- --host --bot --test 30 &
+          HOST_PID=$!
+
+          sleep 1.5
+
+          HOME=/tmp/godot_client_home "$GODOT_BIN" --headless --path games/sketch -- --join --test 30 &
+          CLIENT_PID=$!
+
+          set +e
+          wait $HOST_PID
+          HOST_EXIT=$?
+          wait $CLIENT_PID
+          CLIENT_EXIT=$?
+          set -e
+
+          echo "=== HOST RESULT ==="
+          HOST_JSON=$(find /tmp/godot_host_home -name "m1_result.json" | head -n 1)
+          if [ -n "$HOST_JSON" ]; then
+            cat "$HOST_JSON"
+          else
+            echo "Missing host m1_result.json"
+            HOST_EXIT=1
+          fi
+
+          echo ""
+          echo "=== CLIENT RESULT ==="
+          CLIENT_JSON=$(find /tmp/godot_client_home -name "m1_result.json" | head -n 1)
+          if [ -n "$CLIENT_JSON" ]; then
+            cat "$CLIENT_JSON"
+          else
+            echo "Missing client m1_result.json"
+            CLIENT_EXIT=1
+          fi
+
+          echo ""
+          echo "Host exit code: $HOST_EXIT | Client exit code: $CLIENT_EXIT"
+          if [ "$HOST_EXIT" -ne 0 ] || [ "$CLIENT_EXIT" -ne 0 ]; then
+            exit 1
+          fi

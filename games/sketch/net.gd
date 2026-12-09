@@ -1,0 +1,135 @@
+extends Node
+
+signal peer_joined(id: int)
+signal peer_left(id: int)
+signal connected_ok
+signal connection_failed
+
+const DEFAULT_PORT: int = 24567
+const MAX_CLIENTS: int = 4
+
+enum TransportType { ENET, STEAM_STUB }
+
+var active_transport: TransportType = TransportType.ENET
+var is_host: bool = false
+var spawn_bot: bool = false
+var test_duration: float = 0.0
+var is_test_mode: bool = false
+
+# Client input buffer stored on host: peer_id -> Dictionary
+var client_inputs: Dictionary = {}
+
+func _ready() -> void:
+	_parse_args()
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+
+func _parse_args() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var wants_host: bool = false
+	var wants_join: bool = false
+	var i: int = 0
+	while i < args.size():
+		match args[i]:
+			"--host":
+				wants_host = true
+			"--join":
+				wants_join = true
+			"--bot":
+				spawn_bot = true
+			"--test":
+				is_test_mode = true
+				if i + 1 < args.size() and args[i + 1].is_valid_float():
+					test_duration = float(args[i + 1])
+					i += 1
+				else:
+					test_duration = 30.0
+		i += 1
+
+	if wants_join:
+		start_client("127.0.0.1", DEFAULT_PORT)
+	elif wants_host:
+		start_host(DEFAULT_PORT)
+	else:
+		# Default interactive fallback: host solo with bot
+		spawn_bot = true
+		start_host(DEFAULT_PORT)
+
+func create_transport_peer(host_mode: bool, address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> MultiplayerPeer:
+	match active_transport:
+		TransportType.ENET:
+			var peer := ENetMultiplayerPeer.new()
+			var err: Error = peer.create_server(port, MAX_CLIENTS) if host_mode else peer.create_client(address, port)
+			if err != OK:
+				push_error("ENet transport failed: %s" % error_string(err))
+				return null
+			return peer
+		TransportType.STEAM_STUB:
+			push_warning("SteamMultiplayerPeer not loaded in M1; falling back to ENet.")
+			active_transport = TransportType.ENET
+			return create_transport_peer(host_mode, address, port)
+	return null
+
+func start_host(port: int = DEFAULT_PORT) -> void:
+	var peer: MultiplayerPeer = create_transport_peer(true, "", port)
+	if peer == null:
+		return
+	multiplayer.multiplayer_peer = peer
+	is_host = true
+	client_inputs[1] = _default_input()
+
+func start_client(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> void:
+	var peer: MultiplayerPeer = create_transport_peer(false, address, port)
+	if peer == null:
+		return
+	multiplayer.multiplayer_peer = peer
+	is_host = false
+
+func _default_input() -> Dictionary:
+	return {
+		"move": Vector2.ZERO,
+		"jump": false,
+		"interact": false,
+		"yaw": 0.0
+	}
+
+func send_input_state(move_vec: Vector2, jump_pressed: bool, interact_pressed: bool, cam_yaw: float) -> void:
+	var payload: Dictionary = {
+		"move": move_vec,
+		"jump": jump_pressed,
+		"interact": interact_pressed,
+		"yaw": cam_yaw
+	}
+	if multiplayer.is_server():
+		client_inputs[1] = payload
+	elif multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_rpc_submit_input.rpc_id(1, payload)
+
+@rpc("any_peer", "unreliable_ordered")
+func _rpc_submit_input(payload: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	client_inputs[sender] = payload
+
+func get_peer_input(peer_id: int) -> Dictionary:
+	if client_inputs.has(peer_id):
+		return client_inputs[peer_id]
+	return _default_input()
+
+func _on_peer_connected(id: int) -> void:
+	if multiplayer.is_server():
+		client_inputs[id] = _default_input()
+	peer_joined.emit(id)
+
+func _on_peer_disconnected(id: int) -> void:
+	client_inputs.erase(id)
+	peer_left.emit(id)
+
+func _on_connected_to_server() -> void:
+	connected_ok.emit()
+
+func _on_connection_failed() -> void:
+	connection_failed.emit()

@@ -1,0 +1,105 @@
+class_name BeeSwarm
+extends Area3D
+
+const CHASE_SPEED: float = 4.4
+const CATCH_RADIUS: float = 1.25
+
+@export var sync_position: Vector3 = Vector3(-12.0, 2.5, -4.0)
+@export var target_kind: String = "none" # "player", "decoy", "none"
+@export var target_name: String = ""
+
+var players_root: Node3D
+var chalk_ref: ChalkSystem
+var synchronizer: MultiplayerSynchronizer
+
+func _ready() -> void:
+	collision_layer = 0
+	collision_mask = 2 | 16
+	_build_visuals()
+	_build_synchronizer()
+
+func _build_visuals() -> void:
+	var col := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = CATCH_RADIUS
+	col.shape = sphere
+	add_child(col)
+
+	var mesh_inst := MeshInstance3D.new()
+	var sphere_mesh := SphereMesh.new()
+	sphere_mesh.radius = 0.85
+	sphere_mesh.height = 1.1
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.98, 0.78, 0.08)
+	mat.emission_enabled = true
+	mat.emission = Color(0.9, 0.65, 0.0)
+	mesh_inst.mesh = sphere_mesh
+	mesh_inst.material_override = mat
+	add_child(mesh_inst)
+
+func _build_synchronizer() -> void:
+	synchronizer = MultiplayerSynchronizer.new()
+	synchronizer.name = "BeeSync"
+	var config := SceneReplicationConfig.new()
+	config.add_property(NodePath(".:sync_position"))
+	config.add_property(NodePath(".:target_kind"))
+	config.add_property(NodePath(".:target_name"))
+	synchronizer.replication_config = config
+	synchronizer.set_multiplayer_authority(1)
+	add_child(synchronizer)
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server():
+		global_position = global_position.lerp(sync_position, 0.35)
+		return
+
+	var target_node: Node3D = _acquire_target()
+	if target_node == null:
+		target_kind = "none"
+		target_name = ""
+		sync_position = global_position
+		return
+
+	var goal: Vector3 = target_node.global_position + Vector3(0.0, 0.9, 0.0)
+	var to_goal: Vector3 = goal - global_position
+	var dist: float = to_goal.length()
+	if dist > 0.05:
+		global_position += to_goal.normalized() * CHASE_SPEED * delta
+
+	sync_position = global_position
+
+	if dist <= CATCH_RADIUS and target_node is PlayerCharacter:
+		var p: PlayerCharacter = target_node as PlayerCharacter
+		p.trigger_bee_catch()
+
+func _acquire_target() -> Node3D:
+	# Priority 1: Active chalk decoys within attraction radius
+	if chalk_ref != null:
+		var best_decoy: ChalkDecoy = null
+		var best_decoy_dist: float = INF
+		for decoy in chalk_ref.get_decoys():
+			var d: float = global_position.distance_to(decoy.global_position)
+			if d <= decoy.attraction_radius and d < best_decoy_dist:
+				best_decoy_dist = d
+				best_decoy = decoy
+		if best_decoy != null:
+			target_kind = "decoy"
+			target_name = best_decoy.name
+			return best_decoy
+
+	# Priority 2: Nearest non-stunned player
+	if players_root != null:
+		var best_player: PlayerCharacter = null
+		var best_player_dist: float = INF
+		for child in players_root.get_children():
+			if child is PlayerCharacter and not child.is_stunned:
+				var d: float = global_position.distance_to(child.global_position)
+				if d < best_player_dist:
+					best_player_dist = d
+					best_player = child
+		if best_player != null:
+			target_kind = "player"
+			target_name = best_player.name
+			return best_player
+
+	return null
