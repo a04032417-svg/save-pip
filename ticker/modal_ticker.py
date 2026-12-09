@@ -44,3 +44,25 @@ def tick():
     _say(out[-3000:])
 
 
+
+
+@app.function(image=image, secrets=[modal.Secret.from_name("ci")], timeout=10 * 60, cpu=0.25, memory=512)
+def judge(prompt: str, images: list) -> dict:
+    """Gemini vision call for quality/gate.py, so the key stays only in the Modal secret "ci"."""
+    import base64, json, re
+    import httpx
+    api = "https://generativelanguage.googleapis.com/v1beta"
+    raw = os.environ.get("GEMINI_API_KEY", "")
+    m = re.search(r"AIza[\w-]{30,}|AQ\.[\w.-]{20,}", raw)
+    h = {"x-goog-api-key": m.group(0) if m else raw.strip(), "Content-Type": "application/json"}
+    ms = [x["name"] for x in httpx.get(f"{api}/models", params={"pageSize": 200}, headers=h, timeout=30).json().get("models", [])
+          if "generateContent" in x.get("supportedGenerationMethods", []) and "gemini" in x["name"]
+          and not any(k in x["name"] for k in ("lite", "tts", "image", "live", "audio", "embedding", "exp"))]
+    ms.sort(key=lambda n: (("pro" in n), [float(v) for v in re.findall(r"\d+(?:\.\d+)?", n)[:1]] or [0]))
+    parts = [{"text": prompt}] + [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(b).decode()}} for b in images]
+    r = httpx.post(f"{api}/{ms[-1]}:generateContent", headers=h, timeout=300,
+                   json={"contents": [{"role": "user", "parts": parts}],
+                         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}})
+    r.raise_for_status()
+    text = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"])
+    return json.loads(re.search(r"\{.*\}", text, re.S).group(0))

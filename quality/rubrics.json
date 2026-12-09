@@ -1,0 +1,14 @@
+{
+ "game_screenshot": {
+  "brief": "Both images are in-game screenshots of 3D third-person adventure games for families.",
+  "criteria": ["lighting_and_shadows", "materials_and_textures", "vegetation_and_detail_density", "composition_and_camera", "color_grading", "character_quality", "overall_polish"],
+  "critical": ["lighting_and_shadows", "materials_and_textures", "overall_polish"],
+  "competitors": "family_3d_adventure", "refs": 4, "min_refs": 3, "min_score": 8.0
+ },
+ "game_environment": {
+  "brief": "Both images are environment screenshots of 3D games (no characters required; ignore character_quality if absent).",
+  "criteria": ["lighting_and_shadows", "materials_and_textures", "vegetation_and_detail_density", "composition_and_camera", "color_grading", "overall_polish"],
+  "critical": ["lighting_and_shadows", "materials_and_textures", "vegetation_and_detail_density", "overall_polish"],
+  "competitors": "family_3d_adventure", "refs": 4, "min_refs": 3, "min_score": 8.0
+ }
+}

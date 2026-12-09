@@ -11,7 +11,12 @@ jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env: { GH_TOKEN: "${{ github.token }}" }
+    env:
+      GH_TOKEN: "${{ github.token }}"
+      MODAL_TOKEN_ID: "${{ secrets.MODAL_TOKEN_ID }}"
+      MODAL_TOKEN_SECRET: "${{ secrets.MODAL_TOKEN_SECRET }}"
+      MODAL_ONE: "${{ secrets.MODAL || secrets.MODEL }}"
+      GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY || secrets.GIM }}"
     steps:
       - uses: actions/checkout@v4
       - name: Godot + software Vulkan
@@ -31,7 +36,17 @@ jobs:
           mkdir -p /tmp/frames
           xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver vulkan --write-movie /tmp/frames/f.png --fixed-fps 2 --quit-after 12 2>&1 | tail -30 || true
           mkdir -p ../look && ls /tmp/frames | tail -3 && cp "$(ls /tmp/frames/*.png | tail -1)" ../look/meadow.png
+      - name: Quality gate (must beat competitors)
+        id: gate
+        run: |
+          python games/save-pip/modal_token.py || true
+          pip install -q httpx pillow modal
+          set +e; python quality/gate.py --rubric game_environment --candidate games/adventure/look/meadow.png --out games/adventure/look/meadow.quality.json
+          echo "code=$?" >> "$GITHUB_OUTPUT"; exit 0
       - name: Commit
         run: |
           git config user.name "save-pip-bot"; git config user.email "bot@users.noreply.github.com"
           git add games/adventure/look && git commit -qm "godot look render [skip ci]" && git pull -q --rebase && git push -q || echo none
+      - name: Verdict
+        run: |
+          case "${{ steps.gate.outputs.code }}" in 0) echo "PASS";; 1) echo "REJECTED by the quality gate"; exit 1;; *) echo "no judge available: not passed"; exit 1;; esac
