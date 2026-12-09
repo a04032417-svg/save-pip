@@ -9,13 +9,15 @@ const MODELS: Array[PackedScene] = [
 
 var animation: AnimationPlayer
 var current_clip: StringName
+var contact_shadow: MeshInstance3D
 
 func setup(slot: int) -> void:
 	var model := MODELS[posmod(slot, MODELS.size())].instantiate() as Node3D
 	model.rotation.y = PI
 	model.scale = Vector3.ONE * 1.05
 	add_child(model)
-	_apply_toon_materials(model)
+	_apply_toon_materials(model, slot == 0)
+	_build_contact_shadow()
 	for attachment in [&"handslot_l", &"handslot_r"]:
 		var slot_attachment := model.find_child(attachment, true, false) as Node3D
 		if slot_attachment != null:
@@ -41,7 +43,9 @@ func update_pose(state: String) -> void:
 		current_clip = clip
 		animation.play(clip, 0.16)
 
-func _apply_toon_materials(model: Node3D) -> void:
+func _apply_toon_materials(model: Node3D, navy_armor: bool) -> void:
+	var rim := ShaderMaterial.new()
+	rim.shader = preload("res://m2/rim.gdshader")
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var part := node as MeshInstance3D
 		var source := part.get_active_material(0) as StandardMaterial3D
@@ -50,6 +54,34 @@ func _apply_toon_materials(model: Node3D) -> void:
 		var toon := ShaderMaterial.new()
 		toon.shader = preload("res://m2/adventurer.gdshader")
 		toon.set_shader_parameter("base_color", source.albedo_color)
+		toon.set_shader_parameter("navy_armor", navy_armor)
+		toon.next_pass = rim
 		if source.albedo_texture != null:
 			toon.set_shader_parameter("palette", source.albedo_texture)
 		part.set_surface_override_material(0, toon)
+
+func _build_contact_shadow() -> void:
+	contact_shadow = MeshInstance3D.new()
+	contact_shadow.name = "AvatarContactShadow"
+	var patch := PlaneMesh.new()
+	patch.size = Vector2(1.55, 1.18)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://m2/contact.gdshader")
+	contact_shadow.mesh = patch
+	contact_shadow.material_override = mat
+	contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	contact_shadow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	contact_shadow.position.y = 0.025
+	add_child(contact_shadow)
+
+func _physics_process(_delta: float) -> void:
+	if contact_shadow == null or not is_inside_tree():
+		return
+	var origin := global_position + Vector3.UP * 0.58
+	var probe := PhysicsRayQueryParameters3D.create(origin, origin - Vector3.UP * 2.8, 1 | 8)
+	var ground := get_world_3d().direct_space_state.intersect_ray(probe)
+	contact_shadow.visible = not ground.is_empty()
+	if contact_shadow.visible:
+		contact_shadow.global_position.y = ground.position.y + 0.024
+		var spread := 1.0 + maxf(0.0, global_position.y - ground.position.y) * 0.28
+		contact_shadow.scale = Vector3(spread, 1.0, spread)

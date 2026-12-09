@@ -27,6 +27,7 @@ var spawn_point: Vector3 = Vector3(-9.0, 1.2, 0.0)
 
 var spring_arm: SpringArm3D
 var camera: Camera3D
+var camera_phase: float = 0.0
 var body_mesh: MeshInstance3D
 var hands_mesh: MeshInstance3D
 var body_mat: StandardMaterial3D
@@ -84,16 +85,24 @@ func _build_visuals() -> void:
 
 func _build_camera() -> void:
 	spring_arm = SpringArm3D.new()
-	spring_arm.position = Vector3(0.0, 1.3, 0.0)
-	spring_arm.spring_length = 8.4 if Net.island_mode else 6.5
-	spring_arm.rotation_degrees = Vector3(-29.0, -55.0, 0.0) if Net.island_mode else Vector3(-24.0, 0.0, 0.0)
+	spring_arm.position = Vector3(0.0, 1.72 if Net.island_mode else 1.3, 0.0)
+	spring_arm.spring_length = 9.35 if Net.island_mode else 6.5
+	spring_arm.rotation_degrees = Vector3(-29.0, -71.0, 0.0) if Net.island_mode else Vector3(-24.0, 0.0, 0.0)
 	if Net.island_mode:
-		spring_arm.collision_mask = 1
+		spring_arm.collision_mask = 1 | 32
+		var probe := SphereShape3D.new()
+		probe.radius = 0.29
+		spring_arm.shape = probe
+		spring_arm.margin = 0.16
+		spring_arm.add_excluded_object(get_rid())
 	add_child(spring_arm)
 
 	camera = Camera3D.new()
 	camera.current = true
 	spring_arm.add_child(camera)
+	if Net.island_mode:
+		camera.fov = 65.0
+		preload("res://m2/camera_look.gd").set_distant_blur(camera, 32.0)
 
 func _build_synchronizer() -> void:
 	synchronizer = MultiplayerSynchronizer.new()
@@ -119,6 +128,12 @@ func _process(_delta: float) -> void:
 			if spring_arm != null:
 				spring_arm.rotation.y -= turn * _delta * 1.95
 				yaw = spring_arm.rotation.y
+				var motion := move_vec.length()
+				camera_phase += _delta * lerpf(2.2, 7.3, motion)
+				var smoothing := 1.0 - exp(-_delta * 7.0)
+				camera.fov = lerpf(camera.fov, 65.0 + motion * 2.0, smoothing)
+				camera.v_offset = lerpf(camera.v_offset, sin(camera_phase) * 0.052 * motion, smoothing)
+				camera.h_offset = lerpf(camera.h_offset, cos(camera_phase * 0.5) * 0.086 * motion, smoothing)
 		Net.send_input_state(move_vec, jump_pressed, interact_pressed, yaw)
 
 	_apply_animation_visuals()

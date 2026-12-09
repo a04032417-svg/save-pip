@@ -44,7 +44,12 @@ func rebuild_geometry() -> void:
 	mat.emission = Color(0.75, 0.85, 1.0)
 	mat.emission_energy_multiplier = 0.5
 	mesh_inst.mesh = box_mesh
-	mesh_inst.material_override = mat
+	if Net.island_mode:
+		var chalk := ShaderMaterial.new()
+		chalk.shader = preload("res://m2/chalk_surface.gdshader")
+		mesh_inst.material_override = chalk
+	else:
+		mesh_inst.material_override = mat
 	add_child(mesh_inst)
 
 	var col := CollisionShape3D.new()

@@ -17,15 +17,17 @@ const ROCK := Color("#b27273")
 const TIMBER := Color("#9b5750")
 const WHITE := Color("#fff4cd")
 
-const GRASS_MODEL := preload("res://assets/kenney/grass-small.glb")
+const SURFACE := preload("res://m2/surface.gdshader")
+const OCEAN := preload("res://m2/ocean.gd")
 const FLAG_MODEL := preload("res://assets/kenney/flag.glb")
 
 var outlines: Array[PackedVector2Array] = []
 var materials: Dictionary = {}
 var facet_meshes: Dictionary = {}
-var block_mesh := BoxMesh.new()
+var block_mesh: ArrayMesh
 var ocean: MeshInstance3D
 var rng := RandomNumberGenerator.new()
+var desktop_effects := RenderingServer.get_current_rendering_method() == "forward_plus" and DisplayServer.get_name() != "headless"
 
 func _init() -> void:
 	left_ledge_spawn = Vector3(-15.3, 1.2, 0)
@@ -35,6 +37,9 @@ func _init() -> void:
 	extract_pos = RAFT_CENTER
 
 func _build_environment() -> void:
+	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color("#357fbd")
 	sky_material.sky_horizon_color = Color("#b9dfef")
@@ -47,25 +52,50 @@ func _build_environment() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#c5e8ff")
-	environment.ambient_light_energy = 0.50
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.ambient_light_color = Color("#a9ceff")
+	environment.ambient_light_energy = 0.35 if desktop_effects else 0.39
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 0.82 if compatibility else 1.00
+	environment.fog_enabled = true
+	environment.fog_light_color = Color("#accddd")
+	environment.fog_density = 0.0042
+	environment.fog_sky_affect = 0.0
+	if desktop_effects:
+		environment.glow_enabled = true
+		environment.glow_intensity = 0.22
+		environment.glow_hdr_threshold = 1.15
+		environment.sdfgi_enabled = true
+		environment.sdfgi_cascades = 3
+		environment.sdfgi_min_cell_size = 0.45
+		if not Net.shot_path.is_empty():
+			# Keep the coverage on software Vulkan while reducing the per-frame probe cost.
+			environment.sdfgi_cascades = 2
+			environment.sdfgi_min_cell_size = 0.75
+			RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_4)
+			RenderingServer.environment_set_sdfgi_frames_to_converge(RenderingServer.ENV_SDFGI_CONVERGE_IN_5_FRAMES)
+		environment.sdfgi_energy = 0.56
+		environment.ssao_enabled = true
+		environment.ssao_radius = 1.25
+		environment.ssao_intensity = 2.1
+		environment.ssao_power = 1.44
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-37, -61, 0)
-	sun.light_color = Color("#ffe6b7")
-	sun.light_energy = 1.06
+	sun.rotation_degrees = Vector3(-44, -126, 0)
+	sun.light_color = Color("#ffdeb0")
+	sun.light_energy = 0.80 if compatibility else 1.20
 	sun.shadow_enabled = true
+	sun.shadow_blur = 2.0
+	sun.directional_shadow_split_1 = 0.18
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 78.0
 	add_child(sun)
 	var rim := DirectionalLight3D.new()
-	rim.rotation_degrees = Vector3(-19, 145, 0)
-	rim.light_color = Color("#b6d6ff")
-	rim.light_energy = 0.28
+	rim.rotation_degrees = Vector3(-31, 35, 0)
+	rim.light_color = Color("#86b7ff")
+	rim.light_energy = 0.14 if compatibility else 0.23
 	add_child(rim)
 
 func _build_canyon_geometry() -> void:
@@ -106,14 +136,13 @@ func _build_canyon_geometry() -> void:
 	_dock()
 	_landmark()
 	_clouds()
-	var water := PlaneMesh.new()
-	water.size = Vector2(360, 360)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://m2/water.gdshader")
-	ocean = MeshInstance3D.new()
-	ocean.mesh = water
-	ocean.material_override = mat
-	ocean.position = Vector3(5, -1.22, 0)
+	if DisplayServer.get_name() != "headless":
+		var detail := preload("res://m2/foliage.gd").new()
+		add_child(detail)
+		detail.scatter(outlines, desktop_effects)
+		ocean = OCEAN.build(outlines, desktop_effects)
+	else:
+		ocean = MeshInstance3D.new()
 	add_child(ocean)
 
 func _build_navigation() -> void:
@@ -183,14 +212,6 @@ func _landmass(title: String, outline: PackedVector2Array, top: Color) -> void:
 			normal, face)
 		_quad(ground, _at(foot_a, -1.37), _at(foot_b, -1.37), _at(b, -2.46), _at(a, -2.46),
 			normal, face.darkened(0.15))
-		if i % 3 != 0:
-			var a_foam := foot_a.lerp(foot_b, 0.09)
-			var b_foam := foot_a.lerp(foot_b, 0.91)
-			var edge_a := a_foam + (a_foam - center).normalized() * 0.74
-			var edge_b := b_foam + (b_foam - center).normalized() * 0.74
-			_quad(ground, _at(edge_a, -1.19), _at(edge_b, -1.19),
-				_at(edge_b.lerp(b_foam, 0.25), -1.19), _at(edge_a.lerp(a_foam, 0.25), -1.19),
-				Vector3.UP, Color("#a0dec5"))
 		var line_height := -0.72 - 0.07 * sin(i * 1.3)
 		var line_a := shoulder_a.lerp(foot_a, 0.45)
 		var line_b := shoulder_b.lerp(foot_b, 0.45)
@@ -215,14 +236,13 @@ func _ground_ribbon(points: Array, widths: Array, color: Color) -> void:
 	_add_surface(surface)
 
 func _add_surface(surface: SurfaceTool) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader = SURFACE
+	mat.set_shader_parameter("terrain", true)
 	var instance := MeshInstance3D.new()
 	instance.mesh = surface.commit()
 	instance.material_override = mat
+	instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	add_child(instance)
 
 func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, tint: Color) -> void:
@@ -268,12 +288,6 @@ func _hive_grove() -> void:
 		if not _on_land(Vector2(x, z)):
 			continue
 		var p := Vector3(x, 0.14, z)
-		if i % 3 == 0:
-			var grass := GRASS_MODEL.instantiate() as Node3D
-			grass.position = Vector3(x, 0, z)
-			grass.rotation.y = i
-			grass.scale = Vector3.ONE * 0.42
-			add_child(grass)
 		var bloom: Color = [Color("#ff6c83"), Color("#fff07a"), Color("#bc8dff")][i % 3]
 		facet(p, Vector3(0.17, 0.31, 0.17), Color("#438e56"), 4, 0)
 		facet(p + Vector3(0, 0.18, 0), Vector3(0.16, 0.13, 0.16), bloom, 5, i)
@@ -304,11 +318,26 @@ func _ruins() -> void:
 			var column := block(p + Vector3(0, 0.56 + j * 0.62, 0), Vector3(0.92 - j * 0.04, 0.61, 0.92), stone)
 			column.rotation.y = j * 0.08
 		block(p + Vector3(0, 2.93, 0), Vector3(1.22, 0.36, 1.22), shade)
+		_camera_obstacle(p + Vector3(0, 1.46, 0), Vector3(1.0, 2.92, 1.0))
+		for height: float in [0.36, 2.66]:
+			block(p + Vector3(0, height, 0), Vector3(1.03, 0.14, 1.03), Color("#d7ab84"))
 	block(Vector3(-8.15, 2.97, -5.1), Vector3(5.2, 0.52, 1.05), stone)
 	for x: float in [-8.9, -8.17, -7.44]:
 		block(Vector3(x, 3.29, -5.1), Vector3(0.50, 0.22, 0.81), Color("#55bead"))
 	for p in CHEST_POSITIONS:
 		block(Vector3(p.x, 0.10, p.z), Vector3(1.58, 0.18, 1.53), shade)
+
+func _camera_obstacle(p: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 32
+	body.collision_mask = 0
+	body.position = p
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	collision.shape = box
+	body.add_child(collision)
+	add_child(body)
 
 func _dock() -> void:
 	_create_platform("Boardwalk", DOCK_CENTER, Vector3(4.0, 0.92, 3.4), material(TIMBER))
@@ -358,6 +387,7 @@ func _clouds() -> void:
 			var cloud := mesh_at(puff, center + Vector3(i * 1.55, sin(i * 1.1) * 0.7, 0),
 				Vector3(3.55, 1.34, 2.5), Color("#fff7e2"))
 			cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cloud.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 
 func _sign(p: Vector3, title: String, color: Color) -> void:
 	block(p + Vector3(0, 0.75, 0), Vector3(0.14, 1.5, 0.14), TIMBER)
@@ -372,7 +402,41 @@ func _sign(p: Vector3, title: String, color: Color) -> void:
 	add_child(label)
 
 func block(p: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	if block_mesh == null:
+		block_mesh = _chamfered_block()
 	return mesh_at(block_mesh, p, size, color)
+
+func _chamfered_block() -> ArrayMesh:
+	var profile := [
+		Vector2(-0.43, -0.5), Vector2(0.43, -0.5), Vector2(0.5, -0.43), Vector2(0.5, 0.43),
+		Vector2(0.43, 0.5), Vector2(-0.43, 0.5), Vector2(-0.5, 0.43), Vector2(-0.5, -0.43)
+	]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var height: Array[float] = [-0.50, -0.43, 0.43, 0.50]
+	var radius: Array[float] = [0.85, 1.0, 1.0, 0.85]
+	for i in profile.size():
+		var a: Vector2 = profile[i]
+		var b: Vector2 = profile[(i + 1) % profile.size()]
+		var out := Vector3(b.y - a.y, 0, a.x - b.x).normalized()
+		for band in 3:
+			var face := (out + Vector3.UP * (band - 1) * 0.82).normalized()
+			_box_face(surface, _at(a * radius[band], height[band]), _at(b * radius[band], height[band]),
+				_at(b * radius[band + 1], height[band + 1]), _at(a * radius[band + 1], height[band + 1]), face)
+		for plane in [0, 3]:
+			var normal := Vector3.UP if plane == 3 else Vector3.DOWN
+			var cap: float = height[plane]
+			for point in [Vector2.ZERO, a * radius[plane], b * radius[plane]]:
+				surface.set_uv(point + Vector2(0.5, 0.5))
+				_corner(surface, _at(point, cap), normal, Color.WHITE)
+	return surface.commit()
+
+func _box_face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
+	var points := [a, b, c, d]
+	var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	for index in [0, 1, 2, 0, 2, 3]:
+		surface.set_uv(uvs[index])
+		_corner(surface, points[index], normal, Color.WHITE)
 
 func facet(p: Vector3, dimensions: Vector3, color: Color, sides: int, angle: float) -> MeshInstance3D:
 	if not facet_meshes.has(sides):
@@ -391,15 +455,16 @@ func mesh_at(mesh: Mesh, p: Vector3, dimensions: Vector3, color: Color) -> MeshI
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material(color)
+	instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	instance.position = p
 	instance.scale = dimensions
 	add_child(instance)
 	return instance
 
-func material(color: Color) -> StandardMaterial3D:
+func material(color: Color) -> Material:
 	if not materials.has(color):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.86
+		var mat := ShaderMaterial.new()
+		mat.shader = SURFACE
+		mat.set_shader_parameter("pigment", color)
 		materials[color] = mat
 	return materials[color]

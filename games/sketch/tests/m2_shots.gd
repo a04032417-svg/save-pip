@@ -1,7 +1,7 @@
 extends Node
 
 const SHOTS := [
-	["gameplay-gap", Vector3(-10.45, 4.4, 2.72), Vector3(1.2, 0.52, -0.28), 59.0],
+	["gameplay-gap", Vector3(-9.0, 3.65, 3.25), Vector3(-0.45, 0.91, 0.28), 65.0],
 	["island-overview", Vector3(12, 25, 36), Vector3(5.3, 0.4, -0.7), 50.0],
 	["character-closeup", Vector3(-6.93, 1.94, 4.08), Vector3(-8.15, 1.27, 0.02), 44.0]
 ]
@@ -48,7 +48,9 @@ func _capture() -> void:
 		cam.position = shot[1]
 		cam.look_at(shot[2], Vector3.UP)
 		cam.fov = shot[3]
-		for i in 4:
+		var blur_start := 58.0 if shot[0] == "island-overview" else (13.0 if shot[0] == "character-closeup" else 32.0)
+		preload("res://m2/camera_look.gd").set_distant_blur(cam, blur_start)
+		for i in (6 if shot[0] == "gameplay-gap" else 3):
 			await RenderingServer.frame_post_draw
 		var frame := get_viewport().get_texture().get_image()
 		var target := path.path_join(shot[0] + ".png")
