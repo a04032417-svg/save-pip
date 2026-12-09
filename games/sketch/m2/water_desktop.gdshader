@@ -12,13 +12,10 @@ void fragment() {
 	vec4 scene = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene_depth, 1.0);
 	vec3 view_offset = scene.xyz / scene.w - VERTEX;
 	float depth = max(0.0, -(mat3(INV_VIEW_MATRIX) * view_offset).y);
-	// Restrict screen-space contact to nearby geometry, including offshore rocks.
-	float gap = max(0.0, -view_offset.z);
-	float contact = smoothstep(0.03, 0.10, gap) * (1.0 - smoothstep(0.23, 0.78, gap))
-		* step(0.00001, scene_depth);
 	float shore = shoreline(p);
-	float foam = max(foam_coverage(p, shore, shore) * mix(1.0, 0.64, smoothstep(0.40, 1.25, depth)),
-		foam_coverage(p, 0.22, depth) * contact);
+	// The distance field follows both cliffs and offshore rocks. Depth softens the
+	// wash at submerged geometry without imprinting the geometry's screen pixels.
+	float foam = foam_coverage(p, shore, shore) * mix(1.0, 0.83, smoothstep(0.1, 1.15, depth));
 	vec3 color = sea_color(p, shore, n, normalize(CAMERA_POSITION_WORLD - ocean_world));
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 	ALBEDO = mix(color, vec3(0.72, 0.87, 0.77), clamp(foam, 0.0, 0.86));

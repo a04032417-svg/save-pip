@@ -6,40 +6,38 @@ const SURFACE := preload("res://m2/surface.gdshader")
 func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 57129
-	var grass_random := RandomNumberGenerator.new()
-	grass_random.seed = 57130
-	var neighbors_per_clump := 4 if desktop else 2
+	var verge := FastNoiseLite.new()
+	verge.seed = 57130
+	verge.frequency = 0.33
 	var grass: Array[Transform3D] = []
 	var ferns: Array[Transform3D] = []
 	var tufts: Array[Transform3D] = []
 	var stone: Array[Transform3D] = []
-	for attempt in (5100 if desktop else 2500):
+	for attempt in (1120 if desktop else 660):
 		var p := Vector2(random.randf_range(-22.4, 31), random.randf_range(-9.1, 8.7))
-		if absf(p.y) < 1.68 or not _contains(outlines, p):
+		if not _in_meadow(outlines, p, verge):
 			continue
-		var cluster := sin(p.x * 1.25 + p.y * 0.35) * sin(p.y * 1.87 - p.x * 0.35)
-		if random.randf() < 0.24 - cluster * 0.42:
-			continue
-		var size := random.randf_range(0.50, 1.37)
-		var transform := Transform3D(Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * size),
-			Vector3(p.x, 0.016, p.y))
-		if attempt % 23 == 0 and absf(p.y) > 2.05:
+		var size := random.randf_range(0.63, 1.48)
+		var yaw := random.randf_range(0.0, TAU)
+		var transform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), Vector3(p.x, 0.016, p.y))
+		if attempt % 6 == 0:
 			ferns.append(transform)
-		elif attempt % 9 == 0:
-			stone.append(transform)
-		elif attempt % 7 == 0:
+		elif attempt % 5 == 0:
 			tufts.append(transform)
+		elif attempt % 11 == 0:
+			stone.append(transform)
 		else:
-			grass.append(transform)
-			# Add nearby blades without moving stones, ferns, or the clear route.
-			for neighbor in neighbors_per_clump:
-				var angle := (float(neighbor) + grass_random.randf_range(0.0, 0.8)) * TAU / neighbors_per_clump
-				var point := p + Vector2.from_angle(angle) * grass_random.randf_range(0.14, 0.66)
-				if absf(point.y) < 1.68 or not _contains(outlines, point):
+			var footprint := Vector2(random.randf_range(0.36, 1.18), random.randf_range(0.26, 0.72))
+			var blades := random.randi_range(12, 28) if desktop else random.randi_range(7, 16)
+			for blade in blades:
+				var offset := Vector2.from_angle(random.randf_range(0.0, TAU)) * sqrt(random.randf())
+				var point := p + (offset * footprint).rotated(yaw)
+				if not _in_meadow(outlines, point, verge):
 					continue
-				var blade_size := grass_random.randf_range(0.29, 0.91)
-				var blade_yaw := grass_random.randf_range(0.0, TAU)
-				var blade_basis := Basis(Vector3.UP, blade_yaw).scaled(Vector3.ONE * blade_size)
+				var height := size * lerpf(1.08, 0.42, offset.length()) * random.randf_range(0.64, 1.30)
+				var spread := random.randf_range(0.50, 1.21)
+				var blade_basis := Basis(Vector3.UP, random.randf_range(0.0, TAU))
+				blade_basis = blade_basis.scaled_local(Vector3(spread, height, spread))
 				grass.append(Transform3D(blade_basis, Vector3(point.x, 0.016, point.y)))
 	for outline in outlines:
 		for edge in outline.size():
@@ -82,25 +80,52 @@ func scatter(outlines: Array[PackedVector2Array], desktop: bool) -> void:
 static func make_canopy() -> ArrayMesh:
 	var random := RandomNumberGenerator.new()
 	random.seed = 51282
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var colors := [Color("#126447"), Color("#207b4a"), Color("#3b8d43"), Color("#569d41"), Color("#75aa47")]
-	for spray in 17:
-		var heading := spray * 2.399
-		var radius := 0.43 + 0.58 * sin(float(spray) / 16.0 * PI)
-		var center := Vector3(cos(heading) * radius, 0.03 + spray * 0.079, sin(heading) * radius)
-		for i in 36:
-			var outward := Vector3(random.randf_range(-1.0, 1.0), random.randf_range(-0.52, 0.92),
-				random.randf_range(-1.0, 1.0)).normalized()
-			var root := center + outward * random.randf_range(0.03, 0.44)
-			var direction := (outward + Vector3.UP * 0.35 + center.slide(Vector3.UP) * 0.40).normalized()
-			var length := random.randf_range(0.30, 0.68)
-			var color: Color = colors[clampi(int(root.y * 2.1) + random.randi_range(0, 2), 0, 4)]
-			_leaf(surface, root, direction, length, color, 0.30)
+	var noise := FastNoiseLite.new()
+	noise.seed = 51283
+	noise.frequency = 1.7
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 18
+	sphere.rings = 11
+	var template := sphere.get_mesh_arrays()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var palette := [Color("#256e44"), Color("#357f43"), Color("#499443"), Color("#70aa48")]
+	for cluster in 16:
+		var angle := cluster * 2.399
+		var tier := cluster / 5.0
+		var radius := 0.88 - 0.13 * tier
+		var center := Vector3(cos(angle) * radius, 0.04 + 0.34 * tier, sin(angle) * radius)
+		var size := Vector3(random.randf_range(0.53, 0.84), random.randf_range(0.46, 0.72),
+			random.randf_range(0.56, 0.83))
+		if cluster == 15:
+			center = Vector3(0, 0.56, 0)
+			size = Vector3(1.04, 0.86, 1.04)
+		var tint: Color = palette[mini(int(tier) + cluster % 2, palette.size() - 1)]
+		var offset := vertices.size()
+		for axis: Vector3 in template[Mesh.ARRAY_VERTEX]:
+			var p := center + axis * size
+			var swell := noise.get_noise_3dv(p * 1.4) * 0.23 + noise.get_noise_3dv(p * 4.1) * 0.07
+			vertices.append(p + axis * swell)
+			normals.append((axis / size + Vector3.UP * 0.24).normalized())
+			colors.append(tint.lerp(Color("#82b54e"), smoothstep(0.35, 1.85, p.y) * 0.38))
+		for index: int in template[Mesh.ARRAY_INDEX]:
+			indices.append(offset + index)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var crown := ArrayMesh.new()
+	crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://m2/canopy.gdshader")
-	surface.set_material(material)
-	return surface.commit()
+	crown.surface_set_material(0, material)
+	return crown
 
 func _understory_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
@@ -111,8 +136,8 @@ func _understory_mesh() -> ArrayMesh:
 		_leaf(surface, Vector3.UP * 0.018, direction, 0.22 + 0.027 * (i % 5), Color.WHITE)
 	return surface.commit()
 
-static func _leaf(surface: SurfaceTool, root: Vector3, axis: Vector3, length: float, tint: Color, width: float = 0.25) -> void:
-	var side := axis.cross(Vector3.UP).normalized() * length * width
+static func _leaf(surface: SurfaceTool, root: Vector3, axis: Vector3, length: float, tint: Color) -> void:
+	var side := axis.cross(Vector3.UP).normalized() * length * 0.25
 	var center := root + axis * length * 0.49
 	var ridge := center + Vector3.UP * length * 0.11
 	var tip := root + axis * length
@@ -131,8 +156,8 @@ func _grass_mesh() -> ArrayMesh:
 		var direction := Vector3(cos(i * 2.399), 0, sin(i * 2.399))
 		var root := direction * 0.065
 		var side := direction.cross(Vector3.UP) * 0.038
-		var mid := root + direction * 0.06 + Vector3.UP * (0.17 + 0.015 * i)
-		var tip := root + direction * (0.08 + i * 0.013) + Vector3.UP * (0.26 + i * 0.037)
+		var mid := root + direction * 0.09 + Vector3.UP * (0.15 + 0.017 * i)
+		var tip := root + direction * (0.19 + i * 0.015) + Vector3.UP * (0.22 + i * 0.043)
 		_triangle(surface, root - side, root + side, mid + side * 0.53)
 		_triangle(surface, root - side, mid + side * 0.53, mid - side * 0.53)
 		_triangle(surface, mid - side * 0.53, mid + side * 0.53, tip)
@@ -159,6 +184,11 @@ func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void
 	surface.add_vertex(a)
 	surface.add_vertex(b)
 	surface.add_vertex(c)
+
+func _in_meadow(outlines: Array[PackedVector2Array], point: Vector2, verge: FastNoiseLite) -> bool:
+	var drift := verge.get_noise_1d(point.x * 2.1)
+	var clear_width := 1.42 + verge.get_noise_1d(point.x + 38.0) * 0.62
+	return absf(point.y - drift * 0.46) > clear_width and _contains(outlines, point)
 
 func _contains(outlines: Array[PackedVector2Array], point: Vector2) -> bool:
 	for outline in outlines:

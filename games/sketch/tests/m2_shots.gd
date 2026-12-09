@@ -1,7 +1,7 @@
 extends Node
 
 const SHOTS := [
-	["gameplay-gap", Vector3(-9.0, 3.65, 3.25), Vector3(-0.45, 0.91, 0.28), 65.0],
+	["gameplay-gap", Vector3(-9.65, 5.40, 4.65), Vector3(-0.65, 0.90, -0.15), 61.0],
 	["island-overview", Vector3(12, 25, 36), Vector3(5.3, 0.4, -0.7), 50.0],
 	["character-closeup", Vector3(-7.68, 1.94, 4.08), Vector3(-8.90, 1.27, 0.02), 44.0]
 ]
@@ -70,7 +70,7 @@ func _clear_camera_position(cam: Camera3D, target: Vector3, position: Vector3) -
 	query.shape = probe
 	query.transform = Transform3D(Basis.IDENTITY, target)
 	query.motion = position - target
-	query.collision_mask = 32 # The stage geometry also checked by the gameplay spring arm.
+	query.collision_mask = 1 | 32 # Use the same world and stage layers as the gameplay spring arm.
 	var travel := cam.get_world_3d().direct_space_state.cast_motion(query)
 	if travel.size() == 2 and travel[0] < 1.0:
 		return target.lerp(position, maxf(0.0, travel[0] - 0.02))

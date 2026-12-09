@@ -22,6 +22,7 @@ const OCEAN := preload("res://m2/ocean.gd")
 const FLAG_MODEL := preload("res://assets/kenney/flag.glb")
 
 var outlines: Array[PackedVector2Array] = []
+var offshore_waterlines: Array[PackedVector2Array] = []
 var materials: Dictionary = {}
 var facet_meshes: Dictionary = {}
 var block_mesh: ArrayMesh
@@ -141,7 +142,7 @@ func _build_canyon_geometry() -> void:
 		var detail := preload("res://m2/foliage.gd").new()
 		add_child(detail)
 		detail.scatter(outlines, desktop_effects)
-		ocean = OCEAN.build(outlines, desktop_effects)
+		ocean = OCEAN.build(outlines, offshore_waterlines, desktop_effects)
 	else:
 		ocean = MeshInstance3D.new()
 	add_child(ocean)
@@ -270,10 +271,12 @@ func _at(point: Vector2, y: float) -> Vector3:
 func _rock_spires() -> void:
 	for location in [Vector3(-21, -2.2, -10), Vector3(-8, -2.4, 10), Vector3(1, -2.5, -11),
 			Vector3(18, -2.1, 11), Vector3(26, -2.3, -10), Vector3(30, -2.4, 9)]:
-		facet(location, Vector3(1.9, 2.5, 1.55), ROCK, 5, rng.randf_range(0, TAU))
-		facet(location + Vector3(0, 1, 0), Vector3(1.36, 1.0, 1.17), SOIL, 5, rng.randf_range(0, TAU))
+		var base := facet(location, Vector3(1.9, 2.5, 1.55), ROCK, 5, rng.randf_range(0, TAU))
+		var cap := facet(location + Vector3(0, 1, 0), Vector3(1.36, 1.0, 1.17), SOIL, 5, rng.randf_range(0, TAU))
+		offshore_waterlines.append(OCEAN.rock_waterline([base, cap]))
 	for p in [Vector3(-32, -0.7, -20), Vector3(41, -0.74, -23), Vector3(-35, -0.8, 20)]:
-		facet(p, Vector3(5.5, 1.35, 3.8), SOIL, 7, rng.randf_range(0, TAU))
+		var base := facet(p, Vector3(5.5, 1.35, 3.8), SOIL, 7, rng.randf_range(0, TAU))
+		offshore_waterlines.append(OCEAN.rock_waterline([base]))
 		facet(p + Vector3(0, 0.66, 0), Vector3(4.9, 0.30, 3.5), SAND, 7, 0)
 		_tree(p + Vector3(0, 0.78, 0), 0.76)
 	for location in [Vector3(-4.4, 0.4, 4.8), Vector3(5.5, 0.5, -4), Vector3(10.2, 0.5, 5.3),
@@ -299,7 +302,7 @@ func _hive_grove() -> void:
 		facet(bee_spawn + Vector3(0, (i - 1) * 0.32, 0), Vector3(0.74 - absf(i - 1.5) * 0.17, 0.37, 0.63),
 			Color("#ffba40") if i % 2 == 0 else Color("#ea843b"), 7, 0)
 	_sign(Vector3(-16.7, 0, 2.05), "SUNBREAK COVE", Color("#2c7995"))
-	_sign(Vector3(-4.15, 0, 2.05), "CHALK CROSSING", Color("#4a60a8"))
+	_sign(Vector3(-4.8, 0, -2.62), "CHALK CROSSING", Color("#4a60a8"))
 	_sign(Vector3(11.4, 0, 2.05), "TIDEBREAK RIVER", Color("#2c7995"))
 
 func _tree(p: Vector3, scale_factor: float) -> void:
@@ -415,8 +418,8 @@ func _landmark() -> void:
 	facet(p + Vector3(0, 4.51, 0), Vector3(0.72, 0.70, 0.72), Color("#ffeaa6"), 8, 0)
 	facet(p + Vector3(0, 5.01, 0), Vector3(1.03, 0.49, 1.03), blue, 8, 0)
 	facet(p + Vector3(0, 5.37, 0), Vector3(0.13, 0.40, 0.13), red, 7, 0)
-	for z: float in [-2.1, 2.1]:
-		var banner := Vector3(-4.0, 0, z)
+	for z: float in [-3.45, 2.68]:
+		var banner := Vector3(-4.8, 0, z)
 		facet(banner + Vector3(0, 1.47, 0), Vector3(0.089, 2.94, 0.089), TIMBER, 6, 0)
 		block(banner + Vector3(0.51, 2.48, 0), Vector3(1.1, 0.59, 0.075), Color("#f0a549"))
 		block(banner + Vector3(0.96, 2.48, 0.04), Vector3(0.16, 0.59, 0.05), WHITE)

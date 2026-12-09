@@ -85,9 +85,9 @@ func _build_visuals() -> void:
 
 func _build_camera() -> void:
 	spring_arm = SpringArm3D.new()
-	spring_arm.position = Vector3(0.0, 1.72 if Net.island_mode else 1.3, 0.0)
-	spring_arm.spring_length = 9.35 if Net.island_mode else 6.5
-	spring_arm.rotation_degrees = Vector3(-29.0, -71.0, 0.0) if Net.island_mode else Vector3(-24.0, 0.0, 0.0)
+	spring_arm.position = Vector3(0.0, 2.05 if Net.island_mode else 1.3, 0.0)
+	spring_arm.spring_length = 10.25 if Net.island_mode else 6.5
+	spring_arm.rotation_degrees = Vector3(-35.0, -60.0, 0.0) if Net.island_mode else Vector3(-24.0, 0.0, 0.0)
 	if Net.island_mode:
 		spring_arm.collision_mask = 1 | 32
 		var probe := SphereShape3D.new()

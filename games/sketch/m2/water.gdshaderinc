@@ -2,7 +2,7 @@
 
 uniform sampler2D shore_distance : filter_linear, repeat_disable;
 uniform sampler2D waves_normal : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform vec4 shore_bounds = vec4(-25.0, -11.0, 59.0, 22.0);
+uniform vec4 shore_bounds = vec4(-45.0, -30.0, 99.0, 59.0);
 varying vec3 ocean_world;
 
 void vertex() {
@@ -22,16 +22,19 @@ vec3 swell(vec2 p) {
 }
 
 float foam_coverage(vec2 p, float shore, float depth) {
-	vec2 flow = p + vec2(TIME * 0.20, -TIME * 0.13);
-	float patches = grain_noise(flow * 1.85);
-	float lace = grain_noise((flow + vec2(patches * 0.35)) * 8.0);
-	float flecks = grain_noise(flow * 19.0);
-	float waterline = shore + (patches - 0.50) * 0.48;
-	float crest = exp(-4.25 * abs(waterline - 0.27 - 0.12 * sin(TIME * 1.65 + p.x * 1.2)));
-	float wash = (1.0 - smoothstep(0.17, 0.94, waterline)) * 0.52;
-	float breakup = smoothstep(0.39, 0.69, patches * 0.45 + lace * 0.40 + flecks * 0.15);
-	float depth_fade = 1.0 - smoothstep(0.12, 1.25, depth);
-	return (crest * 0.88 + wash) * breakup * depth_fade;
+	vec2 tide = p + vec2(TIME * 0.14, -TIME * 0.09);
+	float pulse = grain_noise(tide * 0.72);
+	float ripples = grain_noise(tide * 2.35 + pulse * 0.38);
+	float surge = sin(TIME * 1.3 + p.x * 0.56 + p.y * 0.62);
+	float crest_center = 0.31 + (pulse - 0.5) * 0.42 + surge * 0.09;
+	float crease = shore - crest_center;
+	float feather = max(0.08, fwidth(shore));
+	float width = mix(0.12, 0.28, ripples);
+	float crest = 1.0 - smoothstep(width * 0.32, width + feather, abs(crease));
+	float wash = 1.0 - smoothstep(0.05, 0.86 + pulse * 0.26, shore);
+	float mask = mix(0.25, 0.91, smoothstep(0.18, 0.79, pulse * 0.73 + ripples * 0.27));
+	float depth_fade = 1.0 - smoothstep(0.22, 1.42, depth);
+	return (crest * 0.73 + wash * 0.27) * mask * depth_fade;
 }
 
 vec3 sea_color(vec2 p, float shore, vec3 n, vec3 eye) {
