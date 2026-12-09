@@ -38,3 +38,19 @@ CC0 base (Quaternius / Kenney), child proportions, Mixamo animations (free, roya
 2. Palette harmony: > 85 % of sampled pixels within 15° hue of the palette anchors.
 3. Frame budget: ≤ 16.7 ms in the Compatibility renderer with 2,000 animated grass blades.
 Plus the blind side-by-side comparison with competitor screenshots (quality/gate.py) when a judge is available.
+
+## Science-based design (draft 2026-12-09, Gemini review pending)
+| Theory | In the game |
+|---|---|
+| Self-Determination Theory (Deci & Ryan): autonomy, competence, relatedness | every obstacle has 2-3 valid chalk solutions; clear success feedback; Pip reacts to the player's drawings |
+| Flow channel (Csikszentmihalyi) | invisible difficulty: after 2 catches the swarm slows 10 %, after an easy pass it speeds up a little |
+| Zone of Proximal Development (Vygotsky) + kishotenketsu | each chalk drawing: safe intro → develop → twist → combine with earlier drawings |
+| Prospect-refuge (Appleton) + Kaplan preference matrix | open vistas (prospect) alternate with campfire refuges; paths half-hidden for mystery; legible landmarks |
+| Kindchenschema (Lorenz) + uncanny valley (Mori) | Pip and child with large heads/eyes, stylized, never near-human |
+| Peak-end rule (Kahneman) | one peak per zone (canyon bee bridge = biggest); reunion at sunrise = end |
+| Attention Restoration Theory (Kaplan) | calm "soft fascination" meadow stretches between tense set pieces |
+| Gestalt + light guidance | warm chalk light vs cool world and leading lines guide the eye; no arrows or markers |
+| Fitts's and Hick's laws | radial chalk menu with at most 5 big targets on touch screens |
+| IKEA effect (Norton) | the player's own drawings are saved; ending montage replays them as a sketchbook |
+| Zeigarnik effect (ethical) | one open mystery at the end (where the chalk came from) leads into updates; no loot boxes or dark patterns for children |
+Innovation: an automated playtest bot runs every build, logs fails per obstacle and checks the difficulty stays inside the flow channel before release.
