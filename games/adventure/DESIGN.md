@@ -89,3 +89,22 @@ New ideas adopted:
 - Fear lines: near bees the child's hand trembles and lines come out jagged and spiky (spiky shields work against bees).
 Daily return without manipulation: the Morning Postcard: each real day Pip brings one sketch prompt + a 3-minute handmade diorama island; never expires; kept on the treehouse corkboard like a stamp album.
 Trailer hook: cornered by bees at a cliff -> time slows -> a crude golden umbrella pops into 3D -> kite mid-fall, bone for Pip, boulder erased to stardust -> "If you can sketch it, Pip can follow."
+
+## v4 — OWNER DECISION 2026-12-09: "Sketch & Scavenge" replaces Finding Pip as the main game
+Why: Gemini's ranking with market data — co-op "friendslop" games are the proven small-team hits (PEAK: made in ~4 months, 11M copies;
+R.E.P.O.: millions), they spread by themselves through funny clips and give long play hours; a single-player story spoils fast.
+Pitch: up to 4 chunky Fortnite-look scavengers raid whimsical cursed islands for treasure and draw chalk gadgets to survive slapstick monsters.
+Play with friends, random players (matchmaking) or bots.
+Loop: drop on island -> scavenge before tide/storm -> chalk bridges/shields/decoys -> draw a raft to extract -> upgrade the shared treehouse airship.
+Tech (after Gemini critique):
+- Godot 4.7; GodotSteam lobbies + Steam relay for PC (free, no servers), host-authoritative, 4 players, host migration/checkpoint save.
+- Transport behind Godot MultiplayerAPI from day 1: SteamMultiplayerPeer on PC, ENet/WebRTC for Android/web; ENet on localhost for CI bot soak tests.
+- Chalk sync: recognise locally, replicate only {drawing_id, start, end, scale}; every client spawns the same deterministic prefab.
+- Voice: Steam voice later (ring buffer + 3D attenuation), not in M1.
+- Bots: 0.35 s reaction delay, panic sprint on roars, helpful chalk assists, emotes/pings; same bots run automated playtests.
+- Characters: CC0 chunky packs (KayKit / Quaternius) recoloured to our style + CC0 animations.
+- Family friendly: slapstick monsters, no gore.
+M1 = prove the fun: one canyon gap + a chasing bee swarm + 1 human + 1 bot. A runs to the cliff with heavy treasure, B (or bot) draws a bridge
+just in time, A draws a decoy so the bees chase the chalk dummy. If that 20-second loop is funny, the game works.
+M2 one full island round; M3 matchmaking + 4 monsters + 8 drawings; M4 airship hub + progression; M5 Steam/Android/web.
+Finding Pip's chalk ideas (context recognition, musical strokes, eraser, ghost strokes) carry over.
