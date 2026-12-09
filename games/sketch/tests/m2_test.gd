@@ -11,6 +11,7 @@ var stage: int = 0
 var cargo_acquired: bool = false
 var open_stroke_rejected: bool = false
 var loop_accepted: bool = false
+var long_stroke_preserved: bool = false
 
 func _physics_process(_delta: float) -> void:
 	var round: SketchRound = game.island_round
@@ -31,19 +32,30 @@ func _physics_process(_delta: float) -> void:
 				if stage == 1:
 					game.chalk.request_decoy(Vector3(-6.4, 0, -2.3))
 			5:
-				var loop := PackedVector3Array()
-				for i in 12:
-					var angle := i * TAU / 12.0
-					loop.append(Vector3(35 + cos(angle) * 2.0, -1.1, sin(angle) * 1.70))
-				open_stroke_rejected = not round.try_draw_raft(loop.slice(0, 8))
-				loop.append(loop[0])
-				loop_accepted = round.try_draw_raft(loop)
+				_trace_raft(round, game.chalk)
 		stage += 1
 
 	var helper_goal := runner.global_position - Vector3(1.65, 0, 0)
 	if stage < 2:
 		helper_goal.x = minf(helper_goal.x, -4.0)
 	BOTS.steer(helper, helper_goal)
+
+func _trace_raft(round: SketchRound, chalk: ChalkSystem) -> void:
+	const FPS := 60
+	const FRAMES := 8 * FPS
+	var center := Vector3(SketchIsland.RAFT_CENTER.x, -1.1, SketchIsland.RAFT_CENTER.z)
+	var start := center + Vector3(2.15, 0, 0)
+	for frame in FRAMES:
+		var angle := frame * TAU / FRAMES
+		chalk._sample_raft_point(center + Vector3(cos(angle) * 2.15, 0, sin(angle) * 1.69))
+		if frame == 6 * FPS:
+			open_stroke_rejected = not round.try_draw_raft(chalk.raft_stroke)
+	chalk._sample_raft_point(start, true)
+	long_stroke_preserved = chalk.raft_stroke[0] == start and chalk.raft_stroke[-1] == start \
+		and chalk.raft_stroke.size() <= ChalkSystem.MAX_RAFT_POINTS
+	round.request_raft(chalk.raft_stroke)
+	loop_accepted = round.raft_drawn
+	chalk.raft_stroke.clear()
 
 func _report(round: SketchRound, runner: PlayerCharacter, helper: PlayerCharacter) -> void:
 	var bridges: Array[ChalkBridge] = game.chalk.get_bridges()
@@ -58,6 +70,7 @@ func _report(round: SketchRound, runner: PlayerCharacter, helper: PlayerCharacte
 		"treasure_carried": cargo_acquired,
 		"crossings_built_with_collision": colliders == 2,
 		"open_stroke_rejected": open_stroke_rejected,
+		"long_stroke_preserved": long_stroke_preserved,
 		"closed_loop_spawned_raft": loop_accepted and round.raft.visible and not round.raft_collider.disabled,
 		"extracted_before_tide": round.phase == SketchRound.Phase.ESCAPED and round.extracted_count >= 1 and round.seconds_left > 0.0
 	}

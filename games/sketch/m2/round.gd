@@ -185,7 +185,7 @@ func _submit_raft(points: PackedVector3Array) -> void:
 			try_draw_raft(points)
 
 func try_draw_raft(points: PackedVector3Array) -> bool:
-	if raft_drawn or phase != Phase.SCAVENGE or points.size() < 7 or points.size() > 64:
+	if raft_drawn or phase != Phase.SCAVENGE or points.size() < 7 or points.size() > ChalkSystem.MAX_RAFT_POINTS:
 		return false
 	if points[0].distance_to(points[-1]) > 0.95:
 		return false
