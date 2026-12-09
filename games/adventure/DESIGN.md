@@ -54,3 +54,21 @@ Plus the blind side-by-side comparison with competitor screenshots (quality/gate
 | IKEA effect (Norton) | the player's own drawings are saved; ending montage replays them as a sketchbook |
 | Zeigarnik effect (ethical) | one open mystery at the end (where the chalk came from) leads into updates; no loot boxes or dark patterns for children |
 Innovation: an automated playtest bot runs every build, logs fails per obstacle and checks the difficulty stays inside the flow channel before release.
+
+## v2 — long-play design (owner 2026-12-09: more creative, built for long hours with updates; Gemini review pending, Chrome extension not connected)
+Core innovation: FREE-DRAW CHALK. The player draws any shape; an offline gesture recognizer ($Q, zero cost) turns it into a living object
+(bridge, ladder, umbrella vs bees, kite to glide, boat, ball, chalk creature). Many valid answers per obstacle.
+- Sketchbook: ~120 recognizable drawings at launch, undiscovered ones shown as silhouettes (information-gap curiosity, Loewenstein);
+  secret combos (cloud + rain grows plants). Starts with 3 filled (endowed progress, Nunes & Dreze).
+- Pip learns from drawings (draw a ball -> fetch) and grows tricks; visible progress to the next trick (goal-gradient, Hull/Kivetz).
+- The world remembers: drawings persist, creatures use them (birds nest in a chalk tree); revisits show change.
+- Chalk Dreams: each night a procedural dream island (roguelite run) with a shared daily seed; every past seed stays playable (no FOMO).
+- Make & share: players build chalk levels and share them as a code string (level compressed into the code: no server, no chat).
+- Co-op for two (one draws, one runs; parent + child), local and Steam Remote Play Together.
+- Treehouse home base decorated with finds and drawings (cozy long loop).
+- Mastery: bee-dance challenge rooms, medals, speedrun-friendly movement.
+- Updates: each adds a biome, 20-30 drawings, a Pip trick, a story chapter ending on an open mystery.
+Loops: seconds (draw -> it comes alive, surprise = reward-prediction error, Schultz) / minutes (obstacle -> own solution -> new drawing) /
+hours (sketchbook %, Pip growth, treehouse, dreams, shared levels, chapters).
+Hours: story 1 h at launch + sketchbook 6-10 h + endless dreams and shared levels + chapters.
+Ethics for a family game: no loot boxes, no paid randomness, no punishing streaks, optional break reminder.
