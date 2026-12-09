@@ -132,9 +132,9 @@ func _on_peer_left(id: int) -> void:
 	if Net.is_server_active():
 		var node: Node = players_root.get_node_or_null("Player_%d" % id)
 		if node != null:
-			node.queue_free()
 			if Net.island_mode:
-				_fill_island_bots.call_deferred()
+				node.tree_exited.connect(func(): _fill_island_bots.call_deferred(), CONNECT_ONE_SHOT)
+			node.queue_free()
 
 func _available_visual_slot() -> int:
 	var taken: Array[int] = []

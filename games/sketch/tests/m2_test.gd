@@ -12,6 +12,24 @@ var cargo_acquired: bool = false
 var open_stroke_rejected: bool = false
 var loop_accepted: bool = false
 var long_stroke_preserved: bool = false
+var bot_seat_refilled: bool = false
+
+func _ready() -> void:
+	set_physics_process(false)
+	_check_bot_refill.call_deferred()
+
+func _check_bot_refill() -> void:
+	for id in [101, 102, 103]:
+		game._on_peer_joined(id)
+	var players := game.players_root as Node3D
+	var was_full := players.get_child_count() == 4 and not players.has_node("Bot_9002")
+	game._on_peer_left(103)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	bot_seat_refilled = was_full and players.get_child_count() == 4 and players.has_node("Bot_9002")
+	for id in [101, 102]:
+		players.get_node("Player_%d" % id).free()
+	set_physics_process(true)
 
 func _physics_process(_delta: float) -> void:
 	var round: SketchRound = game.island_round
@@ -65,6 +83,7 @@ func _report(round: SketchRound, runner: PlayerCharacter, helper: PlayerCharacte
 		if collider != null and collider.shape != null and not collider.disabled:
 			colliders += 1
 	var assertions := {
+		"bot_seat_refilled_after_disconnect": bot_seat_refilled,
 		"two_bots_no_humans": game.players_root.get_child_count() == 2 and runner.is_bot and helper.is_bot,
 		"weighted_loot": round.chests[0].carry_speed_factor > round.chests[1].carry_speed_factor and round.chests[1].carry_speed_factor > round.chests[2].carry_speed_factor,
 		"treasure_carried": cargo_acquired,
