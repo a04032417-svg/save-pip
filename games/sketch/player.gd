@@ -1,6 +1,8 @@
 class_name PlayerCharacter
 extends CharacterBody3D
 
+var stun_count: int = 0
+
 const BASE_SPEED: float = 6.5
 const CARRY_SLOWDOWN: float = 0.65 # 35% slower when carrying treasure
 const JUMP_VELOCITY: float = 6.8
@@ -188,6 +190,7 @@ func trigger_bee_catch() -> void:
 	if not Net.is_server_active() or is_stunned:
 		return
 	is_stunned = true
+	stun_count += 1
 	anim_state = "cover_head"
 	_rpc_fade_and_respawn.rpc()
 	await get_tree().create_timer(0.3).timeout

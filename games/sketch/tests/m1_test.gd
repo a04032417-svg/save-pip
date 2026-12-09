@@ -116,7 +116,7 @@ func _steer_player_toward(player: PlayerCharacter, goal: Vector3, stop_radius: f
 		return true
 	var dir: Vector3 = diff.normalized()
 	player.override_input = {
-		"move": Vector2(dir.x, -dir.z),
+		"move": Vector2(dir.x, dir.z),
 		"jump": false,
 		"interact": false,
 		"yaw": 0.0
@@ -175,7 +175,7 @@ func _finalize_and_exit() -> void:
 		"all_passed": all_passed,
 		"debug": {"stage": Stage.keys()[stage], "stage_timer": snappedf(stage_timer, 0.01), "peer_active": Net.peer_active(),
 			"player_pos": str((game.players_root.get_node_or_null("Player_1") as Node3D).global_position) if game.players_root.get_node_or_null("Player_1") != null else "none",
-			"treasure_pos": str(game.treasure.global_position), "bees_target": str(game.bees.target_kind)},
+			"treasure_pos": str(game.treasure.global_position), "bees_target": str(game.bees.target_kind), "stuns": (game.players_root.get_node_or_null("Player_1") as PlayerCharacter).stun_count if game.players_root.get_node_or_null("Player_1") != null else -1, "net_status": multiplayer.multiplayer_peer.get_connection_status() if multiplayer.multiplayer_peer != null else -1},
 		"assertions": assertions
 	}
 

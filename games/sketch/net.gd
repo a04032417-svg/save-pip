@@ -78,6 +78,7 @@ func start_host(port: int = DEFAULT_PORT) -> void:
 		return
 	multiplayer.multiplayer_peer = peer
 	is_host = true
+	print("[NET] host listening on %d" % port)
 	client_inputs[1] = _default_input()
 
 var _client_addr: String = "127.0.0.1"
@@ -102,6 +103,7 @@ func start_client(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> vo
 		return
 	multiplayer.multiplayer_peer = peer
 	is_host = false
+	print("[NET] client connecting to %s:%d" % [address, port])
 
 func _default_input() -> Dictionary:
 	return {
@@ -136,6 +138,7 @@ func get_peer_input(peer_id: int) -> Dictionary:
 	return _default_input()
 
 func _on_peer_connected(id: int) -> void:
+	print("[NET] peer connected %d (host=%s)" % [id, str(is_host)])
 	if multiplayer.is_server():
 		client_inputs[id] = _default_input()
 	peer_joined.emit(id)
@@ -145,6 +148,7 @@ func _on_peer_disconnected(id: int) -> void:
 	peer_left.emit(id)
 
 func _on_connected_to_server() -> void:
+	print("[NET] client connected, id %d" % multiplayer.get_unique_id())
 	connected_ok.emit()
 
 func _on_connection_failed() -> void:
