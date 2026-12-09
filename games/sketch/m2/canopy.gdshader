@@ -15,9 +15,9 @@ void fragment() {
 	vec2 p = leaf_pos.xz + leaf_pos.y * vec2(0.77, 0.44);
 	float veins = grain_noise(p * vec2(22.0, 51.0));
 	float cuticle = grain_noise(p.yx * 71.0);
-	NORMAL = grain_normal(normalize(FRONT_FACING ? NORMAL : -NORMAL), VERTEX, veins, 0.020);
-	ALBEDO = COLOR.rgb * mix(0.64, 1.20, veins);
+	NORMAL = grain_normal(normalize(NORMAL), VERTEX, veins, 0.009);
+	ALBEDO = pow(COLOR.rgb, vec3(1.7)) * mix(0.70, 1.17, veins);
 	ROUGHNESS = mix(0.42, 0.88, cuticle);
 	SPECULAR = 0.31;
-	BACKLIGHT = ALBEDO * 0.32;
+	BACKLIGHT = ALBEDO * 0.10;
 }

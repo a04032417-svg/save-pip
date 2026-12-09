@@ -6,7 +6,7 @@ const GAPS := [
 	[Vector3(12.82, 0, 0), Vector3(17.18, 0, 0)]
 ]
 const CHEST_POSITIONS := [
-	Vector3(-7.4, 1, 0), Vector3(-7.8, 1, -3.2), Vector3(-10.2, 1, -4.5)
+	Vector3(-7.4, 0.49, 0), Vector3(-7.8, 0.49, -3.2), Vector3(-10.2, 0.49, -4.5)
 ]
 const DOCK_CENTER := Vector3(31.4, -0.46, 0)
 const RAFT_CENTER := Vector3(35, -0.30, 0)
@@ -305,6 +305,12 @@ func _hive_grove() -> void:
 func _tree(p: Vector3, scale_factor: float) -> void:
 	var s := scale_factor
 	facet(p + Vector3(0, 1.0 * s, 0), Vector3(0.32, 2.1, 0.3) * s, Color("#a96748"), 5, 0.5)
+	for branch in 3:
+		var heading := branch * TAU / 3.0 + p.x
+		var direction := Vector3(cos(heading) * 0.69, 0.86, sin(heading) * 0.69)
+		var limb := facet(p + (Vector3.UP * 1.45 + direction * 0.5) * s,
+			Vector3(0.13, direction.length(), 0.13) * s, Color("#8e6042"), 5, 0)
+		limb.quaternion = Quaternion(Vector3.UP, direction.normalized())
 	if canopy_mesh == null:
 		canopy_mesh = preload("res://m2/foliage.gd").make_canopy()
 	var crown := MeshInstance3D.new()

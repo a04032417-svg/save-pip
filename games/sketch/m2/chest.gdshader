@@ -18,11 +18,11 @@ void fragment() {
 	float grain = sin(piece_pos.y * 112.0 + streak * 5.0) * 0.5 + 0.5;
 	float patina = surface_grain(piece_pos, piece_normal, vec2(15.0, 22.0));
 	float relief = brass ? pores : mix(grain, pores, 0.38);
-	NORMAL = grain_normal(normalize(NORMAL), VERTEX, relief, brass ? 0.006 : 0.011);
-	vec3 wood = pigment.rgb * mix(0.48, 1.10, mix(grain, streak, 0.56));
-	vec3 metal = mix(pigment.rgb * 0.45, pigment.rgb, smoothstep(0.19, 0.82, patina));
+	NORMAL = grain_normal(normalize(NORMAL), VERTEX, relief, brass ? 0.0025 : 0.004);
+	vec3 wood = pigment.rgb * mix(0.67, 1.18, mix(grain, streak, 0.56));
+	vec3 metal = mix(pigment.rgb * 0.70, pigment.rgb, smoothstep(0.19, 0.82, patina));
 	ALBEDO = brass ? metal : wood;
-	METALLIC = brass ? 0.64 : 0.0;
+	METALLIC = brass ? 0.39 : 0.0;
 	ROUGHNESS = brass ? mix(0.23, 0.56, pores) : mix(0.66, 0.94, relief);
 	SPECULAR = brass ? 0.53 : 0.26;
 }

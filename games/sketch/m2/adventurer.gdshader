@@ -27,14 +27,14 @@ void fragment() {
 	float rough_fiber = 0.58 * warp + 0.42 * weave;
 	float hammered = mix(warp, scuff, 0.53);
 	float facing = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
-	float fresnel = pow(1.0 - facing, 2.2);
+	float fresnel = pow(1.0 - facing, 2.0);
 	vec3 world_normal = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float backlight = smoothstep(-0.65, 0.65, dot(world_normal, normalize(vec3(-0.5, 0.56, -0.38))));
 	EMISSION = mix(vec3(0.39, 0.60, 0.85), vec3(1.0, 0.78, 0.46), backlight)
-		* fresnel * mix(0.20, 0.86, backlight);
+		* fresnel * mix(0.28, 0.83, backlight);
 
-	NORMAL = grain_normal(normalize(NORMAL), VERTEX, mix(rough_fiber, hammered, metal), mix(0.010, 0.008, metal));
-	ALBEDO = pigment * mix(0.72, 1.19, mix(rough_fiber, scuff, metal));
+	NORMAL = grain_normal(normalize(NORMAL), VERTEX, mix(rough_fiber, hammered, metal), mix(0.0035, 0.005, metal));
+	ALBEDO = pigment * mix(0.80, 1.16, mix(rough_fiber, scuff, metal));
 	METALLIC = metal * 0.48;
 	ROUGHNESS = mix(mix(0.70, 0.97, rough_fiber), mix(0.24, 0.59, scuff), metal);
 	SPECULAR = mix(0.24, 0.5, metal);

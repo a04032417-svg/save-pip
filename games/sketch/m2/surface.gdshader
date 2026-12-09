@@ -43,7 +43,7 @@ void fragment() {
 		worn = (1.0 - smoothstep(0.012, 0.063, min(face.x, face.y))) * smoothstep(0.22, 0.77, grain);
 		base *= mix(0.72, 1.07, smoothstep(-0.55, 0.53, local_pos.y));
 	}
-	NORMAL = grain_normal(normalize(NORMAL), VERTEX, stipple, 0.013);
+	NORMAL = grain_normal(normalize(NORMAL), VERTEX, stipple, 0.005);
 	ALBEDO = mix(base, base * 1.28 + vec3(0.028, 0.022, 0.014), worn * 0.53);
 	ROUGHNESS = clamp(0.49 + 0.26 * grain + 0.18 * stipple - worn * 0.15, 0.43, 0.92);
 	SPECULAR = 0.30;

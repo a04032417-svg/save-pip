@@ -45,7 +45,7 @@ func _capture() -> void:
 		if shot[0] == "character-closeup":
 			var hero := actors[0] as PlayerCharacter
 			hero.global_position = Vector3(-8.90, 0.86, 0.02)
-			hero.rotation.y = 2.78
+			hero.rotation.y = 3.06
 			_pose(hero, "carry_idle", 0.24)
 		cam.position = _clear_camera_position(cam, shot[2], shot[1])
 		cam.look_at(shot[2], Vector3.UP)

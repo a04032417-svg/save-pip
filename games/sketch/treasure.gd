@@ -50,8 +50,8 @@ func _build_visuals() -> void:
 func _build_island_chest() -> void:
 	island_visual = Node3D.new()
 	add_child(island_visual)
-	var ironwood := Color("#68392b").lerp(loot_color, 0.18)
-	var brass := Color("#d5a04c")
+	var ironwood := Color("#8e5234").lerp(loot_color, 0.21)
+	var brass := Color("#f5c56e")
 	_chest_box(Vector3(1.02, 0.57, 0.70), Vector3(0, -0.035, 0), ironwood)
 	for row in 3:
 		var wood := ironwood.lerp(loot_color, 0.27 + row * 0.08)

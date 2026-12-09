@@ -27,9 +27,9 @@ float foam_coverage(vec2 p, float shore, float depth) {
 	float lace = grain_noise((flow + vec2(patches * 0.35)) * 8.0);
 	float flecks = grain_noise(flow * 19.0);
 	float waterline = shore + (patches - 0.50) * 0.48;
-	float crest = exp(-5.0 * abs(waterline - 0.23 - 0.12 * sin(TIME * 1.65 + p.x * 1.2)));
+	float crest = exp(-4.25 * abs(waterline - 0.27 - 0.12 * sin(TIME * 1.65 + p.x * 1.2)));
 	float wash = (1.0 - smoothstep(0.17, 0.94, waterline)) * 0.52;
-	float breakup = smoothstep(0.36, 0.73, patches * 0.45 + lace * 0.40 + flecks * 0.15);
+	float breakup = smoothstep(0.39, 0.69, patches * 0.45 + lace * 0.40 + flecks * 0.15);
 	float depth_fade = 1.0 - smoothstep(0.12, 1.25, depth);
 	return (crest * 0.88 + wash) * breakup * depth_fade;
 }

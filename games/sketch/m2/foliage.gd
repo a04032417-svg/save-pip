@@ -84,19 +84,19 @@ static func make_canopy() -> ArrayMesh:
 	random.seed = 51282
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var colors := [Color("#158358"), Color("#239853"), Color("#4fa34e"), Color("#7bb54e"), Color("#a0bd52")]
-	for spray in 13:
+	var colors := [Color("#126447"), Color("#207b4a"), Color("#3b8d43"), Color("#569d41"), Color("#75aa47")]
+	for spray in 17:
 		var heading := spray * 2.399
-		var radius := 0.38 + 0.48 * sin(float(spray) / 12.0 * PI)
-		var center := Vector3(cos(heading) * radius, 0.12 + spray * 0.076, sin(heading) * radius)
-		for i in 34:
+		var radius := 0.43 + 0.58 * sin(float(spray) / 16.0 * PI)
+		var center := Vector3(cos(heading) * radius, 0.03 + spray * 0.079, sin(heading) * radius)
+		for i in 36:
 			var outward := Vector3(random.randf_range(-1.0, 1.0), random.randf_range(-0.52, 0.92),
 				random.randf_range(-1.0, 1.0)).normalized()
 			var root := center + outward * random.randf_range(0.03, 0.44)
 			var direction := (outward + Vector3.UP * 0.35 + center.slide(Vector3.UP) * 0.40).normalized()
-			var length := random.randf_range(0.24, 0.58)
+			var length := random.randf_range(0.30, 0.68)
 			var color: Color = colors[clampi(int(root.y * 2.1) + random.randi_range(0, 2), 0, 4)]
-			_leaf(surface, root, direction, length, color)
+			_leaf(surface, root, direction, length, color, 0.30)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://m2/canopy.gdshader")
 	surface.set_material(material)
@@ -111,8 +111,8 @@ func _understory_mesh() -> ArrayMesh:
 		_leaf(surface, Vector3.UP * 0.018, direction, 0.22 + 0.027 * (i % 5), Color.WHITE)
 	return surface.commit()
 
-static func _leaf(surface: SurfaceTool, root: Vector3, axis: Vector3, length: float, tint: Color) -> void:
-	var side := axis.cross(Vector3.UP).normalized() * length * 0.25
+static func _leaf(surface: SurfaceTool, root: Vector3, axis: Vector3, length: float, tint: Color, width: float = 0.25) -> void:
+	var side := axis.cross(Vector3.UP).normalized() * length * width
 	var center := root + axis * length * 0.49
 	var ridge := center + Vector3.UP * length * 0.11
 	var tip := root + axis * length
