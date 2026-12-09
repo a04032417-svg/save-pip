@@ -1,0 +1,89 @@
+name: Sketch & Scavenge M2 Island Round
+
+on:
+  push:
+    paths:
+      - 'games/sketch/**'
+      - '.github/workflows/sketch-m2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  island-round:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 and the software renderer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sketch-godot"
+          gh release download 4.7.2-stable -R godotengine/godot -p Godot_v4.7.2-stable_linux.x86_64.zip -D "$RUNNER_TEMP/sketch-godot"
+          unzip -q "$RUNNER_TEMP/sketch-godot/"*.zip -d "$RUNNER_TEMP/sketch-godot"
+          echo "GODOT_BIN=$RUNNER_TEMP/sketch-godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-vulkan-drivers
+
+      - name: Import project and CC0 assets
+        run: timeout -k 5 120 "$GODOT_BIN" --headless --editor --path games/sketch --import
+
+      - name: Extract treasure in the 45-second bot-only round
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/sketch-m2-data"
+          timeout -k 5 65 "$GODOT_BIN" --headless --path games/sketch -- --m2-test
+          cp "$XDG_DATA_HOME/godot/app_userdata/Sketch & Scavenge/m2_result.json" "$RUNNER_TEMP/m2_result.json"
+          jq -e '.all_passed and .assertions.extracted_before_tide and (.tide_sec == 45)' "$RUNNER_TEMP/m2_result.json"
+
+      - name: Capture gap, island overview, and character close-up with lavapipe
+        run: |
+          set -o pipefail
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -f "$VK_DRIVER_FILES"
+          mkdir -p "$RUNNER_TEMP/sketch-m2-shots"
+          timeout -k 5 300 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT_BIN" \
+            --path games/sketch --audio-driver Dummy --rendering-method forward_plus --rendering-driver vulkan --resolution 1280x720 \
+            -- --m2-shots "$RUNNER_TEMP/sketch-m2-shots" 2>&1 | tee "$RUNNER_TEMP/sketch-render.log"
+          if grep -E 'SHADER ERROR|SCRIPT ERROR' "$RUNNER_TEMP/sketch-render.log"; then
+            exit 1
+          fi
+          for shot in gameplay-gap island-overview character-closeup; do
+            test -s "$RUNNER_TEMP/sketch-m2-shots/$shot.png"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sketch-m2-screenshots
+          path: ${{ runner.temp }}/sketch-m2-shots/*.png
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sketch-m2-test
+          path: ${{ runner.temp }}/m2_result.json
+          if-no-files-found: error
+
+      - name: Commit screenshots to the branch for the visual gate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/sketch-m2-island-round'
+        run: |
+          git fetch --no-tags origin "$GITHUB_REF"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "The PR branch moved during rendering. Its newer run owns the screenshots."
+            exit 0
+          fi
+
+          mkdir -p games/sketch/shots
+          for shot in island-overview gameplay-gap character-closeup; do
+            path="games/sketch/shots/$shot.png"
+            cp "$RUNNER_TEMP/sketch-m2-shots/$shot.png" "$path"
+            git add -- "$path"
+          done
+          if git diff --cached --quiet; then exit 0; fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "ci: m2 screenshots for ${GITHUB_SHA::7} [skip ci]"
+          git push origin "HEAD:$GITHUB_REF"

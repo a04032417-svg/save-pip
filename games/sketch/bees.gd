@@ -27,6 +27,9 @@ func _build_visuals() -> void:
 	sphere.radius = CATCH_RADIUS
 	col.shape = sphere
 	add_child(col)
+	if Net.island_mode:
+		_build_island_swarm()
+		return
 
 	var mesh_inst := MeshInstance3D.new()
 	var sphere_mesh := SphereMesh.new()
@@ -39,6 +42,31 @@ func _build_visuals() -> void:
 	mesh_inst.mesh = sphere_mesh
 	mesh_inst.material_override = mat
 	add_child(mesh_inst)
+
+func _build_island_swarm() -> void:
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color("#593952")
+	var yellow := StandardMaterial3D.new()
+	yellow.albedo_color = Color("#ffbf36")
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color("#dcf8ec")
+	for i in 5:
+		var offset := Vector3(cos(i * TAU / 5.0) * 0.64, sin(i * 1.2) * 0.26, sin(i * TAU / 5.0) * 0.58)
+		_bee_piece(offset, Vector3(0.38, 0.25, 0.32), yellow)
+		_bee_piece(offset, Vector3(0.15, 0.267, 0.332), black)
+		_bee_piece(offset + Vector3(0, 0.17, 0.135), Vector3(0.23, 0.08, 0.24), white)
+		_bee_piece(offset + Vector3(0, 0.17, -0.135), Vector3(0.23, 0.08, 0.24), white)
+
+func _bee_piece(p: Vector3, dimensions: Vector3, mat: Material) -> void:
+	var instance := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	instance.mesh = mesh
+	instance.material_override = mat
+	instance.position = p
+	instance.scale = dimensions
+	add_child(instance)
 
 func _build_synchronizer() -> void:
 	synchronizer = MultiplayerSynchronizer.new()
@@ -114,3 +142,11 @@ func _acquire_target() -> Node3D:
 			return best_player
 
 	return null
+
+func reset_swarm(spawn: Vector3) -> void:
+	global_position = spawn
+	sync_position = spawn
+	target_kind = "none"
+	target_name = ""
+	locked_decoy = null
+	spawn_grace_remaining = SPAWN_GRACE_SECONDS

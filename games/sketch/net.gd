@@ -15,6 +15,9 @@ var is_host: bool = false
 var spawn_bot: bool = false
 var test_duration: float = 0.0
 var is_test_mode: bool = false
+var island_mode: bool = true
+var island_test: bool = false
+var shot_path: String = ""
 
 # Client input buffer stored on host: peer_id -> Dictionary
 var client_inputs: Dictionary = {}
@@ -30,6 +33,7 @@ func _parse_args() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var wants_host: bool = false
 	var wants_join: bool = false
+	var join_address: String = "127.0.0.1"
 	var i: int = 0
 	while i < args.size():
 		match args[i]:
@@ -37,9 +41,23 @@ func _parse_args() -> void:
 				wants_host = true
 			"--join":
 				wants_join = true
+				if i + 1 < args.size() and not args[i + 1].begins_with("--"):
+					i += 1
+					join_address = args[i]
 			"--bot":
 				spawn_bot = true
+			"--m1":
+				island_mode = false
+			"--m2-test":
+				island_test = true
+				wants_host = true
+			"--m2-shots":
+				wants_host = true
+				if i + 1 < args.size():
+					i += 1
+					shot_path = args[i]
 			"--test":
+				island_mode = false
 				is_test_mode = true
 				if i + 1 < args.size() and args[i + 1].is_valid_float():
 					test_duration = float(args[i + 1])
@@ -48,8 +66,11 @@ func _parse_args() -> void:
 					test_duration = 30.0
 		i += 1
 
-	if wants_join:
-		start_client("127.0.0.1", DEFAULT_PORT)
+	if not shot_path.is_empty():
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		is_host = true
+	elif wants_join:
+		start_client(join_address, DEFAULT_PORT)
 	elif wants_host:
 		start_host(DEFAULT_PORT)
 	else:
@@ -61,7 +82,7 @@ func create_transport_peer(host_mode: bool, address: String = "127.0.0.1", port:
 	match active_transport:
 		TransportType.ENET:
 			var peer := ENetMultiplayerPeer.new()
-			var err: Error = peer.create_server(port, MAX_CLIENTS) if host_mode else peer.create_client(address, port)
+			var err: Error = peer.create_server(port, MAX_CLIENTS - 1 if island_mode else MAX_CLIENTS) if host_mode else peer.create_client(address, port)
 			if err != OK:
 				push_error("ENet transport failed: %s" % error_string(err))
 				return null

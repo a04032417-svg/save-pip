@@ -1,0 +1,229 @@
+class_name SketchRound
+extends Node3D
+
+enum Phase { SCAVENGE, BOARDING, ESCAPED, FLOODED }
+
+const TIDE_SECONDS := 360.0
+const TEST_TIDE_SECONDS := 45.0
+const DEPARTURE_SECONDS := 5.0
+const LOOT := ["Sun Coin", "River Jade", "Hive Idol"]
+const LOOT_COLORS := [Color("#ffb932"), Color("#1bbeaa"), Color("#a47be0")]
+const WEIGHTS := [1.0, 0.89, 0.75]
+const RAFT_SIZE := Vector2(4.1, 3.4)
+
+@export var phase: int = Phase.SCAVENGE
+@export var seconds_left: float = TIDE_SECONDS
+@export var boarding_left: float = 0.0
+@export var elapsed: float = 0.0
+@export var raft_drawn: bool = false
+@export var extracted_count: int = 0
+@export var extracted_loot: String = ""
+
+var island: SketchIsland
+var game: Node3D
+var chests: Array[TreasureChest] = []
+var raft: StaticBody3D
+var raft_collider: CollisionShape3D
+var full_duration: float = TIDE_SECONDS
+var hud: CanvasLayer
+
+func setup(p_game: Node3D) -> void:
+	game = p_game
+	island = game.level
+	full_duration = TEST_TIDE_SECONDS if Net.island_test else TIDE_SECONDS
+	seconds_left = full_duration
+	for i in LOOT.size():
+		var chest := TreasureChest.new()
+		chest.name = "Loot%d" % i
+		chest.position = SketchIsland.CHEST_POSITIONS[i]
+		chest.sync_position = chest.position
+		chest.players_root = game.players_root
+		chest.loot_label = LOOT[i]
+		chest.loot_color = LOOT_COLORS[i]
+		chest.carry_speed_factor = WEIGHTS[i]
+		chests.append(chest)
+		add_child(chest)
+	_build_raft()
+	_build_synchronizer()
+	if DisplayServer.get_name() != "headless":
+		hud = preload("res://m2/hud.gd").new()
+		hud.round = self
+		add_child(hud)
+
+func _build_synchronizer() -> void:
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "RoundSync"
+	var config := SceneReplicationConfig.new()
+	for field in ["phase", "seconds_left", "boarding_left", "elapsed", "raft_drawn", "extracted_count", "extracted_loot"]:
+		config.add_property(NodePath(".:" + field))
+	sync.replication_config = config
+	add_child(sync)
+
+func _build_raft() -> void:
+	raft = StaticBody3D.new()
+	raft.name = "ChalkRaft"
+	raft.position = SketchIsland.RAFT_CENTER
+	raft.collision_layer = 8
+	raft.collision_mask = 0
+	add_child(raft)
+	raft_collider = CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(RAFT_SIZE.x, 0.6, RAFT_SIZE.y)
+	raft_collider.shape = shape
+	raft_collider.disabled = true
+	raft.add_child(raft_collider)
+	for i in 9:
+		_raft_piece(Vector3(-1.82 + i * 0.455, 0.18, 0), Vector3(0.43, 0.24, 3.39),
+			Color("#ffdc8a") if i % 2 else Color("#fff1b4"))
+	for z: float in [-1.37, 1.37]:
+		_raft_piece(Vector3(0, -0.48, z), Vector3(4.08, 0.83, 0.48), Color("#64d6c4"))
+	for x: float in [-1.68, 1.68]:
+		_raft_piece(Vector3(x, 0.34, 0), Vector3(0.14, 0.11, 3.39), Color("#fff9e2"))
+	raft.visible = false
+
+func _raft_piece(local: Vector3, size: Vector3, color: Color) -> void:
+	var instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	instance.mesh = mesh
+	instance.material_override = island.material(color)
+	instance.position = local
+	raft.add_child(instance)
+
+func _physics_process(delta: float) -> void:
+	var high_tide := 1.0 - smoothstep(0.0, full_duration * 0.25, seconds_left)
+	island.ocean.position.y = lerpf(-1.22, 0.36, high_tide)
+	if raft.visible != raft_drawn:
+		raft.visible = raft_drawn
+		raft_collider.set_deferred("disabled", not raft_drawn)
+	if not Net.is_server_active() or phase >= Phase.ESCAPED:
+		return
+	elapsed += delta
+	seconds_left = maxf(0.0, full_duration - elapsed)
+	if seconds_left <= 0.0:
+		phase = Phase.FLOODED
+		return
+
+	var cargo := _boarded_cargo()
+	if cargo.is_empty():
+		phase = Phase.SCAVENGE
+		boarding_left = 0.0
+	elif phase == Phase.SCAVENGE:
+		phase = Phase.BOARDING
+		boarding_left = DEPARTURE_SECONDS
+	else:
+		boarding_left = maxf(0.0, boarding_left - delta)
+		if boarding_left <= 0.0:
+			var names := PackedStringArray()
+			for chest in cargo:
+				names.append(chest.loot_label)
+				chest.extract_from_raft()
+			extracted_count = names.size()
+			extracted_loot = ", ".join(names)
+			phase = Phase.ESCAPED
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("interact") or not Net.peer_active():
+		return
+	if Net.is_server_active():
+		_interact_for_peer(1)
+	else:
+		_submit_interact.rpc_id(1)
+
+@rpc("any_peer", "reliable")
+func _submit_interact() -> void:
+	if Net.is_server_active():
+		_interact_for_peer(multiplayer.get_remote_sender_id())
+
+func _interact_for_peer(peer: int) -> void:
+	var player := game.players_root.get_node_or_null("Player_%d" % peer) as PlayerCharacter
+	if player != null:
+		interact(player)
+
+func interact(player: PlayerCharacter) -> void:
+	if player.is_stunned or phase >= Phase.ESCAPED:
+		return
+	var closest: TreasureChest
+	var best := 2.25
+	for chest in chests:
+		if chest.carrier_path == player.get_path():
+			chest.drop()
+			return
+		if not chest.is_extracted and chest.carrier_path.is_empty():
+			var dist := chest.global_position.distance_to(player.global_position)
+			if dist < best:
+				best = dist
+				closest = chest
+	if closest != null:
+		closest.pickup(player)
+
+func _boarded_cargo() -> Array[TreasureChest]:
+	var cargo: Array[TreasureChest] = []
+	if raft_drawn:
+		for chest in chests:
+			if chest.carrier_path.is_empty():
+				continue
+			var carrier := get_node_or_null(chest.carrier_path) as PlayerCharacter
+			if carrier == null or carrier.is_stunned:
+				continue
+			var offset := carrier.global_position - raft.global_position
+			if absf(offset.x) < 1.93 and absf(offset.z) < 1.55 and absf(offset.y - 1.15) < 0.5:
+				cargo.append(chest)
+	return cargo
+
+func request_raft(points: PackedVector3Array) -> void:
+	if Net.is_server_active():
+		try_draw_raft(points)
+	elif Net.peer_active():
+		_submit_raft.rpc_id(1, points)
+
+@rpc("any_peer", "reliable")
+func _submit_raft(points: PackedVector3Array) -> void:
+	if Net.is_server_active():
+		var player := game.players_root.get_node_or_null("Player_%d" % multiplayer.get_remote_sender_id()) as PlayerCharacter
+		if player != null and player.global_position.distance_to(SketchIsland.DOCK_CENTER) <= 8.0:
+			try_draw_raft(points)
+
+func try_draw_raft(points: PackedVector3Array) -> bool:
+	if raft_drawn or phase != Phase.SCAVENGE or points.size() < 7 or points.size() > ChalkSystem.MAX_RAFT_POINTS:
+		return false
+	if points[0].distance_to(points[-1]) > 0.95:
+		return false
+	var polygon := PackedVector2Array()
+	var signed_twice_area := 0.0
+	for point in points:
+		var offset := point - SketchIsland.RAFT_CENTER
+		if not point.is_finite() or absf(offset.x) > 3.1 or absf(offset.z) > 2.6 or absf(point.y + 1.1) > 0.2:
+			return false
+		polygon.append(Vector2(offset.x, offset.z))
+	for i in polygon.size():
+		signed_twice_area += polygon[i].cross(polygon[(i + 1) % polygon.size()])
+	if absf(signed_twice_area) < 5.0 or not Geometry2D.is_point_in_polygon(Vector2.ZERO, polygon):
+		return false
+	raft_drawn = true
+	return true
+
+func request_replay() -> void:
+	if Net.is_server_active() and phase >= Phase.ESCAPED:
+		_reset_round()
+
+func _reset_round() -> void:
+	for i in chests.size():
+		chests[i].reset_at(SketchIsland.CHEST_POSITIONS[i])
+	for bridge in game.chalk.get_bridges():
+		bridge.queue_free()
+	for decoy in game.chalk.get_decoys():
+		decoy.queue_free()
+	game.chalk.cooldowns.clear()
+	island.gap_nav_link.enabled = false
+	for child in game.players_root.get_children():
+		var player := child as PlayerCharacter
+		player.respawn_at_checkpoint()
+	game.bees.reset_swarm(island.bee_spawn)
+	raft_drawn = false
+	extracted_count = 0
+	extracted_loot = ""
+	boarding_left = 0.0
+	elapsed = 0.0
+	seconds_left = full_duration
+	phase = Phase.SCAVENGE

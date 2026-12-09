@@ -1,0 +1,4 @@
+.godot/
+*.import
+*.uid
+assets/kaykit/*_texture.png

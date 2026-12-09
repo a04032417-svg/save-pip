@@ -1,6 +1,8 @@
 class_name ChalkSystem
 extends Node
 
+const MAX_RAFT_POINTS: int = 64
+const RAFT_POINT_SPACING: float = 0.16
 const MAX_BRIDGES: int = 3
 const MAX_DECOYS: int = 2
 const BRIDGE_COOLDOWN: float = 1.0
@@ -16,6 +18,8 @@ var level_ref: CanyonLevel
 var is_dragging_bridge: bool = false
 var drag_start_world: Vector3 = Vector3.ZERO
 var cooldowns: Dictionary = {}
+var island_round: Node3D
+var raft_stroke := PackedVector3Array()
 
 func setup(p_level: CanyonLevel) -> void:
 	level_ref = p_level
@@ -54,14 +58,29 @@ func _process(delta: float) -> void:
 	for k in cooldowns.keys():
 		cooldowns[k] = maxf(0.0, float(cooldowns[k]) - delta)
 
-	if Net.is_test_mode:
+	if Net.is_test_mode or Net.island_test or not Net.shot_path.is_empty():
+		return
+	if island_round != null and island_round.phase >= island_round.Phase.ESCAPED:
+		is_dragging_bridge = false
+		raft_stroke.clear()
 		return
 
 	if Input.is_action_just_pressed("draw_bridge"):
+		var water_hit := _dock_water_cursor()
+		if water_hit.is_finite() and not island_round.raft_drawn:
+			_sample_raft_point(water_hit)
+			return
 		var hit: Dictionary = _raycast_mouse()
 		if not hit.is_empty():
 			is_dragging_bridge = true
 			drag_start_world = hit["position"]
+
+	if not raft_stroke.is_empty():
+		var released := Input.is_action_just_released("draw_bridge")
+		_sample_raft_point(_dock_water_cursor(), released)
+		if released:
+			island_round.request_raft(raft_stroke)
+			raft_stroke.clear()
 
 	if Input.is_action_just_released("draw_bridge") and is_dragging_bridge:
 		is_dragging_bridge = false
@@ -73,6 +92,35 @@ func _process(delta: float) -> void:
 		var hit_decoy: Dictionary = _raycast_mouse()
 		if not hit_decoy.is_empty():
 			request_decoy(hit_decoy["position"])
+
+func _sample_raft_point(point: Vector3, released: bool = false) -> void:
+	if not point.is_finite():
+		return
+	if not raft_stroke.is_empty():
+		var distance := raft_stroke[-1].distance_to(point)
+		if distance == 0.0 or (not released and distance <= RAFT_POINT_SPACING):
+			return
+	if raft_stroke.size() == MAX_RAFT_POINTS:
+		# Preserve the start and free room for the rest of the trace.
+		var reduced := PackedVector3Array()
+		for i in range(0, raft_stroke.size() - 1, 2):
+			reduced.append(raft_stroke[i])
+		reduced.append(raft_stroke[-1])
+		raft_stroke = reduced
+	raft_stroke.append(point)
+
+func _dock_water_cursor() -> Vector3:
+	var cam := get_viewport().get_camera_3d()
+	if island_round == null or cam == null:
+		return Vector3.INF
+	var cursor := get_viewport().get_mouse_position()
+	var local_player := island_round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
+	if local_player == null or local_player.global_position.distance_to(SketchIsland.DOCK_CENTER) > 8.0:
+		return Vector3.INF
+	var hit: Variant = Plane(Vector3.UP, -1.1).intersects_ray(cam.project_ray_origin(cursor), cam.project_ray_normal(cursor))
+	if hit == null or absf(hit.x - SketchIsland.RAFT_CENTER.x) > 3.1 or absf(hit.z) > 2.6:
+		return Vector3.INF
+	return hit
 
 func _raycast_mouse() -> Dictionary:
 	var cam: Camera3D = get_viewport().get_camera_3d()
