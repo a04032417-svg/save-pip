@@ -20,10 +20,10 @@ vec3 swell(vec2 p) {
 
 vec3 sea_color(vec2 p, float shore, float depth, vec3 n, vec3 eye) {
 	float wash = 0.5 + 0.5 * sin(p.x * 0.84 + p.y * 0.58 + sin(p.y * 0.75 + TIME * 0.58) + TIME * 0.72);
-	float strip = shore + wash * 0.16;
-	float foam = (1.0 - smoothstep(0.04, 0.22, abs(strip - 0.72)))
-		* (0.58 + 0.42 * smoothstep(0.22, 0.81, wash));
-	float second = (1.0 - smoothstep(0.05, 0.32, abs(strip - 1.12))) * 0.38 * wash;
+	float strip = shore - mix(0.11, 0.31, wash);
+	float foam = (1.0 - smoothstep(0.09, 0.35, abs(strip - 0.96)))
+		* mix(0.70, 1.0, smoothstep(0.18, 0.78, wash));
+	float second = (1.0 - smoothstep(0.06, 0.25, abs(strip - 1.63))) * 0.53 * wash;
 	float shallow = 1.0 - smoothstep(0.42, 4.6, min(shore, depth * 1.42));
 	vec3 color = mix(vec3(0.012, 0.13, 0.245), vec3(0.023, 0.44, 0.36), shallow);
 	float fresnel = pow(1.0 - max(0.0, dot(eye, n)), 4.0);
@@ -31,5 +31,5 @@ vec3 sea_color(vec2 p, float shore, float depth, vec3 n, vec3 eye) {
 	float caustics = pow(max(0.0, sin(p.x * 5.8 + sin(p.y * 3.2 - TIME) * 1.9)
 		* sin(p.y * 6.9 + sin(p.x * 2.8 + TIME) * 2.3)), 5.0);
 	color += vec3(0.11, 0.19, 0.13) * caustics * shallow * wash * 0.54;
-	return mix(color, vec3(0.61, 0.89, 0.78), clamp(foam + second, 0.0, 0.84));
+	return mix(color, vec3(0.84, 0.98, 0.94), clamp(foam + second, 0.0, 0.93));
 }

@@ -10,6 +10,7 @@ const MODELS: Array[PackedScene] = [
 var animation: AnimationPlayer
 var current_clip: StringName
 var contact_shadow: MeshInstance3D
+var carry_anchor: BoneAttachment3D
 
 func setup(slot: int) -> void:
 	var model := MODELS[posmod(slot, MODELS.size())].instantiate() as Node3D
@@ -18,6 +19,7 @@ func setup(slot: int) -> void:
 	add_child(model)
 	_apply_toon_materials(model, slot == 0)
 	_build_contact_shadow()
+	_build_carry_anchor(model)
 	for attachment in [&"handslot_l", &"handslot_r"]:
 		var slot_attachment := model.find_child(attachment, true, false) as Node3D
 		if slot_attachment != null:
@@ -44,8 +46,6 @@ func update_pose(state: String) -> void:
 		animation.play(clip, 0.16)
 
 func _apply_toon_materials(model: Node3D, navy_armor: bool) -> void:
-	var rim := ShaderMaterial.new()
-	rim.shader = preload("res://m2/rim.gdshader")
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var part := node as MeshInstance3D
 		var source := part.get_active_material(0) as StandardMaterial3D
@@ -55,10 +55,18 @@ func _apply_toon_materials(model: Node3D, navy_armor: bool) -> void:
 		toon.shader = preload("res://m2/adventurer.gdshader")
 		toon.set_shader_parameter("base_color", source.albedo_color)
 		toon.set_shader_parameter("navy_armor", navy_armor)
-		toon.next_pass = rim
 		if source.albedo_texture != null:
 			toon.set_shader_parameter("palette", source.albedo_texture)
 		part.set_surface_override_material(0, toon)
+
+func _build_carry_anchor(model: Node3D) -> void:
+	for node in model.find_children("*", "Skeleton3D", true, false):
+		var skeleton := node as Skeleton3D
+		if skeleton.find_bone("chest") >= 0:
+			carry_anchor = BoneAttachment3D.new()
+			carry_anchor.bone_name = "chest"
+			skeleton.add_child(carry_anchor)
+			return
 
 func _build_contact_shadow() -> void:
 	contact_shadow = MeshInstance3D.new()

@@ -11,6 +11,11 @@ void fragment() {
 	if (navy_armor) {
 		pigment = mix(pigment, pigment * vec3(0.34, 0.59, 0.84) + vec3(0.008, 0.037, 0.077), metal * 0.84);
 	}
+	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float rim = smoothstep(0.38, 0.94, 1.0 - facing);
+	float upper = smoothstep(-0.3, 0.75, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+	vec3 rim_color = mix(vec3(0.11, 0.24, 0.47), vec3(0.79, 0.88, 1.0), upper);
+	EMISSION = rim_color * rim * mix(0.24, 0.41, upper);
 	ALBEDO = pigment;
 	ROUGHNESS = mix(0.86, 0.49, metal);
 }

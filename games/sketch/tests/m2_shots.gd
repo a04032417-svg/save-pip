@@ -33,6 +33,7 @@ func _capture() -> void:
 		actor.global_position = positions[i]
 		actor.rotation.y = [-1.57, -1.22, -1.74][i]
 		_pose(actor, "run", 0.14 + i * 0.11)
+	round.chests[0].pickup(actors[0] as PlayerCharacter)
 	game.bees.set_physics_process(false)
 	game.bees.global_position = Vector3(-3.9, 1.52, -2.65)
 	var cam := Camera3D.new()
@@ -45,7 +46,7 @@ func _capture() -> void:
 			hero.global_position = Vector3(-8.15, 0.86, 0.02)
 			hero.rotation.y = 2.78
 			_pose(hero, "idle", 0.24)
-		cam.position = shot[1]
+		cam.position = _clear_camera_position(cam, shot[2], shot[1])
 		cam.look_at(shot[2], Vector3.UP)
 		cam.fov = shot[3]
 		var blur_start := 58.0 if shot[0] == "island-overview" else (13.0 if shot[0] == "character-closeup" else 32.0)
@@ -60,6 +61,19 @@ func _capture() -> void:
 			return
 		print("[M2_SHOT] ", target)
 	get_tree().quit()
+
+func _clear_camera_position(cam: Camera3D, target: Vector3, position: Vector3) -> Vector3:
+	var probe := SphereShape3D.new()
+	probe.radius = 0.32
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.transform = Transform3D(Basis.IDENTITY, target)
+	query.motion = position - target
+	query.collision_mask = 32 # The stage geometry also checked by the gameplay spring arm.
+	var travel := cam.get_world_3d().direct_space_state.cast_motion(query)
+	if travel.size() == 2 and travel[0] < 1.0:
+		return target.lerp(position, maxf(0.0, travel[0] - 0.02))
+	return position
 
 func _pose(actor: PlayerCharacter, state: String, moment: float) -> void:
 	actor.avatar.update_pose(state)

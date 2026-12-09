@@ -13,10 +13,11 @@ void fragment() {
 	vec4 scene = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene_depth, 1.0);
 	float gap = max(0.0, -scene.z / scene.w + VERTEX.z);
 	float depth = mix(shore, min(gap, shore), 1.0 - step(6.0, shore));
-	float contact = (1.0 - smoothstep(0.10, 0.55, gap)) * (1.0 - smoothstep(0.35, 2.6, shore));
+	float edge_band = (1.0 - smoothstep(0.11, 0.43, abs(gap - 0.29))) * step(0.03, gap);
+	float contact = edge_band * (1.0 - smoothstep(1.6, 3.6, shore));
 	vec3 color = sea_color(p, shore, depth, n, normalize(CAMERA_POSITION_WORLD - ocean_world));
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
-	ALBEDO = mix(color, vec3(0.66, 0.90, 0.82), contact * 0.47);
+	ALBEDO = mix(color, vec3(0.88, 0.99, 0.96), contact * 0.76);
 	ROUGHNESS = mix(0.30, 0.55, contact);
 	SPECULAR = 0.30;
 	EMISSION = ALBEDO * 0.10;

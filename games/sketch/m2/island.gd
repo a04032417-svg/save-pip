@@ -318,7 +318,7 @@ func _ruins() -> void:
 			var column := block(p + Vector3(0, 0.56 + j * 0.62, 0), Vector3(0.92 - j * 0.04, 0.61, 0.92), stone)
 			column.rotation.y = j * 0.08
 		block(p + Vector3(0, 2.93, 0), Vector3(1.22, 0.36, 1.22), shade)
-		_camera_obstacle(p + Vector3(0, 1.46, 0), Vector3(1.0, 2.92, 1.0))
+		_camera_obstacle(p + Vector3(0, 1.56, 0), Vector3(1.22, 3.12, 1.22))
 		for height: float in [0.36, 2.66]:
 			block(p + Vector3(0, height, 0), Vector3(1.03, 0.14, 1.03), Color("#d7ab84"))
 	block(Vector3(-8.15, 2.97, -5.1), Vector3(5.2, 0.52, 1.05), stone)

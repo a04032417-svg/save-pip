@@ -14,6 +14,7 @@ var players_root: Node3D
 var extract_zone: Area3D
 var synchronizer: MultiplayerSynchronizer
 var mesh_inst: MeshInstance3D
+var island_visual: Node3D
 
 func _ready() -> void:
 	collision_layer = 4
@@ -44,6 +45,8 @@ func _build_visuals() -> void:
 	add_child(mesh_inst)
 
 func _build_island_chest() -> void:
+	island_visual = Node3D.new()
+	add_child(island_visual)
 	var body := BoxMesh.new()
 	body.size = Vector3(1.02, 0.58, 0.71)
 	_chest_piece(body, Vector3(0, -0.04, 0), loot_color)
@@ -66,7 +69,7 @@ func _chest_piece(mesh: Mesh, p: Vector3, color: Color) -> void:
 	instance.mesh = mesh
 	instance.position = p
 	instance.material_override = mat
-	add_child(instance)
+	island_visual.add_child(instance)
 
 func _build_synchronizer() -> void:
 	synchronizer = MultiplayerSynchronizer.new()
@@ -78,6 +81,18 @@ func _build_synchronizer() -> void:
 	synchronizer.replication_config = config
 	synchronizer.set_multiplayer_authority(1)
 	add_child(synchronizer)
+
+func _process(_delta: float) -> void:
+	if island_visual == null:
+		return
+	var carrier := get_node_or_null(carrier_path) as PlayerCharacter if not carrier_path.is_empty() else null
+	if carrier == null or carrier.avatar == null:
+		island_visual.transform = Transform3D.IDENTITY
+		return
+	var anchor := carrier.avatar.get("carry_anchor") as Node3D
+	var basis := carrier.global_basis.orthonormalized()
+	var back := anchor.global_position if anchor != null else carrier.global_position + Vector3.UP * 0.32
+	island_visual.global_transform = Transform3D(basis, back + basis * Vector3(0.0, -0.17, 0.49))
 
 func _physics_process(_delta: float) -> void:
 	if not Net.is_server_active():
