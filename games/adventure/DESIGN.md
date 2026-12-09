@@ -72,3 +72,20 @@ Loops: seconds (draw -> it comes alive, surprise = reward-prediction error, Schu
 hours (sketchbook %, Pip growth, treehouse, dreams, shared levels, chapters).
 Hours: story 1 h at launch + sketchbook 6-10 h + endless dreams and shared levels + chapters.
 Ethics for a family game: no loot boxes, no paid randomness, no punishing streaks, optional break reminder.
+
+## v3 — after Gemini's critique (2026-12-09) — this supersedes v2 where they differ
+Accepted fixes:
+- Recognition by context: the surface under the stroke sets the priors (gap -> bridge, cliff -> ladder, sky -> kite, near bees -> umbrella/shield), so a sketch never summons the wrong thing.
+- Launch with 24 deeply systemic drawings sharing tags (flammable, buoyant, conductive, warm, sticky...) instead of 120 scripted ones; updates add more.
+- Dream islands built from handcrafted modules (hand-tuned pacing), not raw procedural terrain.
+- Save drawings as stroke data (points), rebuilt on load: tiny saves, no navmesh breakage.
+- Co-op: the drawer aims with a floating chalk-mote cursor in the runner's view (one camera, no motion sickness).
+New ideas adopted:
+- Living sketch ecology (SDT autonomy): drawings interact (chalk fire warms chalk sheep -> wool -> rope bridge).
+- Musical strokes (flow): stroke speed/curvature play pentatonic notes; smooth confident strokes sound musical and give a short speed aura.
+- Pip mimicry (Bandura, social learning): Pip watches your solutions and later scratches a rough copy of your last drawing to rescue you.
+- Eraser side (Gestalt insight): flip the chalk to erase shadow walls and stone plugs into chalk dust, the resource for bigger drawings.
+- Ghost strokes (Vygotsky ZPD): instead of text hints, faint dotted strokes show the first 20 % of a valid drawing near hard puzzles.
+- Fear lines: near bees the child's hand trembles and lines come out jagged and spiky (spiky shields work against bees).
+Daily return without manipulation: the Morning Postcard: each real day Pip brings one sketch prompt + a 3-minute handmade diorama island; never expires; kept on the treehouse corkboard like a stamp album.
+Trailer hook: cornered by bees at a cliff -> time slows -> a crude golden umbrella pops into 3D -> kite mid-fall, bone for Pip, boulder erased to stardust -> "If you can sketch it, Pip can follow."
