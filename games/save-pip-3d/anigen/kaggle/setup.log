@@ -1,0 +1,84 @@
+$ git clone --recurse-submodules --depth 1 https://github.com/VAST-AI-Research/AniGen /kaggle/temp/AniGen
+
+Cloning into '/kaggle/temp/AniGen'...
+
+$ bash -c "source ./setup.sh --basic"
+[SETUP] Using uv (fast mode)
+[SETUP] Detected: Python 313, PyTorch 2.11.0, CUDA 13.0
+[SETUP] Installing base dependencies...
+[SETUP] Installing spconv...
+[SETUP] Installing pytorch3d...
+[SETUP] Pre-built pytorch3d wheel not available; building from source...
+
+Using Python 3.13.16 environment at: /usr
+Resolved 118 packages in 898ms
+   Updating https://github.com/EasternJournalist/utils3d.git (9a4eb15e4021b67b12c460c7057d642626897ec8)
+Downloading onnxruntime (26.5MiB)
+Downloading pymeshfix (1.3MiB)
+Downloading pyvista (2.6MiB)
+Downloading opencv-python-headless (47.7MiB)
+ Downloaded pymeshfix
+ Downloaded pyvista
+ Downloaded onnxruntime
+ Downloaded opencv-python-headless
+    Updated https://github.com/EasternJournalist/utils3d.git (9a4eb15e4021b67b12c460c7057d642626897ec8)
+   Building utils3d @ git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8
+   Building numpy==1.26.4
+      Built utils3d @ git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8
+      Built numpy==1.26.4
+Prepared 19 packages in 3m 09s
+Uninstalled 4 packages in 214ms
+Installed 19 packages in 29ms
+ - contourpy==1.4.0
+ + contourpy==1.3.3
+ + cyclopts==5.7.3
+ + geffnet==1.0.2
+ + glcontext==3.2.0
+ + moderngl==5.13.0
+ - numpy==2.1.3
+ + numpy==1.26.4
+ + onnxruntime==1.32.0
+ - opencv-python-headless==4.14.0.94
+ + opencv-python-headless==4.11.0.86
+ + plyfile==1.1.3
+ + pymatting==1.1.16
+ + pymeshfix==0.18.1
+ + pyvista==0.49.3
+ + pyvista-validation==0.2.2
+ + rembg==2.0.69
+ + rich-rst==2.2.0
+ - tifffile==2026.10.15
+ + tifffile==2026.3.3
+ + trimesh==5.2.2
+ + utils3d==0.0.2 (from git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8)
+ + xatlas==0.0.11
+Using Python 3.13.16 environment at: /usr
+Resolved 18 packages in 607ms
+Downloading cumm (2.5MiB)
+Downloading spconv (1.5MiB)
+ Downloaded spconv
+ Downloaded cumm
+Prepared 6 packages in 64ms
+Installed 6 packages in 10ms
+ + ccimport==0.4.4
+ + cumm==0.7.11
+ + fire==0.7.1
+ + pccm==0.4.16
+ + portalocker==4.4.2
+ + spconv==2.3.8
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+
+100    14  100    14    0     0     22      0 --:--:-- --:--:-- --:--:--    22
+
+gzip: stdin: not in gzip format
+tar: Child returned status 1
+tar: Error is not recoverable: exiting now
+
+$ /usr/bin/python3 -m pip install -q huggingface_hub accelerate
+
+

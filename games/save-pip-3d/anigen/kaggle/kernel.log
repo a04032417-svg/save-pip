@@ -1,0 +1,35 @@
+-submodules --depth 1 https://github.com/VAST-AI-Research/AniGen /kaggle/temp/AniGen\n"}
+,{"stream_name":"stdout","time":9.160737273,"data":"[7s] rc 0\n"}
+,{"stream_name":"stdout","time":9.160768537,"data":"[7s] $ bash -c \"source ./setup.sh --basic\"\n"}
+,{"stream_name":"stdout","time":220.144206975,"data":"[218s] rc 2\n"}
+,{"stream_name":"stdout","time":220.144244976,"data":"[218s] $ /usr/bin/python3 -m pip install -q huggingface_hub accelerate\n"}
+,{"stream_name":"stdout","time":223.264553022,"data":"[221s] rc 0\n"}
+,{"stream_name":"stdout","time":226.984378132,"data":"[225s] gpu Tesla T4 14.6 GB\n"}
+,{"stream_name":"stderr","time":227.003562993,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stderr","time":227.004392685,"data":"  File \"/kaggle/src/script.py\", line 22, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":227.004406578,"data":"    from anigen.utils.ckpt_utils import ensure_ckpts\n"}
+,{"stream_name":"stderr","time":227.00441248,"data":"  File \"/kaggle/temp/AniGen/anigen/__init__.py\", line 3, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":227.004418193,"data":"    from . import pipelines\n"}
+,{"stream_name":"stderr","time":227.00442338,"data":"  File \"/kaggle/temp/AniGen/anigen/pipelines/__init__.py\", line 1, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":227.004428895,"data":"    from . import samplers\n"}
+,{"stream_name":"stderr","time":227.004433366,"data":"  File \"/kaggle/temp/AniGen/anigen/pipelines/samplers/__init__.py\", line 3, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":227.004438173,"data":"    from .anigen_flow_euler import AniGenFlowEulerSampler, AniGenFlowEulerCfgSampler, AniGenFlowEulerGuidanceIntervalSampler\n"}
+,{"stream_name":"stderr","time":227.004442698,"data":"  File \"/kaggle/temp/AniGen/anigen/pipelines/samplers/anigen_flow_euler.py\", line 9, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":227.004447373,"data":"    from ...utils.geodesic_noise import maybe_geodesic_smooth_slat_noise\n"}
+,{"stream_name":"stderr","time":227.00445198,"data":"  File \"/kaggle/temp/AniGen/anigen/utils/geodesic_noise.py\", line 10, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":227.004460869,"data":"    from ..modules import sparse as sp\n"}
+,{"stream_name":"stderr","time":227.004464184,"data":"  File \"/kaggle/temp/AniGen/anigen/modules/sparse/__init__.py\", line 35, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":227.004467359,"data":"    __from_env()\n"}
+,{"stream_name":"stderr","time":227.004470277,"data":"    ~~~~~~~~~~^^\n"}
+,{"stream_name":"stderr","time":227.004473217,"data":"  File \"/kaggle/temp/AniGen/anigen/modules/sparse/__init__.py\", line 29, in __from_env\n"}
+,{"stream_name":"stderr","time":227.00447642,"data":"    elif importlib.util.find_spec('xformers.ops') is not None:\n"}
+,{"stream_name":"stderr","time":227.004479444,"data":"         ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":227.004494062,"data":"  File \"\u003cfrozen importlib.util\u003e\", line 91, in find_spec\n"}
+,{"stream_name":"stderr","time":227.004507327,"data":"ModuleNotFoundError: No module named 'xformers'\n"}
+,{"stream_name":"stderr","time":229.721390295,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":229.721421723,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":230.040734793,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":230.04075911,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":230.90418955,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":232.0083655,"data":"[NbConvertApp] Writing 292945 bytes to __results__.html\n"}
+]

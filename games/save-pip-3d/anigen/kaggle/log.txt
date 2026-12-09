@@ -1,0 +1,7 @@
+[0s] $ git clone --recurse-submodules --depth 1 https://github.com/VAST-AI-Research/AniGen /kaggle/temp/AniGen
+[7s] rc 0
+[7s] $ bash -c "source ./setup.sh --basic"
+[218s] rc 2
+[218s] $ /usr/bin/python3 -m pip install -q huggingface_hub accelerate
+[221s] rc 0
+[225s] gpu Tesla T4 14.6 GB
