@@ -15,27 +15,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download latest Godot stable Linux x86_64
+      - name: Download Godot 4.7.2 stable (pinned)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$HOME/godot"
-          gh release download -R godotengine/godot -p "*_linux.x86_64.zip" -D "$HOME/godot"
+          gh release download 4.7.2-stable -R godotengine/godot -p "Godot_v4.7.2-stable_linux.x86_64.zip" -D "$HOME/godot"
           unzip -q "$HOME/godot/"*_linux.x86_64.zip -d "$HOME/godot"
           GODOT_BIN=$(find "$HOME/godot" -maxdepth 1 -type f -name "Godot_v*_linux.x86_64" | head -n 1)
           chmod +x "$GODOT_BIN"
           echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
 
+      - name: Import project (registers class_name globals)
+        run: timeout -k 5 120 "$GODOT_BIN" --headless --editor --path games/sketch --import
+
       - name: Run headless Host + Bot and Client in parallel (30s)
         run: |
           mkdir -p /tmp/godot_host_home /tmp/godot_client_home
 
-          HOME=/tmp/godot_host_home "$GODOT_BIN" --headless --path games/sketch -- --host --bot --test 30 &
+          HOME=/tmp/godot_host_home timeout -k 5 60 "$GODOT_BIN" --headless --path games/sketch -- --host --bot --test 30 &
           HOST_PID=$!
 
           sleep 1.5
 
-          HOME=/tmp/godot_client_home "$GODOT_BIN" --headless --path games/sketch -- --join --test 30 &
+          HOME=/tmp/godot_client_home timeout -k 5 60 "$GODOT_BIN" --headless --path games/sketch -- --join --test 30 &
           CLIENT_PID=$!
 
           set +e
