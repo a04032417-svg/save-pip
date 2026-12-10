@@ -20,6 +20,10 @@ var _ready_button: Button
 var _start: Button
 var _leave: Button
 var _backdrop: ColorRect
+var _hero_row: HBoxContainer
+var _hero_buttons: Array[Button] = []
+var _how_to: Label
+var _online: VBoxContainer
 var _left_gap: Control
 var _right_gap: Control
 
@@ -56,15 +60,47 @@ func _ready() -> void:
 
 	var title := Label.new()
 	title.text = "Sketch & Scavenge"
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", 30)
 	column.add_child(title)
+	# SS-M5.1: the adventurer you play, on the title and between raids (saved on this device).
+	_hero_row = HBoxContainer.new()
+	column.add_child(_hero_row)
+	for i in SketchSettings.HEROES.size():
+		var hero := i
+		var pick := _button(_hero_row, SketchSettings.HEROES[i], func(): _pick_hero(hero))
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_hero_buttons.append(pick)
 	_connect_panel = VBoxContainer.new()
 	_connect_panel.add_theme_constant_override("separation", 8)
 	column.add_child(_connect_panel)
-	_button(_connect_panel, "Play solo (with 3 bots)", Lobby.play_solo)
+	var tagline := Label.new()
+	tagline.text = "Grab the treasure, draw your way past the monsters,\nand sail home before the tide."
+	tagline.add_theme_font_size_override("font_size", 14)
+	_connect_panel.add_child(tagline)
+	# One click to fun: straight into Sunbreak Cove with three bot friends (plan Q1, Gemini and Codex).
+	var play := _button(_connect_panel, "Play", func(): Lobby.start_solo_raid(SketchSettings.hero()))
+	play.add_theme_font_size_override("font_size", 22)
+	play.custom_minimum_size.y = 46
+	var extras := HBoxContainer.new()
+	_connect_panel.add_child(extras)
+	_button(extras, "How to play", func(): _how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Browsers cannot open ENet sockets: the web build offers solo play only (co-op online is v1.1).
+	if not OS.has_feature("web"):
+		_button(extras, "Play with friends", func(): _online.visible = not _online.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_how_to = Label.new()
+	_how_to.visible = false
+	_how_to.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_how_to.add_theme_font_size_override("font_size", 13)
+	_how_to.text = ("Move: W A S D   ·   Camera: Q / R   ·   Jump: Space   ·   Pick up / use: E\n"
+		+ "Chalk: hold the left mouse button and draw.\n"
+		+ "  A line across a gap = bridge.   A ring around you = shield.\n"
+		+ "  A long loop at the shore = raft (press E on it to sail).\n"
+		+ "Decoy: right mouse   ·   Spring: V   ·   Oval on the ground = slippery patch\n"
+		+ "Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.")
+	_connect_panel.add_child(_how_to)
 	var online := VBoxContainer.new()
-	online.visible = not OS.has_feature("web")
+	online.visible = false
+	_online = online
 	_connect_panel.add_child(online)
 	var host_row := HBoxContainer.new()
 	online.add_child(host_row)
@@ -162,8 +198,24 @@ func _write_addresses() -> void:
 	if _save.save(SAVED_PATH) != OK:
 		_status.text = "Could not save the address list."
 
+func _pick_hero(hero: int) -> void:
+	SketchSettings.set_value("hero", hero)
+	if Lobby.is_gathering():
+		Lobby.choose_hero(hero)
+	else:
+		Lobby.changed.emit() # the title deck shows the new adventurer
+
 func _refresh() -> void:
-	var on_deck := Lobby.is_gathering()
+	# The title screen stands on the airship deck too (SS-M5.1), so the panel always docks to the side.
+	var on_deck := Lobby.is_gathering() or Lobby.state == Lobby.State.OFFLINE
+	_hero_row.visible = on_deck
+	var mine := int(Lobby.heroes.get(Net.my_id(), SketchSettings.hero())) if Lobby.is_gathering() else SketchSettings.hero()
+	for i in _hero_buttons.size():
+		var taken := false
+		for id: int in Lobby.heroes:
+			taken = taken or (id != Net.my_id() and int(Lobby.heroes[id]) == i)
+		_hero_buttons[i].text = SketchSettings.HEROES[i] + (" (you)" if i == mine else (" · taken" if taken else ""))
+		_hero_buttons[i].disabled = i == mine or taken
 	_backdrop.visible = not on_deck
 	_right_gap.size_flags_stretch_ratio = 0.04 if on_deck else 1.0
 	_connect_panel.visible = Lobby.state == Lobby.State.OFFLINE

@@ -416,6 +416,16 @@ func _hub_client() -> void:
 	if not await _until(func(): return Lobby.trims.get(Net.my_id(), "") == "sun_trim", SYNC_WAIT * 2):
 		_finish(false, "sun trim not recorded: %s" % Lobby.trims)
 		return
+	# Heroes are unique in a room: the host already plays hero 0, so asking for it is refused (Gemini on #29).
+	# A guest always has a real hero, never the host's (both installs default to the Knight).
+	if not Lobby.heroes.has(Net.my_id()) or int(Lobby.heroes[Net.my_id()]) == int(Lobby.heroes.get(1, -1)):
+		_finish(false, "guest has no authoritative hero: %s" % Lobby.heroes)
+		return
+	Lobby.choose_hero(int(Lobby.heroes.get(1, 0)))
+	Lobby.choose_hero(3)
+	if not await _until(func(): return int(Lobby.heroes.get(Net.my_id(), -1)) == 3, SYNC_WAIT * 2) or int(Lobby.heroes.get(1, -1)) == 3:
+		_finish(false, "hero choice in a room: %s" % Lobby.heroes)
+		return
 	_mark("hub-client-on-airship")
 	if not await _until(func(): return Lobby.island == "ram_ridge", SYNC_WAIT * 2):
 		_finish(false, "client never saw Ram Ridge chosen")
@@ -456,7 +466,7 @@ func _hub_late() -> void:
 	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) >= 0 and Lobby.airship.has("upgrades"), SYNC_WAIT):
 		_finish(false, "late joiner got no airship view")
 		return
-	var ok: bool = entry.game == null and not Lobby.seats.get(Net.my_id(), true)
+	var ok: bool = entry.game == null and not Lobby.seats.get(Net.my_id(), true) and Lobby.heroes.has(Net.my_id())
 	_mark("hub-late-done")
 	Lobby.leave()
 	_finish(ok, "boarded the airship between raids")
@@ -550,17 +560,18 @@ func _race_client() -> void:
 ## SS-M5: solo play (the web build's only mode) runs the full loop with no network: three bots fill the
 ## room, extraction settles to the save, the room returns to the airship deck, and a second raid starts.
 func _solo() -> void:
-	Lobby.play_solo()
-	if Lobby.state != Lobby.State.WAITING or Lobby.seats != {1: true} or not Lobby.can_start():
-		_finish(false, "solo room not ready: state %d seats %s" % [Lobby.state, Lobby.seats])
-		return
-	await get_tree().process_frame
-	if entry.deck == null or entry.deck.summary().get("crew", 0) != 1:
-		_finish(false, "solo lobby has no deck")
-		return
-	Lobby.start_round()
+	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
+	Lobby.start_solo_raid(2)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
-		_finish(false, "solo raid did not start with three bots")
+		_finish(false, "solo raid did not start with three bots: state %d seats %s" % [Lobby.state, Lobby.seats])
+		return
+	var slots := []
+	for p: PlayerCharacter in entry.game.players_root.get_children():
+		slots.append(p.visual_slot)
+	var me := entry.game.players_root.get_node("Player_1") as PlayerCharacter
+	slots.sort()
+	if Lobby.island != SketchIslands.DEFAULT or me.visual_slot != 2 or slots != [0, 1, 2, 3]:
+		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
 	first.escape_with(PackedStringArray(["Sun Coin"]))
@@ -571,10 +582,18 @@ func _solo() -> void:
 	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 1, SYNC_WAIT):
 		_finish(false, "solo room did not reach the airship deck")
 		return
+	Lobby._record_hero(1, 7) # out of range: refused
+	Lobby.choose_hero(0)
+	if Lobby.heroes != {1: 0}:
+		_finish(false, "hero change between raids: %s" % Lobby.heroes)
+		return
 	Lobby.set_ready(true)
 	Lobby.start_round()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != first, SYNC_WAIT):
 		_finish(false, "second solo raid did not start")
+		return
+	if (entry.game.players_root.get_node("Player_1") as PlayerCharacter).visual_slot != 0:
+		_finish(false, "the new hero was not used in raid 2")
 		return
 	Lobby.leave()
 	await get_tree().process_frame

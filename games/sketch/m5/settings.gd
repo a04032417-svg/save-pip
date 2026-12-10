@@ -1,0 +1,28 @@
+class_name SketchSettings
+extends RefCounted
+## Per-device player settings (SS-M5.1): the chosen hero, sound, and whether the first-minute lessons
+## were finished. Kept apart from the airship save, which belongs to whoever hosts the room.
+
+const PATH := "user://settings.cfg"
+const HEROES := ["Knight", "Mage", "Rogue", "Barbarian"] # the order of SketchAvatar.MODELS
+
+static var _cfg: ConfigFile
+
+static func _file() -> ConfigFile:
+	if _cfg == null:
+		_cfg = ConfigFile.new()
+		_cfg.load(PATH) # a missing file just means defaults
+	return _cfg
+
+static func get_value(key: String, fallback: Variant) -> Variant:
+	return _file().get_value("player", key, fallback)
+
+static func set_value(key: String, value: Variant) -> void:
+	_file().set_value("player", key, value)
+	_file().save(PATH)
+
+static func hero() -> int:
+	return clampi(int(get_value("hero", 0)), 0, HEROES.size() - 1)
+
+static func reset_for_tests() -> void:
+	_cfg = ConfigFile.new()

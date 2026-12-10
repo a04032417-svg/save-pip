@@ -51,7 +51,7 @@ func summary() -> Dictionary:
 
 ## Rebuild every prop from the airship view, the seats ("id -> ready"), worn trims and the chosen
 ## island. Cheap enough to run on every room change.
-func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: String, my_id: int) -> void:
+func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: String, my_id: int, heroes: Dictionary = {}) -> void:
 	for holder: Node3D in [_props, _crew]:
 		for child in holder.get_children():
 			holder.remove_child(child)
@@ -72,7 +72,7 @@ func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: Str
 	_build_workbench(owned, salvage)
 	_build_map(owned, island)
 	_build_wardrobe(shelf)
-	_build_crew(seats, trims, my_id)
+	_build_crew(seats, trims, my_id, heroes)
 
 # --- stage -------------------------------------------------------------------------------------
 
@@ -279,7 +279,7 @@ func _build_wardrobe(shelf: Dictionary) -> void:
 
 # --- crew --------------------------------------------------------------------------------------
 
-func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int) -> void:
+func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int, heroes: Dictionary = {}) -> void:
 	# Roster order, exactly as the side-panel menu lists it, so "Player 2" is the same person on both (Codex P2).
 	var ids := seats.keys()
 	_summary["crew"] = ids.size()
@@ -291,11 +291,15 @@ func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int) -> void:
 		avatar.rotation.y = PI
 		avatar.scale = Vector3.ONE * 0.82
 		_crew.add_child(avatar)
-		avatar.call("setup", i, trims.get(id, ""))
+		avatar.call("setup", int(heroes.get(id, i)), trims.get(id, ""))
 		var who := "Host" if id == 1 else "Player %d" % (i + 1)
 		if id == my_id:
 			who += " (you)"
-		_label(_crew, "%s\n%s" % [who, "ready" if seats[id] else "waiting"], avatar.position + Vector3(0, 0.1, 0.95), 0.26)
+		var status := "ready" if seats[id] else "waiting"
+		if id == 0: # the title screen: just you and your adventurer
+			who = "You"
+			status = SketchSettings.HEROES[int(heroes.get(id, 0))]
+		_label(_crew, "%s\n%s" % [who, status], avatar.position + Vector3(0, 0.1, 0.95), 0.26)
 
 # --- small builders ----------------------------------------------------------------------------
 
