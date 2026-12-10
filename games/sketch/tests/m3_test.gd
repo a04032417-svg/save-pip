@@ -685,6 +685,14 @@ func _solo() -> void:
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true
+	# SS-F1b (Codex #51): a carrier who falls off the island leaves the chest where the raid put it.
+	raid2.chests[0].pickup(player)
+	player.global_position = Vector3(-20.0, -7.5, 0.0)
+	for i in 3:
+		await get_tree().physics_frame
+	if not raid2.chests[0].carrier_path.is_empty() or raid2.chests[0].global_position.distance_to(raid2.chests[0].home_position) > 0.05:
+		_finish(false, "a chest followed its falling carrier: carried %s at %s home %s" % [not raid2.chests[0].carrier_path.is_empty(), raid2.chests[0].global_position, raid2.chests[0].home_position])
+		return
 	raid2.chests[0].pickup(player)
 	# SS-F1 (Codex #9): set down from the raft's -Z edge, where the old 0.55 m drop missed the cargo area.
 	player.global_position = deck_spot + Vector3(0, 0, -1.4)
