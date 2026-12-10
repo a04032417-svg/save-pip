@@ -12,6 +12,7 @@ func _ready() -> void:
 	_settle_twice()
 	_interrupted_write()
 	_damaged_main_file()
+	_web_backup_failure()
 	_migrate_v0()
 	_future_schema()
 	_snapshot_hides_bookkeeping()
@@ -95,6 +96,28 @@ func _damaged_main_file() -> void:
 	_check(bak is Dictionary and int(bak["salvage"]) == 7, "the good backup survives the first write after recovery")
 	var third := SketchSave.new(s.path)
 	_check(third.load_save() and int(third.data["salvage"]) == 12 and third.load_note.is_empty(), "the next restart loads the new main file")
+
+## SS-M5.4 (Codex release blocker): on the web the main file is truncated in place, so it may only be
+## overwritten after its backup copy succeeded and reads back as a save.
+func _web_backup_failure() -> void:
+	var s := _store("webbak")
+	s.force_direct = true
+	s.load_save()
+	_check(s.settle(SketchSave.new_round_id(), 9, {"pearl": 1}), "web path: first settle writes the main file")
+	var before := FileAccess.get_file_as_string(s.path)
+	var bak_abs := ProjectSettings.globalize_path(s.path + ".bak")
+	DirAccess.remove_absolute(bak_abs)
+	DirAccess.make_dir_absolute(bak_abs) # the backup cannot be written: its path is taken by a folder
+	var rid := SketchSave.new_round_id()
+	_check(not s.settle(rid, 50, {"pearl": 1}), "web path: a write whose backup failed is refused")
+	_check(FileAccess.get_file_as_string(s.path) == before, "web path: the main file is untouched when the backup failed")
+	_check(int(s.data["salvage"]) == 9 and not s.is_settled(rid), "web path: nothing is credited when the write is refused")
+	var again := SketchSave.new(s.path)
+	_check(again.load_save() and int(again.data["salvage"]) == 9 and again.load_note.is_empty(), "web path: the untouched main file still loads")
+	DirAccess.remove_absolute(bak_abs)
+	_check(s.settle(rid, 50, {"pearl": 1}) and int(s.data["salvage"]) == 59, "web path: the retry pays once the backup works again")
+	var bak: Variant = JSON.parse_string(FileAccess.get_file_as_string(s.path + ".bak"))
+	_check(bak is Dictionary and int(bak["salvage"]) == 9, "web path: the backup holds the last good save")
 
 func _migrate_v0() -> void:
 	var s := _store("v0")

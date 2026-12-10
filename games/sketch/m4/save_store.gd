@@ -141,8 +141,11 @@ static func new_round_id() -> String:
 	var bytes := Crypto.new().generate_random_bytes(16)
 	return bytes.hex_encode()
 
+## Tests set this to run the web write path (_write_direct) on the desktop.
+var force_direct := false
+
 func _write_atomic(next: Dictionary) -> bool:
-	if OS.has_feature("web"):
+	if OS.has_feature("web") or force_direct:
 		return _write_direct(next)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -168,8 +171,13 @@ func _write_atomic(next: Dictionary) -> bool:
 func _write_direct(next: Dictionary) -> bool:
 	# Keep the last good save first, so a write cut short in the browser can still be restored from
 	# .bak; a damaged main file never overwrites a good backup (Codex P1).
+	# SS-M5.4 (Codex release blocker): the main file is truncated below, so a valid main is only
+	# overwritten once its copy in .bak exists and reads back as a save. Otherwise the write is refused
+	# (settle/buy report failure, the host retries) and the only good save stays untouched.
 	if _main_valid and FileAccess.file_exists(path):
-		DirAccess.copy_absolute(_abs(path), _abs(path + ".bak"))
+		var backup := path + ".bak"
+		if DirAccess.copy_absolute(_abs(path), _abs(backup)) != OK or _read(backup).is_empty():
+			return false
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return false
