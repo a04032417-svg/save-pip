@@ -11,7 +11,15 @@ var _workbench: VBoxContainer
 var _map_table: VBoxContainer
 var _wardrobe: VBoxContainer
 var _trim_buttons: Dictionary = {}
-var _island_buttons: Dictionary = {}
+## SS-M5.2: the map table lists the 9 stages as a compact 3x3 grid, with the chosen stage's goal below.
+var _stage_buttons: Array[Button] = []
+var _stage_goal: Label
+var _play: Button
+## SS-M5.2 (Gemini on #32): the airship panel shows one section at a time behind three tabs.
+var _tab_bar: HBoxContainer
+var _tab_buttons := {}
+var _tab_pages := {}
+var _tab := "stages"
 var _upgrade_buttons: Dictionary = {}
 var _status: Label
 var _connect_panel: VBoxContainer
@@ -79,7 +87,8 @@ func _ready() -> void:
 	tagline.add_theme_font_size_override("font_size", 14)
 	_connect_panel.add_child(tagline)
 	# One click to fun: straight into Sunbreak Cove with three bot friends (plan Q1, Gemini and Codex).
-	var play := _button(_connect_panel, "Play", func(): Lobby.start_solo_raid(SketchSettings.hero()))
+	var play := _button(_connect_panel, "Play", func(): Lobby.start_solo_raid(SketchSettings.hero(), _title_stage()))
+	_play = play
 	play.add_theme_font_size_override("font_size", 22)
 	play.custom_minimum_size.y = 46
 	# The one action that matters on the title gets the accent color (Gemini on #30).
@@ -142,21 +151,43 @@ func _ready() -> void:
 	_room_actions = HBoxContainer.new()
 	column.add_child(_room_actions)
 	_ready_button = _button(_room_actions, "Ready", func(): Lobby.set_ready(not Lobby.seats.get(Net.my_id(), false)))
-	_start = _button(_room_actions, "Start round", Lobby.start_round)
+	_start = _button(_room_actions, "Start round", _start_raid)
 	_leave = _button(_room_actions, "Leave", Lobby.leave)
+	_tab_bar = HBoxContainer.new()
+	column.add_child(_tab_bar)
+	for tab: String in ["stages", "workbench", "wardrobe"]:
+		var name := tab
+		var tab_button := _button(_tab_bar, tab.capitalize(), func():
+			_tab = name
+			_refresh())
+		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_tab_buttons[tab] = tab_button
+		var page := VBoxContainer.new()
+		column.add_child(page)
+		_tab_pages[tab] = page
 	_map_table = VBoxContainer.new()
-	column.add_child(_map_table)
-	for row: Dictionary in SketchIslands.ROWS:
-		var island_id: String = row["id"]
-		_island_buttons[island_id] = _button(_map_table, row["name"], func(): Lobby.choose_island(island_id))
+	_tab_pages["stages"].add_child(_map_table)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	_map_table.add_child(grid)
+	for i in SketchStages.count():
+		var index := i
+		var pin := _button(grid, "", func(): Lobby.choose_stage(index))
+		pin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pin.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_stage_buttons.append(pin)
+	_stage_goal = Label.new()
+	_stage_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stage_goal.add_theme_font_size_override("font_size", 13)
+	_map_table.add_child(_stage_goal)
 	_wardrobe = VBoxContainer.new()
-	column.add_child(_wardrobe)
+	_tab_pages["wardrobe"].add_child(_wardrobe)
 	_trim_buttons[""] = _button(_wardrobe, "No trim", func(): Lobby.choose_trim(""))
 	for row: Dictionary in SketchWardrobe.ROWS:
 		var trim_id: String = row["id"]
 		_trim_buttons[trim_id] = _button(_wardrobe, row["name"], func(): Lobby.choose_trim(trim_id))
 	_workbench = VBoxContainer.new()
-	column.add_child(_workbench)
+	_tab_pages["workbench"].add_child(_workbench)
 	for row: Dictionary in SketchUpgrades.ROWS:
 		var id: String = row["id"]
 		_upgrade_buttons[id] = _button(_workbench, row["name"], func(): Lobby.request_upgrade(id))
@@ -207,6 +238,18 @@ func _write_addresses() -> void:
 	if _save.save(SAVED_PATH) != OK:
 		_status.text = "Could not save the address list."
 
+## The stage the title's Play continues at, from this device's own airship save.
+func _title_stage() -> int:
+	var save := SketchSave.new()
+	save.load_save()
+	return SketchStages.next_stage(save.data["stages"], save.data["upgrades"])
+
+## Solo rooms have nobody to wait for: Start readies you and sets off.
+func _start_raid() -> void:
+	if SketchRaidOverlay.is_solo():
+		Lobby.set_ready(true)
+	Lobby.start_round()
+
 func _pick_hero(hero: int) -> void:
 	SketchSettings.set_value("hero", hero)
 	if Lobby.is_gathering():
@@ -218,6 +261,9 @@ func _refresh() -> void:
 	# The title screen stands on the airship deck too (SS-M5.1), so the panel always docks to the side.
 	var on_deck := Lobby.is_gathering() or Lobby.state == Lobby.State.OFFLINE
 	_hero_row.visible = on_deck
+	if Lobby.state == Lobby.State.OFFLINE:
+		var next := _title_stage()
+		_play.text = "Play · Stage %d" % (next + 1)
 	_sound.text = "Sound: off" if SketchSound.muted() else "Sound: on"
 	var mine := int(Lobby.heroes.get(Net.my_id(), SketchSettings.hero())) if Lobby.is_gathering() else SketchSettings.hero()
 	for i in _hero_buttons.size():
@@ -231,20 +277,35 @@ func _refresh() -> void:
 	_connect_panel.visible = Lobby.state == Lobby.State.OFFLINE
 	_room_actions.visible = not _connect_panel.visible
 	# The airship (HUB) gathers players for the next raid exactly like the first lobby.
-	_roster.visible = Lobby.is_gathering() or Lobby.state == Lobby.State.STARTING
+	var solo := SketchRaidOverlay.is_solo()
+	_roster.visible = (Lobby.is_gathering() or Lobby.state == Lobby.State.STARTING) and not solo
 	_ready_button.visible = Lobby.is_gathering()
 	_ready_button.text = "Unready" if Lobby.seats.get(Net.my_id(), false) else "Ready"
 	_start.visible = Net.is_server_active() and Lobby.is_gathering()
-	_start.disabled = not Lobby.can_start()
+	_start.disabled = not Lobby.can_start() and not (solo and Lobby.is_gathering())
+	if solo:
+		_ready_button.visible = false
+		_start.text = "Start raid"
+	# Tabs: the workbench exists only on the airship between raids.
+	if _tab == "workbench" and Lobby.state != Lobby.State.HUB:
+		_tab = "stages"
+	_tab_bar.visible = Lobby.is_gathering()
+	_tab_buttons["workbench"].visible = Lobby.state == Lobby.State.HUB
+	for tab: String in _tab_pages:
+		(_tab_pages[tab] as Control).visible = Lobby.is_gathering() and tab == _tab
+		(_tab_buttons[tab] as Button).disabled = tab == _tab
 	# The map table: the host picks the next island; everyone sees the choice.
 	_map_table.visible = Lobby.is_gathering()
 	var unlocked_with: Array = Lobby.airship.get("upgrades", [])
-	for row: Dictionary in SketchIslands.ROWS:
-		var island_button: Button = _island_buttons[row["id"]]
-		var open := SketchIslands.is_unlocked(row["id"], unlocked_with)
-		var detail := "chosen" if Lobby.island == row["id"] else ("" if open else "needs " + String(SketchUpgrades.row(row["requires"]).get("name", row["requires"])))
-		island_button.text = "%s · %d salvage per chest%s" % [row["name"], int(row["salvage_per_chest"]), "" if detail.is_empty() else " · " + detail]
-		island_button.disabled = not open or not Net.is_server_active() or Lobby.island == row["id"]
+	var best: Dictionary = Lobby.airship.get("stages", {})
+	for i in _stage_buttons.size():
+		var open := SketchStages.is_unlocked(i, best, unlocked_with)
+		var stars := int(best.get(SketchStages.row(i)["id"], 0))
+		_stage_buttons[i].text = ("Stage %d · %d/3" % [i + 1, stars]) if open else ("Stage %d · locked" % (i + 1))
+		_stage_buttons[i].tooltip_text = SketchStages.goal_text(i) + ("" if open else " · " + SketchStages.lock_reason(i, best, unlocked_with))
+		_stage_buttons[i].disabled = not open or not Net.is_server_active() or Lobby.stage == i
+	var island_row := SketchIslands.resolve(Lobby.island)
+	_stage_goal.text = "Next: %s · %s · %d salvage per chest" % [SketchStages.goal_text(Lobby.stage), island_row["name"], int(island_row["salvage_per_chest"])]
 	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
 	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
 	_wardrobe.visible = Lobby.is_gathering()

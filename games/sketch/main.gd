@@ -5,6 +5,9 @@ var chalk: ChalkSystem
 var players_root: Node3D
 var player_spawner: MultiplayerSpawner
 var bees: BeeSwarm
+## SS-M5.2 "extra bees" stages: a second swarm guards Painted Cliffs.
+var extra_bees: BeeSwarm
+const EXTRA_BEE_SPAWN := Vector3(6.5, 2.5, -1.5)
 var ram: RollingRam
 var treasure: TreasureChest
 var bot_controller: CompanionBot
@@ -42,6 +45,7 @@ func _ready() -> void:
 
 	if Net.lobby_enabled:
 		_build_m3_marsh(Lobby.island)
+		_apply_stage_mods()
 
 	if Net.island_mode:
 		island_round = SketchRound.new()
@@ -55,6 +59,8 @@ func _ready() -> void:
 			ram.position = SketchIsland.RAM_SPAWN
 			ram.chalk = chalk
 			ram.players_root = players_root
+			if Net.lobby_enabled and SketchStages.has_mod(Lobby.stage, "fast_ram"):
+				ram.tempo = 1.8
 			add_child(ram)
 	else:
 		treasure = TreasureChest.new()
@@ -182,6 +188,32 @@ const M3_GHOST_START := Vector3(-4.0, 1.2, -6.5)
 const M3_FROG_START := Vector3(-11.0, 0.3, 6.0)
 var ghost: BogGhost
 var frog: MarshFrog
+
+func _apply_stage_mods() -> void:
+	if SketchStages.has_mod(Lobby.stage, "extra_bees"):
+		extra_bees = BeeSwarm.new()
+		extra_bees.name = "BeeSwarm2"
+		extra_bees.position = EXTRA_BEE_SPAWN
+		extra_bees.players_root = players_root
+		extra_bees.chalk_ref = chalk
+		add_child(extra_bees)
+	if SketchStages.has_mod(Lobby.stage, "night"):
+		# Moonlit raid: a deep blue sky and ambient, a dim cool key light; lanterns and chalk carry the scene.
+		for node in level.find_children("*", "WorldEnvironment", true, false):
+			var env := (node as WorldEnvironment).environment
+			var sky := env.sky.sky_material as ProceduralSkyMaterial
+			if sky != null:
+				sky.sky_top_color = Color("#0c1a3a")
+				sky.sky_horizon_color = Color("#2b3f6e")
+				sky.ground_horizon_color = Color("#2b3f6e")
+				sky.ground_bottom_color = Color("#0d1a33")
+			env.ambient_light_color = Color("#5e7bc4")
+			env.fog_light_color = Color("#30446e")
+			env.tonemap_exposure *= 0.82
+		for node in level.find_children("*", "DirectionalLight3D", true, false):
+			var light := node as DirectionalLight3D
+			light.light_color = Color("#9fb6ff")
+			light.light_energy *= 0.45
 
 func reset_m3_monsters() -> void:
 	if ghost != null:

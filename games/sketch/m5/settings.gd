@@ -11,6 +11,7 @@ const HOW_TO := ("Move: W A S D   ·   Jump: Space   ·   Pick up / use: E\n"
 	+ "Chalk: hold the left mouse button and draw.\n"
 	+ "  A line across a gap = bridge.   A ring around you = shield.\n"
 	+ "  A loop on the water by the dock = raft. Step onto it with treasure and it sails.\n"
+	+ "  More treasure? Press E on the raft to set a chest down, fetch the next, then step aboard.\n"
 	+ "Decoy: F (at the mouse pointer)   ·   Spring: V   ·   Oval on the ground = slippery patch\n"
 	+ "Pause: Esc or P\n"
 	+ "Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.")

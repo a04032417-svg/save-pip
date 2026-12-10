@@ -11,7 +11,7 @@ const STEPS := ["bridge", "shield", "raft"]
 const TEXT := {
 	"bridge": "Hold the left mouse button and draw a line across the gap: it becomes a bridge.",
 	"shield": "Bees! Draw a ring around yourself to make a shield.",
-	"raft": "Carry the treasure to the dock and draw a loop on the water by it: that is your raft. Step onto it with the treasure and it sails by itself.",
+	"raft": "Carry the treasure to the dock and draw a loop on the water by it: that is your raft. Step onto it with the treasure and it sails by itself. To bring more, press E to set a chest down on the raft and fetch the next.",
 }
 const SHIELD_AFTER := 25.0 # seconds after the bridge, if the bees have not come close yet
 const BEE_NEAR := 9.0

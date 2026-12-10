@@ -36,13 +36,13 @@ func setup(p_game: Node3D) -> void:
 	island = game.level
 	full_duration = TEST_TIDE_SECONDS if Net.island_test else TIDE_SECONDS
 	if Net.lobby_enabled and not Net.island_test:
-		full_duration = float(SketchIslands.resolve(Lobby.island)["tide"])
+		full_duration = float(SketchStages.row(Lobby.stage)["tide"])
 	seconds_left = full_duration
 	round_id = SketchSave.new_round_id()
 	for i in LOOT.size():
 		var chest := TreasureChest.new()
 		chest.name = "Loot%d" % i
-		chest.position = SketchIsland.CHEST_POSITIONS[i]
+		chest.position = chest_positions()[i]
 		chest.sync_position = chest.position
 		chest.players_root = game.players_root
 		chest.loot_label = LOOT[i]
@@ -112,7 +112,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var cargo := _boarded_cargo()
-	if cargo.is_empty():
+	if cargo.is_empty() or not _crew_aboard():
 		phase = Phase.SCAVENGE
 		boarding_left = 0.0
 	elif phase == Phase.SCAVENGE:
@@ -162,11 +162,28 @@ func interact(player: PlayerCharacter) -> void:
 	if closest != null:
 		closest.pickup(player)
 
+## SS-M5.2 (Codex P1 on #32): treasure set down on the raft (E) stays aboard as cargo, so one player can
+## ferry several chests before sailing; the raft only leaves while someone is aboard.
+func _on_raft(point: Vector3, low: float, high: float) -> bool:
+	var offset := point - raft.global_position
+	return absf(offset.x) < 1.93 and absf(offset.z) < 1.55 and offset.y > low and offset.y < high
+
+func _crew_aboard() -> bool:
+	# A player aboard, or anyone (a bot too) standing aboard with treasure in hand as before.
+	for node in game.players_root.get_children():
+		var player := node as PlayerCharacter
+		if player != null and not player.is_stunned and (not player.is_bot or player.is_carrying) \
+				and _on_raft(player.global_position, 0.65, 1.65):
+			return true
+	return false
+
 func _boarded_cargo() -> Array[TreasureChest]:
 	var cargo: Array[TreasureChest] = []
 	if raft_drawn:
 		for chest in chests:
 			if chest.carrier_path.is_empty():
+				if not chest.is_extracted and _on_raft(chest.global_position, 0.0, 2.6):
+					cargo.append(chest) # stowed on the raft
 				continue
 			var carrier := get_node_or_null(chest.carrier_path) as PlayerCharacter
 			if carrier == null or carrier.is_stunned:
@@ -217,13 +234,17 @@ func escape_with(names: PackedStringArray) -> void:
 	phase = Phase.ESCAPED
 	extracted.emit(round_id, names)
 
+## SS-M5.2: the stage decides where the three chests lie (outside rooms: the original layout).
+static func chest_positions() -> Array:
+	return SketchStages.chests(Lobby.stage) if Net.lobby_enabled else SketchIsland.CHEST_POSITIONS
+
 func request_replay() -> void:
 	if Net.is_server_active() and phase >= Phase.ESCAPED:
 		_reset_round()
 
 func _reset_round() -> void:
 	for i in chests.size():
-		chests[i].reset_at(SketchIsland.CHEST_POSITIONS[i])
+		chests[i].reset_at(chest_positions()[i])
 	for bridge in game.chalk.get_bridges():
 		bridge.queue_free()
 	for decoy in game.chalk.get_decoys():
@@ -242,6 +263,8 @@ func _reset_round() -> void:
 		var player := child as PlayerCharacter
 		player.respawn_at_checkpoint()
 	game.bees.reset_swarm(island.bee_spawn)
+	if game.extra_bees != null:
+		game.extra_bees.reset_swarm(game.EXTRA_BEE_SPAWN)
 	if game.ram != null:
 		game.ram.reset_ram(SketchIsland.RAM_SPAWN)
 	game.reset_m3_monsters()

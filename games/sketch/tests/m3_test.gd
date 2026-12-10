@@ -264,7 +264,7 @@ func _hub_host() -> void:
 		return
 	# A duplicate signal (retry) must not pay twice.
 	var paid_again: bool = entry.settle(first_id, PackedStringArray(["Sun Coin", "River Jade"]))
-	if int(entry.airship.data["salvage"]) != 20 or paid_again:
+	if int(entry.airship.data["salvage"]) != 30 or paid_again:
 		_finish(false, "raid 1 settled %s, retry paid=%s" % [entry.airship.data["salvage"], paid_again])
 		return
 	Lobby.return_to_hub()
@@ -280,7 +280,7 @@ func _hub_host() -> void:
 	if Lobby.trims.get(guest, "") != "sun_trim":
 		_finish(false, "host accepted an unearned trim: %s" % Lobby.trims)
 		return
-	if not await _until(func(): return entry.deck != null and entry.deck.summary().get("built", []) == ["extra_bridge"] and entry.deck.summary().get("crates", -1) == 0 and entry.deck.summary().get("lit_trims", []) == ["sun_trim"], SYNC_WAIT):
+	if not await _until(func(): return entry.deck != null and entry.deck.summary().get("built", []) == ["extra_bridge"] and entry.deck.summary().get("crates", -1) == 1 and entry.deck.summary().get("lit_trims", []) == ["sun_trim"], SYNC_WAIT):
 		_finish(false, "the host deck does not mirror the airship: %s" % (entry.deck.summary() if entry.deck != null else "no deck"))
 		return
 	_mark("hub-airship-open")
@@ -295,9 +295,9 @@ func _hub_host() -> void:
 		return
 	# Map table: the new plank unlocks Ram Ridge; the marsh stays locked without lantern oil.
 	menu._refresh()
-	var ridge: Button = menu._island_buttons["ram_ridge"]
-	if ridge.disabled or not menu._island_buttons["lantern_marsh"].disabled or Lobby.choose_island("lantern_marsh"):
-		_finish(false, "map table rows: %s / %s" % [ridge.text, menu._island_buttons["lantern_marsh"].text])
+	var ridge: Button = menu._stage_buttons[3] # stage 4 opens chapter 2 (Ram Ridge) once the plank is built
+	if ridge.disabled or not menu._stage_buttons[6].disabled or Lobby.choose_island("lantern_marsh"):
+		_finish(false, "map table rows: %s / %s" % [ridge.text, menu._stage_buttons[6].text])
 		return
 	ridge.pressed.emit()
 	if Lobby.island != "ram_ridge" or not await _until(func(): return _marked("hub-client-sees-ridge"), SYNC_WAIT * 2):
@@ -308,8 +308,8 @@ func _hub_host() -> void:
 		_finish(false, "client never readied for raid 2")
 		return
 	menu._refresh()
-	# The client spent the 20 salvage on the workbench while on the airship.
-	if entry.airship.data["upgrades"] != ["extra_bridge"] or menu._start.disabled or not menu._status.text.contains("Airship salvage: 0"):
+	# The client spent 20 of the 30 salvage (20 loot + 10 for two new stars) on the workbench while on the airship.
+	if entry.airship.data["upgrades"] != ["extra_bridge"] or menu._start.disabled or not menu._status.text.contains("Airship salvage: 10"):
 		_finish(false, "start disabled or salvage missing: %s" % menu._status.text)
 		return
 	menu._start.pressed.emit()
@@ -338,7 +338,7 @@ func _hub_host() -> void:
 		_finish(false, "the bought upgrade did not reach raid 2 (max_bridges %d)" % entry.game.chalk.max_bridges)
 		return
 	second.escape_with(PackedStringArray(["Hive Idol"]))
-	if int(entry.airship.data["salvage"]) != 15:
+	if int(entry.airship.data["salvage"]) != 35:
 		_finish(false, "raid 2 settled to %s" % entry.airship.data["salvage"])
 		return
 	if not await _until(func(): return _marked("hub-client-raid2"), SYNC_WAIT * 2):
@@ -354,7 +354,7 @@ func _hub_host() -> void:
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
-	_finish(int(reloaded.data["salvage"]) == 15 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Sun Coin"]) == 1 and orphans <= 0,
+	_finish(int(reloaded.data["salvage"]) == 35 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Sun Coin"]) == 1 and orphans <= 0,
 		"two raids, one upgrade, Ram Ridge, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
 
 func _hub_client() -> void:
@@ -378,7 +378,7 @@ func _hub_client() -> void:
 	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2):
 		_finish(false, "client kept its island on the airship")
 		return
-	if int(Lobby.airship.get("salvage", -1)) != 20 or Lobby.airship.has("settled_rounds"):
+	if int(Lobby.airship.get("salvage", -1)) != 30 or Lobby.airship.has("settled_rounds"):
 		_finish(false, "client airship view %s" % Lobby.airship)
 		return
 	var menu := _airship_menu()
@@ -432,8 +432,8 @@ func _hub_client() -> void:
 		_finish(false, "client never saw Ram Ridge chosen")
 		return
 	menu._refresh()
-	if not menu._island_buttons["ram_ridge"].disabled or not menu._island_buttons["ram_ridge"].text.ends_with("chosen"):
-		_finish(false, "client map row: %s" % menu._island_buttons["ram_ridge"].text)
+	if not menu._stage_buttons[3].disabled or Lobby.stage != 3:
+		_finish(false, "client map row: %s" % menu._stage_buttons[3].text)
 		return
 	_mark("hub-client-sees-ridge")
 	menu._ready_button.pressed.emit()
@@ -443,7 +443,7 @@ func _hub_client() -> void:
 	if entry.game.ghost != null or entry.game.frog != null or entry.game.ram == null:
 		_finish(false, "client built the wrong island for Ram Ridge")
 		return
-	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) == 15, SYNC_WAIT * 2):
+	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) == 35, SYNC_WAIT * 2):
 		_finish(false, "client never saw raid 2 settle")
 		return
 	_mark("hub-client-raid2")
@@ -487,7 +487,7 @@ func _race_host() -> void:
 		_finish(false, "race raid did not start")
 		return
 	entry.game.island_round.escape_with(PackedStringArray(["Sun Coin", "River Jade"]))
-	if int(entry.airship.data["salvage"]) != 20:
+	if int(entry.airship.data["salvage"]) != 30:
 		_finish(false, "race raid settled to %s" % entry.airship.data["salvage"])
 		return
 	Lobby.return_to_hub()
@@ -512,10 +512,10 @@ func _race_host() -> void:
 	var data: Dictionary = entry.airship.data
 	var disk := SketchSave.new(entry.airship.path)
 	disk.load_save()
-	if data["upgrades"] != ["extra_bridge"] or int(data["salvage"]) != 0:
+	if data["upgrades"] != ["extra_bridge"] or int(data["salvage"]) != 10:
 		_finish(false, "plank spent wrongly: %s salvage %s" % [data["upgrades"], data["salvage"]])
 		return
-	if disk.data["upgrades"] != ["extra_bridge"] or int(disk.data["salvage"]) != 0:
+	if disk.data["upgrades"] != ["extra_bridge"] or int(disk.data["salvage"]) != 10:
 		_finish(false, "disk disagrees with memory: %s salvage %s" % [disk.data["upgrades"], disk.data["salvage"]])
 		return
 	if Lobby.state != Lobby.State.HUB or Lobby.trims.has(guest) or Lobby.seats.size() != 1:
@@ -542,7 +542,7 @@ func _race_client() -> void:
 		_finish(false, "client race raid did not start")
 		return
 	_mark("race-client-raid")
-	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and int(Lobby.airship.get("salvage", -1)) == 20, SYNC_WAIT * 2):
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and int(Lobby.airship.get("salvage", -1)) == 30, SYNC_WAIT * 2):
 		_finish(false, "client never saw the settled airship")
 		return
 	Lobby.choose_trim("sun_trim")
@@ -604,19 +604,22 @@ func _solo() -> void:
 		_finish(false, "Resume left the tree paused")
 		return
 	first.escape_with(PackedStringArray(["Sun Coin"]))
-	if int(entry.airship.data["salvage"]) != 10:
+	if int(entry.airship.data["salvage"]) != 20:
 		_finish(false, "solo extraction settled %s" % entry.airship.data["salvage"])
 		return
 	# The end-of-raid card: result, loot and salvage, and the host's two choices.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var card: SketchRaidOverlay = entry.overlay
-	if not card.card.visible or not card.card_title.text.begins_with("Escaped") or not card.card_body.text.contains("Sun Coin") \
+	if not card.card.visible or not card.card_title.text.begins_with("Stage 1 cleared") or not card.card_body.text.contains("Sun Coin") \
 			or not card.card_body.text.contains("+10") or not card.card_buttons.visible:
 		_finish(false, "end-of-raid card: %s / %s" % [card.card_title.text, card.card_body.text])
 		return
 	if not SketchTutorial.lessons_done():
 		_finish(false, "a finished raid did not end the lessons")
+		return
+	if not card.next_button.visible:
+		_finish(false, "clearing stage 1 did not offer the next stage")
 		return
 	# Raid again on the same island, then escape again and take the airship button.
 	(card.card_buttons.get_child(1) as Button).pressed.emit()
@@ -628,8 +631,15 @@ func _solo() -> void:
 		_finish(false, "no card after the second escape")
 		return
 	(card.card_buttons.get_child(0) as Button).pressed.emit()
-	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 2, SYNC_WAIT):
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 3, SYNC_WAIT):
 		_finish(false, "solo room did not reach the airship deck")
+		return
+	if Lobby.stage != 1:
+		_finish(false, "the map table did not move on to stage 2 after clearing stage 1 (stage %d)" % Lobby.stage)
+		return
+	# Stage 2 is open now; stage 3 is not (stage 2 not cleared); stage 4 needs the plank.
+	if Lobby.choose_stage(2) or Lobby.choose_stage(3) or not Lobby.choose_stage(1) or Lobby.stage != 1:
+		_finish(false, "stage choice on the map table: stage %d" % Lobby.stage)
 		return
 	Lobby._record_hero(1, 7) # out of range: refused
 	Lobby.choose_hero(0)
@@ -643,6 +653,37 @@ func _solo() -> void:
 		return
 	if (entry.game.players_root.get_node("Player_1") as PlayerCharacter).visual_slot != 0:
 		_finish(false, "the new hero was not used in raid 2")
+		return
+	var spots := []
+	for chest: TreasureChest in entry.game.island_round.chests:
+		spots.append(chest.position)
+	# A real two-treasure clear with no help (Codex P1 on #32): stow one chest on the raft, fetch another,
+	# step aboard; the raft must not leave while nobody is aboard.
+	var raid2: SketchRound = entry.game.island_round
+	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
+	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
+	raid2.raft_drawn = true
+	raid2.chests[0].pickup(player)
+	player.global_position = deck_spot
+	for i in 3:
+		await get_tree().physics_frame
+	raid2.interact(player) # set it down on the raft
+	player.global_position = Vector3(-7.0, 0.9, 1.5)
+	for i in 10:
+		await get_tree().physics_frame
+	if raid2.phase != SketchRound.Phase.SCAVENGE or raid2._boarded_cargo().size() != 1:
+		_finish(false, "stowed cargo: phase %d cargo %d" % [raid2.phase, raid2._boarded_cargo().size()])
+		return
+	raid2.chests[1].pickup(player)
+	player.global_position = deck_spot + Vector3(0.6, 0, 0)
+	if not await _until(func(): return raid2.phase == SketchRound.Phase.ESCAPED, SketchRound.DEPARTURE_SECONDS + 3.0):
+		_finish(false, "the raft never left with the crew aboard (phase %d)" % raid2.phase)
+		return
+	if raid2.extracted_count != 2 or int((entry.airship.data["stages"] as Dictionary).get("s2", 0)) < 1:
+		_finish(false, "two-treasure clear: extracted %d, stages %s" % [raid2.extracted_count, entry.airship.data["stages"]])
+		return
+	if spots != SketchStages.chests(1) or not is_equal_approx(entry.game.island_round.full_duration, float(SketchStages.row(1)["tide"])):
+		_finish(false, "stage 2 layout or tide: %s / %s" % [spots, entry.game.island_round.full_duration])
 		return
 	Lobby.leave()
 	await get_tree().process_frame

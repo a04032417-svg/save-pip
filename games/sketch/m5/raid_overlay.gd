@@ -11,6 +11,7 @@ var card_title: Label
 var card_body: Label
 var card_buttons: HBoxContainer
 var card_wait: Label
+var next_button: Button
 var _sound_button: Button
 var _recorded_best := false
 
@@ -39,7 +40,9 @@ func _ready() -> void:
 	card_buttons = HBoxContainer.new()
 	card_column.add_child(card_buttons)
 	_button(card_buttons, "Back to the airship", func(): Lobby.return_to_hub()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(card_buttons, "Raid again", _raid_again).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(card_buttons, "Retry stage", _raid_again).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	next_button = _button(card_buttons, "Next stage", _next_stage)
+	next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card_wait = Label.new()
 	card_wait.text = "The host chooses what happens next."
 	card_column.add_child(card_wait)
@@ -47,7 +50,7 @@ func _ready() -> void:
 
 ## True when this game has no network peers to keep in step (solo or the web build).
 static func is_solo() -> bool:
-	return Net.multiplayer.multiplayer_peer is OfflineMultiplayerPeer
+	return Lobby.state != Lobby.State.OFFLINE and Net.multiplayer.multiplayer_peer is OfflineMultiplayerPeer
 
 func set_paused(value: bool) -> void:
 	pause_panel.visible = value
@@ -93,8 +96,12 @@ func _fill_card(round: SketchRound) -> void:
 			_recorded_best = true
 			SketchSettings.set_value(best_key, maxf(float(SketchSettings.get_value(best_key, 0.0)), round.seconds_left))
 		var banked := round.extracted_count * int(row["salvage_per_chest"])
-		card_title.text = "Escaped with the treasure!"
-		card_body.text = "Brought home: %s\nSalvage banked: +%d   (airship: %d)\nTide left: %s   ·   Best on %s: %s" % [
+		var stage_row := SketchStages.row(Lobby.stage)
+		var stars := SketchStages.stars(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration)
+		var best_stars := int((Lobby.airship.get("stages", {}) as Dictionary).get(stage_row["id"], 0))
+		card_title.text = ("Stage %d cleared!" % (Lobby.stage + 1)) if stars > 0 else "Escaped, but short of the goal"
+		card_body.text = "%s\n%s   ·   best %s\nBrought home: %s\nSalvage banked: +%d   (airship: %d)\nTide left: %s   ·   Best on %s: %s" % [
+			SketchStages.goal_text(Lobby.stage), SketchStages.star_text(stars), SketchStages.star_text(best_stars),
 			round.extracted_loot, banked, int(Lobby.airship.get("salvage", 0)), _clock(round.seconds_left),
 			row["name"], _clock(float(SketchSettings.get_value(best_key, 0.0)))]
 	else:
@@ -103,6 +110,25 @@ func _fill_card(round: SketchRound) -> void:
 	var host := Net.is_server_active()
 	card_buttons.visible = host
 	card_wait.visible = not host
+	next_button.visible = _next_index() >= 0
+
+## The next stage if this airship has it open (after the result is recorded), else -1.
+func _next_index() -> int:
+	var next := Lobby.stage + 1
+	if next >= SketchStages.count():
+		return -1
+	var best: Dictionary = Lobby.airship.get("stages", {})
+	return next if SketchStages.is_unlocked(next, best, Lobby.airship.get("upgrades", [])) else -1
+
+func _next_stage() -> void:
+	var next := _next_index()
+	if next < 0:
+		return
+	Lobby.return_to_hub()
+	Lobby.choose_stage(next)
+	if is_solo():
+		Lobby.set_ready(true)
+		Lobby.start_round()
 
 func _raid_again() -> void:
 	var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null

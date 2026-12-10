@@ -19,6 +19,7 @@ func _ready() -> void:
 	_tuning()
 	_islands()
 	_wardrobe()
+	_stage_stars()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -179,3 +180,27 @@ func _wardrobe() -> void:
 		for item: String in r["requires"]:
 			ok = ok and SketchRound.LOOT.has(item)
 		_check(ok, "trim %s asks only for real loot" % r["id"])
+
+
+func _stage_stars() -> void:
+	# SS-M5.2: stars rule (treasures + time), unlocks, and the star bonus paid exactly once with the loot.
+	_check(SketchStages.stars(0, 0, 300.0, 360.0) == 0, "no stars below the goal")
+	_check(SketchStages.stars(0, 1, 60.0, 360.0) == 1, "the goal alone is one star")
+	_check(SketchStages.stars(0, 1, 200.0, 360.0) == 2 and SketchStages.stars(1, 3, 10.0, 360.0) == 2, "fast, or a treasure beyond the goal, is two stars")
+	_check(SketchStages.stars(2, 3, 200.0, 330.0) == 3, "all three and fast is three stars")
+	_check(SketchStages.is_unlocked(0, {}, []) and not SketchStages.is_unlocked(1, {}, []), "stage 2 opens after stage 1")
+	_check(not SketchStages.is_unlocked(3, {}, []) and SketchStages.is_unlocked(3, {}, ["extra_bridge"]), "chapter 2 opens with the plank")
+	_check(SketchStages.lock_reason(6, {}, []).begins_with("needs"), "a locked chapter names its upgrade")
+	_check(SketchStages.next_stage({"s1": 2}, []) == 1 and SketchStages.next_stage({}, []) == 0, "Play continues at the first uncleared stage")
+	for i in SketchStages.count():
+		var row := SketchStages.row(i)
+		_check(SketchStages.chests(i).size() == 3 and int(row["goal"]) in [1, 2, 3] and float(row["tide"]) > 0.0
+			and SketchIslands.row(row["island"]).size() > 0, "stage %d row is valid" % (i + 1))
+	var s := _store("stars")
+	s.load_save()
+	_check(s.settle(SketchSave.new_round_id(), 10, {}, "s1", 2) and int(s.data["salvage"]) == 20 and s.last_bonus == 10, "two new stars pay 10 with the loot")
+	_check(s.settle(SketchSave.new_round_id(), 10, {}, "s1", 2) and int(s.data["salvage"]) == 30 and s.last_bonus == 0, "the same stars again pay nothing")
+	_check(s.settle(SketchSave.new_round_id(), 10, {}, "s1", 3) and int(s.data["salvage"]) == 45 and int(s.data["stages"]["s1"]) == 3, "one better star pays only its own bonus")
+	var again := SketchSave.new(s.path)
+	again.load_save()
+	_check(int(again.data["stages"]["s1"]) == 3, "stars survive a restart")

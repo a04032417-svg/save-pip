@@ -76,7 +76,9 @@ func prepare_round() -> void:
 
 ## Host: make an extraction durable exactly once, then share the new airship view.
 ## `per_chest` is fixed at extraction time (the island raided), so a later retry pays the same.
-func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1) -> bool:
+## SS-M5.2: the stage stars are fixed at extraction too and saved in the same atomic write as the loot,
+## so a retried settlement pays the star bonus exactly once with it.
+func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1, stage_id: String = "", stars: int = -1) -> bool:
 	if not Net.is_server_active():
 		return false
 	if airship.data == SketchSave.defaults() and airship.load_note.is_empty():
@@ -86,14 +88,21 @@ func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1) -> b
 		trophies[item] = int(trophies.get(item, 0)) + 1
 	if per_chest < 0:
 		per_chest = int(SketchIslands.resolve(Lobby.island)["salvage_per_chest"])
-	var ok := airship.settle(round_id, loot.size() * per_chest, trophies)
+	if stars < 0:
+		stars = 0
+		if is_instance_valid(game) and game.island_round != null and Net.lobby_enabled:
+			var round: SketchRound = game.island_round
+			stage_id = SketchStages.row(Lobby.stage)["id"]
+			stars = SketchStages.stars(Lobby.stage, loot.size(), round.seconds_left, round.full_duration)
+	var ok := airship.settle(round_id, loot.size() * per_chest, trophies, stage_id, stars)
 	if ok:
 		pending_settlements.erase(round_id)
 		Lobby.publish_airship(airship.snapshot())
 		if pending_settlements.is_empty():
-			Lobby.announce("Loot saved to the airship.")
+			Lobby.announce("Loot saved to the airship." if airship.last_bonus <= 0
+				else "Loot saved. New stars: +%d salvage bonus." % airship.last_bonus)
 	elif not airship.is_settled(round_id) and not round_id.is_empty():
-		pending_settlements[round_id] = [loot, per_chest]
+		pending_settlements[round_id] = [loot, per_chest, stage_id, stars]
 		Lobby.announce("Could not save the loot yet; retrying.")
 	return ok
 
@@ -114,7 +123,7 @@ func _retry_settlements(delta: float) -> void:
 	_retry_timer = 0.0
 	for round_id: String in pending_settlements.keys():
 		var entry_data: Array = pending_settlements[round_id]
-		settle(round_id, entry_data[0], entry_data[1])
+		settle(round_id, entry_data[0], entry_data[1], entry_data[2], entry_data[3])
 
 func _process(delta: float) -> void:
 	if Net.lobby_enabled:
@@ -155,9 +164,11 @@ func _sync_deck() -> void:
 		if title:
 			if airship.load_note.is_empty() and airship.data == SketchSave.defaults():
 				airship.load_save()
-			deck.refresh(airship.snapshot(), {0: false}, {}, SketchIslands.DEFAULT, 0, {0: SketchSettings.hero()})
+			var best: Dictionary = airship.data["stages"]
+			var next := SketchStages.next_stage(best, airship.data["upgrades"])
+			deck.refresh(airship.snapshot(), {0: false}, {}, SketchStages.row(next)["island"], 0, {0: SketchSettings.hero()}, next)
 		else:
-			deck.refresh(Lobby.airship, Lobby.seats, Lobby.trims, Lobby.island, Net.my_id(), Lobby.heroes)
+			deck.refresh(Lobby.airship, Lobby.seats, Lobby.trims, Lobby.island, Net.my_id(), Lobby.heroes, Lobby.stage)
 	elif deck != null:
 		remove_child(deck)
 		deck.free()
@@ -171,6 +182,10 @@ func _drop_game() -> void:
 
 func _web_smoke() -> void:
 	Lobby.play_solo()
+	# CI captures can open a given stage (e.g. a night stage) with ?smoke=1&stage=N.
+	var query := str(JavaScriptBridge.eval("location.search", true))
+	if query.contains("stage="):
+		Lobby._set_stage(query.get_slice("stage=", 1).get_slice("&", 0).to_int())
 	await get_tree().process_frame
 	Lobby.start_round()
 	for i in 600:
@@ -187,7 +202,7 @@ func _web_smoke() -> void:
 	if ok:
 		round_id = game.island_round.round_id
 		game.island_round.escape_with(PackedStringArray(["Sun Coin", "River Jade"]))
-		settled = airship.is_settled(round_id) and int(airship.data["salvage"]) == 20
+		settled = airship.is_settled(round_id) and int(airship.data["salvage"]) == 30 # 20 loot + 10 for two new stars
 		duplicate = settle(round_id, PackedStringArray(["Sun Coin", "River Jade"]))
 	ok = ok and settled and not duplicate and OS.is_userfs_persistent()
 	print("[WEB_SMOKE] %s solo raid with %d crew, salvage %d, duplicate paid %s, persistent %s, renderer %s, round %s" % [
@@ -199,7 +214,7 @@ func _web_smoke_check() -> void:
 	fresh.load_save()
 	var query := str(JavaScriptBridge.eval("location.search", true))
 	var round_id := query.get_slice("round=", 1).get_slice("&", 0)
-	var ok := int(fresh.data["salvage"]) == 20 and not round_id.is_empty() and fresh.is_settled(round_id)
+	var ok := int(fresh.data["salvage"]) == 30 and not round_id.is_empty() and fresh.is_settled(round_id)
 	print("[WEB_CHECK] %s after reload: salvage %d, round %s settled %s" % ["PASS" if ok else "FAIL",
 		int(fresh.data["salvage"]), round_id, fresh.is_settled(round_id)])
 

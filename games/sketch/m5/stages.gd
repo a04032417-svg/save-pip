@@ -1,0 +1,99 @@
+class_name SketchStages
+extends RefCounted
+## SS-M5.2 stage campaign: 9 stages in 3 chapters as data rows on the existing island (plan #31, agreed by
+## Gemini and Codex). A row picks the island variant, where the three chests lie, how many treasures the
+## goal asks for, the tide, and up to three modifiers (fast ram, extra bees, night).
+
+## Chest layouts, all on land and clear of rocks, ruins and trees:
+## A = the original three by the ruins; B = one by the ruins, one past the ram's lane on Painted Cliffs, one
+## on the far side of the cliffs; C = spread wide: the west beach and both flanks of Tidebreak Point.
+const LAYOUTS := {
+	"A": [Vector3(-7.4, 0.49, 0), Vector3(-7.8, 0.49, -3.2), Vector3(-10.2, 0.49, -4.5)],
+	"B": [Vector3(-7.4, 0.49, 0), Vector3(8.0, 0.49, -2.6), Vector3(7.6, 0.49, 4.0)],
+	"C": [Vector3(-14.0, 0.49, 1.8), Vector3(22.0, 0.49, -1.6), Vector3(26.0, 0.49, 1.9)],
+}
+
+const ROWS := [
+	# Chapter 1 — Sunbreak Cove
+	{"id": "s1", "chapter": 1, "name": "First Light", "island": "sunbreak_cove", "layout": "A", "goal": 1, "tide": 360.0, "mods": []},
+	{"id": "s2", "chapter": 1, "name": "Over the River", "island": "sunbreak_cove", "layout": "B", "goal": 2, "tide": 360.0, "mods": []},
+	{"id": "s3", "chapter": 1, "name": "Buzzing Ruins", "island": "sunbreak_cove", "layout": "A", "goal": 3, "tide": 330.0, "mods": ["extra_bees"]},
+	# Chapter 2 — Ram Ridge (needs the spare plank)
+	{"id": "s4", "chapter": 2, "name": "Ram's Lane", "island": "ram_ridge", "layout": "B", "goal": 1, "tide": 300.0, "mods": []},
+	{"id": "s5", "chapter": 2, "name": "Thunder Hooves", "island": "ram_ridge", "layout": "B", "goal": 2, "tide": 300.0, "mods": ["fast_ram"]},
+	{"id": "s6", "chapter": 2, "name": "Far Point", "island": "ram_ridge", "layout": "C", "goal": 3, "tide": 300.0, "mods": ["fast_ram", "extra_bees"]},
+	# Chapter 3 — Lantern Marsh (needs lantern oil)
+	{"id": "s7", "chapter": 3, "name": "Dusk Marsh", "island": "lantern_marsh", "layout": "A", "goal": 1, "tide": 300.0, "mods": ["night"]},
+	{"id": "s8", "chapter": 3, "name": "Frog Shallows", "island": "lantern_marsh", "layout": "C", "goal": 2, "tide": 300.0, "mods": ["night"]},
+	{"id": "s9", "chapter": 3, "name": "The Long Night", "island": "lantern_marsh", "layout": "B", "goal": 3, "tide": 280.0, "mods": ["night", "extra_bees"]},
+]
+
+## A clear with this share of the tide left (or one treasure beyond the goal) earns a second star.
+const FAST_SHARE := 0.35
+## Salvage paid once for each new star (exactly once: only the improvement over the best is paid).
+const STAR_BONUS := 5
+
+static func count() -> int:
+	return ROWS.size()
+
+static func row(index: int) -> Dictionary:
+	return ROWS[clampi(index, 0, ROWS.size() - 1)]
+
+static func chests(index: int) -> Array:
+	return LAYOUTS[row(index)["layout"]]
+
+static func has_mod(index: int, mod: String) -> bool:
+	return (row(index)["mods"] as Array).has(mod)
+
+## Stars for one escape: 0 below the goal; 1 = goal; 2 = goal and fast, or a treasure beyond the goal;
+## 3 = all three and fast (Gemini Q3: treasures + time, so rushing alone never earns 3).
+static func stars(index: int, extracted: int, seconds_left: float, tide: float) -> int:
+	var goal := int(row(index)["goal"])
+	if extracted < goal:
+		return 0
+	var fast := tide > 0.0 and seconds_left / tide >= FAST_SHARE
+	if extracted >= 3 and fast:
+		return 3
+	if fast or extracted > goal:
+		return 2
+	return 1
+
+## A stage is open when its island is unlocked and it opens its chapter or the stage before it was cleared,
+## so an upgrade that opens an island opens that chapter at once.
+static func is_unlocked(index: int, best: Dictionary, owned_upgrades: Array) -> bool:
+	if index < 0 or index >= ROWS.size():
+		return false
+	if not SketchIslands.is_unlocked(row(index)["island"], owned_upgrades):
+		return false
+	return _opens_chapter(index) or int(best.get(row(index - 1)["id"], 0)) > 0
+
+static func _opens_chapter(index: int) -> bool:
+	return index == 0 or int(row(index - 1)["chapter"]) != int(row(index)["chapter"])
+
+## Why a stage is closed, e.g. "clear stage 3" or "needs Spare plank chalk" ("" when open).
+static func lock_reason(index: int, best: Dictionary, owned_upgrades: Array) -> String:
+	var island: Dictionary = SketchIslands.row(row(index)["island"])
+	if not SketchIslands.is_unlocked(island["id"], owned_upgrades):
+		return "needs " + String(SketchUpgrades.row(island["requires"]).get("name", island["requires"]))
+	if not _opens_chapter(index) and int(best.get(row(index - 1)["id"], 0)) <= 0:
+		return "clear stage %d" % index
+	return ""
+
+## Where Play continues: the first open stage not yet cleared, else the last open one.
+static func next_stage(best: Dictionary, owned_upgrades: Array) -> int:
+	var last_open := 0
+	for i in ROWS.size():
+		if not is_unlocked(i, best, owned_upgrades):
+			continue
+		last_open = i
+		if int(best.get(row(i)["id"], 0)) <= 0:
+			return i
+	return last_open
+
+static func goal_text(index: int) -> String:
+	var goal := int(row(index)["goal"])
+	return "Stage %d · %s · bring %s" % [index + 1, row(index)["name"],
+		"1 treasure" if goal == 1 else ("%d treasures" % goal if goal < 3 else "all 3 treasures")]
+
+static func star_text(count_stars: int) -> String:
+	return "%d/3 stars" % count_stars

@@ -34,7 +34,7 @@ def key():
 def call(path, body=None, k=""):
     req = urllib.request.Request(f"{API}/{path}", data=json.dumps(body).encode() if body else None,
                                  headers={"x-goog-api-key": k, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with urllib.request.urlopen(req, timeout=240) as r:
         return json.load(r)
 
 
@@ -101,9 +101,10 @@ def main():
                     text = "".join(p.get("text", "") for p in out["candidates"][0]["content"]["parts"])
                     text = f"**Gemini critique** ({model.split('/')[-1]}, head {head[:7]})\n\n{text}\n\n{marker}"
                     break
-                except (urllib.error.HTTPError, KeyError, IndexError) as e:
+                except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, KeyError, IndexError) as e:
                     code = getattr(e, "code", type(e).__name__)
-                    busy = busy or code in (429, 503)
+                    # A read timeout (big image payloads) counts as busy, like 429/503 (failed on #30).
+                    busy = busy or code in (429, 503) or isinstance(e, (TimeoutError, urllib.error.URLError))
                     errors.append(f"{model.split('/')[-1]}: {code}")
             if text is not None or not busy or attempt:
                 break

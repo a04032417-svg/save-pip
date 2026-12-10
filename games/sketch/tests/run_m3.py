@@ -82,7 +82,7 @@ def run(godot: str, directory: Path, port: int) -> None:
 
         # SS-M5: solo play with bots and no network (the web build's mode).
         start("solo", port + 4)
-        passed("solo", 20)
+        passed("solo", 35)
 
         # SS-M4: a purchase races a disconnect and a second buyer. Again its own port.
         race_port = port + 3
