@@ -108,9 +108,9 @@ func _process(delta: float) -> void:
 
 	if is_dragging_bridge:
 		var released_stroke := Input.is_action_just_released("draw_bridge")
-		var hit_now: Dictionary = _raycast_mouse()
-		if not hit_now.is_empty():
-			_sample_stroke_point(hit_now["position"], released_stroke)
+		var sample := _stroke_cursor()
+		if sample.is_finite():
+			_sample_stroke_point(sample, released_stroke)
 		if released_stroke:
 			is_dragging_bridge = false
 			if not chalk_stroke.is_empty():
@@ -138,6 +138,14 @@ func _sample_raft_point(point: Vector3, released: bool = false) -> void:
 		reduced.append(raft_stroke[-1])
 		raft_stroke = reduced
 	raft_stroke.append(point)
+
+func _stroke_cursor() -> Vector3:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null or chalk_stroke.is_empty():
+		return Vector3.INF
+	var mouse_pos := get_viewport().get_mouse_position()
+	return StrokeShape.drawing_point(_raycast_mouse(), chalk_stroke[0],
+		cam.project_ray_origin(mouse_pos), cam.project_ray_normal(mouse_pos))
 
 func _sample_stroke_point(point: Vector3, released: bool = false) -> void:
 	if not chalk_stroke.is_empty():

@@ -60,6 +60,21 @@ func _unit_checks() -> void:
 	too_many.resize(StrokeShape.MAX_POINTS + 1)
 	_check(StrokeShape.classify(too_many, floor_tags).kind == "", "more than 64 points is rejected")
 	_check(StrokeShape.classify(PackedVector3Array([Vector3(NAN, 0, 0), Vector3.ONE]), floor_tags).kind == "", "non-finite points are rejected")
+	var start := Vector3(-2.7, 0, 0)
+	var eye := Vector3(-6, 6, 0)
+	var toward_gap := (Vector3(0, 0, 0) - eye).normalized()
+	var wall_hit := {"position": Vector3(2.5, -3, -3.7)}
+	var over_gap := StrokeShape.drawing_point(wall_hit, start, eye, toward_gap)
+	_check(over_gap.is_equal_approx(Vector3(0, 0, 0)), "a sample that falls into the gap is projected to the start height")
+	_check(StrokeShape.drawing_point({}, start, eye, toward_gap).is_equal_approx(Vector3(0, 0, 0)), "a sample with no hit is projected to the start height")
+	var ledge_hit := {"position": Vector3(-8, 1.2, 4.5)}
+	_check(StrokeShape.drawing_point(ledge_hit, start, eye, toward_gap) == ledge_hit.position, "a sample on higher ground is kept")
+	var drawn := PackedVector3Array([start])
+	for x: float in [-1.0, 0.0, 1.0]:
+		var dir := (Vector3(x, 0, 0) - eye).normalized()
+		drawn.append(StrokeShape.drawing_point({"position": Vector3(x, -9, 0)}, start, eye, dir))
+	drawn.append(Vector3(2.7, 0, 0))
+	_check(StrokeShape.classify(StrokeShape.simplify(drawn), {"start": "floor", "end": "floor", "mid": "gap"}).kind == "bridge", "a drag across the gap with deep cursor hits still makes a bridge")
 	var noisy := _line(Vector3(-3, 0, 0), Vector3(3, 0, 0), 40)
 	for i in noisy.size():
 		noisy[i].z += 0.03 * sin(i)

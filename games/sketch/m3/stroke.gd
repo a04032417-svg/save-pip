@@ -15,6 +15,18 @@ const BRIDGE_SPAN := Vector2(2.0, 9.0)
 const BRIDGE_MAX_RISE := 0.8
 const RAMP_RISE := Vector2(0.6, 2.6)
 const RAMP_RUN := Vector2(1.5, 6.0)
+const BELOW_START := 0.6
+
+## Where a cursor sample lands while drawing. Hits that fall into a gap (walls or the canyon floor
+## far below the stroke start) are replaced by the cursor ray's crossing with the start's height,
+## so a straight gesture over a gap stays straight. Hits on higher ground (ledges) are kept.
+static func drawing_point(hit: Dictionary, start: Vector3, ray_origin: Vector3, ray_normal: Vector3) -> Vector3:
+	if not hit.is_empty():
+		var p: Vector3 = hit["position"]
+		if p.y >= start.y - BELOW_START:
+			return p
+	var crossing: Variant = Plane(Vector3.UP, start.y).intersects_ray(ray_origin, ray_normal)
+	return crossing if crossing != null else Vector3.INF
 
 ## Returns the points if they are usable, or an empty array.
 static func sanitize(points: PackedVector3Array) -> PackedVector3Array:
