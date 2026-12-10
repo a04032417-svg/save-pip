@@ -41,7 +41,10 @@ func _ready() -> void:
 		_update_lobby.call_deferred() # show the title deck at once
 	# SS-M5 CI smoke test: the web page opened with ?smoke starts a solo raid by itself and reports
 	# in the browser console, so a headless browser can check the real export.
-	var query := str(JavaScriptBridge.eval("location.search", true)) if OS.has_feature("web") else ""
+	# SS-M5.4 (Codex release blocker): it settles a synthetic raid, so it exists only in the CI-only
+	# "Web Smoke" export (custom feature "smoke"); the distributable "Web" export ignores ?smoke.
+	var query := str(JavaScriptBridge.eval("location.search", true)) \
+		if OS.has_feature("web") and OS.has_feature("smoke") else ""
 	if query.contains("smoke=check"):
 		_web_smoke_check.call_deferred()
 	elif query.contains("smoke"):
@@ -62,6 +65,8 @@ func prepare_round() -> void:
 		return
 	game = GAME.instantiate()
 	add_child(game)
+	# One console line per raid: the CI start test on the distributable web build waits for it.
+	print("[RAID] started stage %d (%s)" % [Lobby.stage + 1, Lobby.State.keys()[Lobby.state]])
 	if sound != null:
 		sound.game = game
 	# SS-M5.3: objective beacons, the raft spot, an edge arrow and monster rings (every peer, view only).
