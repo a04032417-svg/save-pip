@@ -416,6 +416,12 @@ func _hub_client() -> void:
 	if not await _until(func(): return Lobby.trims.get(Net.my_id(), "") == "sun_trim", SYNC_WAIT * 2):
 		_finish(false, "sun trim not recorded: %s" % Lobby.trims)
 		return
+	# Heroes are unique in a room: the host already plays hero 0, so asking for it is refused (Gemini on #29).
+	Lobby.choose_hero(int(Lobby.heroes.get(1, 0)))
+	Lobby.choose_hero(3)
+	if not await _until(func(): return int(Lobby.heroes.get(Net.my_id(), -1)) == 3, SYNC_WAIT * 2) or int(Lobby.heroes.get(1, -1)) == 3:
+		_finish(false, "hero choice in a room: %s" % Lobby.heroes)
+		return
 	_mark("hub-client-on-airship")
 	if not await _until(func(): return Lobby.island == "ram_ridge", SYNC_WAIT * 2):
 		_finish(false, "client never saw Ram Ridge chosen")
