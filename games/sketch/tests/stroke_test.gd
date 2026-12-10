@@ -236,6 +236,7 @@ func _host_checks() -> void:
 	_check(chalk.get_shields().is_empty(), "broken shield is removed")
 	await _ground_gadget_checks(world, chalk, players, drawer)
 	await _upgrade_checks(chalk)
+	await _bridge_cap_checks(chalk, players)
 	world.queue_free()
 	Net.close_session()
 	await get_tree().process_frame
@@ -308,6 +309,48 @@ func _ground_gadget_checks(world: Node3D, chalk: ChalkSystem, players: Node3D, d
 	_check(await _wait_until(func(): return chalk.get_shields().is_empty(), 3.0), "the ram's hit breaks the shield")
 	_check(target.stun_count == stuns, "the shield saves the player from the ram")
 	ram.set_physics_process(false)
+
+## SS-F1b (Codex #47, #48): at the bridge cap the oldest FREE bridge makes room; a bridge somebody is
+## crossing is never removed, and the drawer is told why nothing was built.
+func _bridge_cap_checks(chalk: ChalkSystem, players: Node3D) -> void:
+	for b in chalk.get_bridges():
+		b.free()
+	var spans := []
+	for i in chalk.max_bridges:
+		var z := 30.0 + 4.0 * i
+		spans.append(z)
+		chalk.cooldowns.clear()
+		chalk._validate_and_spawn_bridge(1, Vector3(-2, 0, z), Vector3(2, 0, z))
+		await get_tree().process_frame
+	_check(chalk.get_bridges().size() == chalk.max_bridges, "bridge cap filled (%d)" % chalk.get_bridges().size())
+	var crossers := []
+	for z: float in spans:
+		var someone := Node3D.new()
+		someone.name = "Crosser_%d" % int(z)
+		players.add_child(someone)
+		someone.global_position = Vector3(0.3, 0.4, z)
+		crossers.append(someone)
+	chalk.cooldowns.clear()
+	_check(not chalk._validate_and_spawn_bridge(1, Vector3(-2, 0, 60), Vector3(2, 0, 60)) and chalk.last_refusal != "",
+		"no bridge is removed while somebody crosses each one")
+	await get_tree().process_frame
+	_check(chalk.get_bridges().size() == chalk.max_bridges, "all crossed bridges are still there")
+	(crossers[1] as Node3D).global_position = Vector3(20, 0.4, 0) # the second bridge is free now
+	chalk.cooldowns.clear()
+	_check(chalk._validate_and_spawn_bridge(1, Vector3(-2, 0, 60), Vector3(2, 0, 60)), "the free bridge makes room")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var left := []
+	for b in chalk.get_bridges():
+		left.append(int(round(b.start_point.z)))
+	left.sort()
+	_check(left == [int(spans[0]), int(spans[2]), 60], "the crossed bridges stayed, the free one went: %s" % [left])
+	_check(ChalkSystem.stroke_note({"kind": "", "reason": "stroke out of reach"}) == "Too far away: draw closer to you", "a far stroke says why")
+	_check(ChalkSystem.stroke_note({"kind": "bridge"}) == "Recharging...", "a recharging gadget says so")
+	_check(ChalkSystem.stroke_note({"kind": "bridge"}, "someone is on every bridge").begins_with("Can't remove it"), "a refused bridge says why")
+	_check(ChalkSystem.stroke_note({"kind": "", "reason": "host required"}) == "", "no note for a client-side miss")
+	for c in crossers:
+		(c as Node).queue_free()
 
 func _wait_until(predicate: Callable, timeout: float) -> bool:
 	var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)

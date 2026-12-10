@@ -11,6 +11,9 @@ const CHEST_MATERIAL := preload("res://m2/chest.gdshader")
 @export var is_extracted: bool = false
 
 var carry_speed_factor: float = 1.0
+## SS-F1b (Codex #51): where the chest lies when the raid starts; it goes back there if its carrier
+## falls off the island (it used to ride the carrier back to the starting checkpoint).
+var home_position := Vector3.INF
 var loot_label: String = ""
 var loot_color: Color = Color("#f3bb41")
 var players_root: Node3D
@@ -121,6 +124,11 @@ func _physics_process(_delta: float) -> void:
 		var carrier: PlayerCharacter = get_node_or_null(carrier_path) as PlayerCharacter
 		if carrier == null or carrier.is_stunned:
 			drop()
+		elif carrier.global_position.y < -7.0:
+			drop()
+			if home_position.is_finite():
+				global_position = home_position
+				sync_position = home_position
 		else:
 			global_position = carrier.global_position + Vector3(0.0, 0.65, -0.55)
 			sync_position = global_position
@@ -164,6 +172,7 @@ func _complete_extraction() -> void:
 	extracted.emit()
 
 func reset_at(spawn: Vector3) -> void:
+	home_position = spawn
 	drop()
 	is_extracted = false
 	global_position = spawn
