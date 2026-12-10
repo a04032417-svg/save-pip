@@ -726,6 +726,15 @@ func _solo() -> void:
 	if portal_log.count("gameplay_started") < 3 or portal_log.count("gameplay_started") != portal_log.count("gameplay_stopped"):
 		_finish(false, "portal raid starts/stops do not pair up: %s" % [portal_log])
 		return
+	# SS-F12 (owner #13): anonymous analytics for each raid, numbers and fixed names only.
+	var tracked: Array = get_node("/root/Portal").tracked
+	var events: Array = tracked.map(func(t): return t["event"])
+	var ends: Array = tracked.filter(func(t): return t["event"] == "raid_end")
+	var clean := ends.all(func(t): return ["cleared", "short", "flooded"].has(t["data"]["result"]) \
+		and t["data"]["stage"] is int and t["data"]["treasures"] is int and t["data"]["gadgets"] is Dictionary)
+	if not events.has("raid_start") or ends.size() < 3 or not clean:
+		_finish(false, "analytics: %s" % [tracked])
+		return
 	# A portal pause (ad) and the player's pause menu combine: the raid runs only when both resumed.
 	var portal := get_node("/root/Portal")
 	var states := []

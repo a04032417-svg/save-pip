@@ -15,6 +15,14 @@ var _round: SketchRound
 var _round_phase := -1
 var paused_by_portal := false
 var sent: Array[String] = [] # the messages sent, newest last (tests read it)
+## SS-F12 (owner #13): anonymous gameplay analytics through Playgama Bridge, numbers and fixed names
+## only (no personal data, no free text). Outside a portal they are only recorded here (tests read it).
+var tracked: Array[Dictionary] = []
+var _gadgets := {}
+var _gadget_counts := {}
+var _tutorial_step := ""
+var _upgrades := -1
+var _cosmetics := -1
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -30,14 +38,18 @@ func _process(_delta: float) -> void:
 			and get_tree().get_frame() > 2:
 		_ready_sent = true
 		_send("game_ready")
+		track("load_ready", {"elapsed_ms": Time.get_ticks_msec(), "renderer": RenderingServer.get_current_rendering_method()})
+	_watch_purchases()
 	var round := _find_round()
 	if round != _round:
 		if _round != null and _round_phase < SketchRound.Phase.ESCAPED:
 			_send("gameplay_stopped") # left mid-raid
+			track("quit_mid_raid", {"stage": Lobby.stage + 1, "seconds": _raid_seconds()})
 		_round = round
 		_round_phase = -1
 	if _round == null:
 		return
+	_watch_raid()
 	var phase := int(_round.phase)
 	if phase == _round_phase:
 		return
@@ -45,6 +57,9 @@ func _process(_delta: float) -> void:
 		# A new raid, or the same island raided again from the card's Retry.
 		_send("gameplay_started")
 		_send("level_started", {"level": str(Lobby.stage + 1)})
+		_gadgets.clear()
+		_gadget_counts.clear()
+		track("raid_start", {"stage": Lobby.stage + 1})
 	if phase == SketchRound.Phase.ESCAPED:
 		# Cleared means the stage goal was met (a star), not just any treasure (Codex P2 on #37).
 		var cleared := _round.extracted_count > 0
@@ -52,10 +67,60 @@ func _process(_delta: float) -> void:
 			cleared = SketchStages.stars(Lobby.stage, _round.extracted_count, _round.seconds_left, _round.full_duration) > 0
 		_send("level_completed" if cleared else "level_failed", {"level": str(Lobby.stage + 1)})
 		_send("gameplay_stopped")
+		_track_raid_end("cleared" if cleared else "short")
 	elif phase == SketchRound.Phase.FLOODED:
 		_send("level_failed", {"level": str(Lobby.stage + 1)})
 		_send("gameplay_stopped")
+		_track_raid_end("flooded")
 	_round_phase = phase
+
+func track(event: String, data: Dictionary) -> void:
+	tracked.append({"event": event, "data": data})
+	if _bridge != null and OS.has_feature("web") and _bridge.get("analytics") != null:
+		_bridge.analytics.send(event, data)
+
+func _raid_seconds() -> int:
+	return int(_round.elapsed) if is_instance_valid(_round) else 0
+
+func _track_raid_end(result: String) -> void:
+	var stars := 0
+	if Net.lobby_enabled:
+		stars = SketchStages.stars(Lobby.stage, _round.extracted_count, _round.seconds_left, _round.full_duration)
+	track("raid_end", {"stage": Lobby.stage + 1, "result": result, "treasures": _round.extracted_count,
+		"seconds": _raid_seconds(), "stars": stars, "gadgets": _gadgets.duplicate()})
+
+## Counts each gadget kind drawn this raid (sent once, with raid_end) and the lesson steps reached.
+func _watch_raid() -> void:
+	var game: Node = _round.get("game")
+	if game == null or not is_instance_valid(game):
+		return
+	var chalk: ChalkSystem = game.get("chalk")
+	if chalk != null:
+		var now := {"bridge": chalk.get_bridges().size(), "ramp": chalk.get_ramps().size(),
+			"shield": chalk.get_shields().size(), "ground": chalk.get_ground_gadgets().size(),
+			"lantern": chalk.get_lanterns().size(), "decoy": chalk.get_decoys().size()}
+		for kind: String in now:
+			if int(now[kind]) > int(_gadget_counts.get(kind, 0)):
+				_gadgets[kind] = int(_gadgets.get(kind, 0)) + int(now[kind]) - int(_gadget_counts.get(kind, 0))
+		_gadget_counts = now
+	var lessons := game.get_node_or_null("Tutorial")
+	var step: String = str(lessons.get("step")) if lessons != null else ""
+	if step != _tutorial_step:
+		_tutorial_step = step
+		if not step.is_empty() and step != "flooded":
+			track("tutorial_step", {"step": step})
+
+## Workbench upgrades and wardrobe trims bought (ids are the game's own fixed names).
+func _watch_purchases() -> void:
+	var upgrades: Array = Lobby.airship.get("upgrades", [])
+	var cosmetics: Array = Lobby.airship.get("cosmetics", [])
+	if _upgrades >= 0 and upgrades.size() > _upgrades:
+		track("upgrade_bought", {"id": str(upgrades[upgrades.size() - 1])})
+	if _cosmetics >= 0 and cosmetics.size() > _cosmetics:
+		track("trim_bought", {"id": str(cosmetics[cosmetics.size() - 1])})
+	if not Lobby.airship.is_empty():
+		_upgrades = upgrades.size()
+		_cosmetics = cosmetics.size()
 
 func _find_round() -> SketchRound:
 	if is_instance_valid(_round) and _round.is_inside_tree():
