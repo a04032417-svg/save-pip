@@ -246,13 +246,21 @@ func _hub_host() -> void:
 	if not await _until(func(): return entry.game == null and Lobby.state == Lobby.State.HUB and _marked("hub-client-on-airship"), SYNC_WAIT * 2):
 		_finish(false, "room did not reach the airship")
 		return
-	for i in 3:
-		await get_tree().process_frame
-	Lobby.set_ready(true)
+	var menu := _airship_menu()
+	await get_tree().process_frame
+	menu._refresh()
+	if not (menu._ready_button.visible and menu._start.visible and menu._roster.visible):
+		_finish(false, "airship menu hides ready/start/roster")
+		return
+	menu._ready_button.pressed.emit()
 	if not await _until(func(): return Lobby.can_start(), LOBBY_WAIT):
 		_finish(false, "client never readied for raid 2")
 		return
-	Lobby.start_round()
+	menu._refresh()
+	if menu._start.disabled or not menu._status.text.contains("Airship salvage: 20"):
+		_finish(false, "start disabled or salvage missing: %s" % menu._status.text)
+		return
+	menu._start.pressed.emit()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
 		_finish(false, "raid 2 did not start from the airship")
 		return
@@ -295,7 +303,13 @@ func _hub_client() -> void:
 		_finish(false, "client airship view %s" % Lobby.airship)
 		return
 	_mark("hub-client-on-airship")
-	Lobby.set_ready(true)
+	var menu := _airship_menu()
+	await get_tree().process_frame
+	menu._refresh()
+	if not menu._ready_button.visible or menu._start.visible:
+		_finish(false, "client airship menu: ready %s start %s" % [menu._ready_button.visible, menu._start.visible])
+		return
+	menu._ready_button.pressed.emit()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.get_instance_id() != first, LOBBY_WAIT):
 		_finish(false, "client raid 2 did not start")
 		return
@@ -305,3 +319,9 @@ func _hub_client() -> void:
 	_mark("hub-client-raid2")
 	var back := await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2)
 	_finish(back, "two raids from one airship")
+
+## The real lobby menu, driven through its buttons (headless runs do not create it on their own).
+func _airship_menu() -> Control:
+	var menu: Control = load("res://m3/lobby_menu.gd").new()
+	add_child(menu)
+	return menu
