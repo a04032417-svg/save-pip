@@ -42,6 +42,13 @@ func _ready() -> void:
 	add_child(sync)
 	sync_position = global_position
 
+func reset_for_replay(spawn: Vector3) -> void:
+	global_position = spawn
+	sync_position = spawn
+	state = State.IDLE
+	timer = 0.0
+	lunge_dir = Vector3.ZERO
+
 func _build_visuals() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.72, 0.95, 0.86, 0.7)
