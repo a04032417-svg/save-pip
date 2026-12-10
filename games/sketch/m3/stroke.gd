@@ -117,6 +117,17 @@ static func _classify_loop(points: PackedVector3Array, length: float, tags: Dict
 	mean /= float(points.size())
 	if far <= 0.0 or near / far < ROUNDNESS:
 		return _reject("loop is not round enough")
+	# A real loop turns once around its centre; scattered points jump back and forth.
+	var turned := 0.0
+	var travelled := 0.0
+	for i in range(1, points.size()):
+		var a := Vector2(points[i - 1].x - center.x, points[i - 1].z - center.z)
+		var b := Vector2(points[i].x - center.x, points[i].z - center.z)
+		var step := a.angle_to(b)
+		turned += step
+		travelled += absf(step)
+	if absf(turned) < TAU * 0.8 or travelled > TAU * 1.3:
+		return _reject("loop does not go around once")
 	return {"kind": "shield", "center": center, "radius": clampf(mean, SHIELD_RADIUS.x, SHIELD_RADIUS.y)}
 
 static func _reject(reason: String) -> Dictionary:

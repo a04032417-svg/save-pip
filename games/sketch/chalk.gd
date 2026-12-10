@@ -15,6 +15,7 @@ const SHIELD_COOLDOWN: float = 3.0
 const RAMP_COOLDOWN: float = 1.5
 const STROKE_POINT_SPACING: float = 0.2
 const DRAW_RANGE: float = 14.0
+const SURFACE_SNAP: float = 0.35
 const SHIELD_SCRIPT := preload("res://m3/shield.gd")
 const RAMP_SCRIPT := preload("res://m3/ramp.gd")
 
@@ -216,13 +217,17 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 	if clean.is_empty():
 		return {"kind": "", "reason": "invalid points", "spawned": false}
 	var drawer := _drawer_position(peer_id)
-	if not drawer.is_finite() or drawer.distance_to(clean[0]) > DRAW_RANGE:
+	if not drawer.is_finite():
 		return {"kind": "", "reason": "stroke out of reach", "spawned": false}
+	for p in clean:
+		if drawer.distance_to(p) > DRAW_RANGE:
+			return {"kind": "", "reason": "stroke out of reach", "spawned": false}
+	# Ends and loop centre must sit on a surface; the midpoint only asks whether a gap lies below.
 	var tags := {
-		"start": surface_tag(clean[0]),
-		"end": surface_tag(clean[-1]),
+		"start": surface_tag(clean[0], SURFACE_SNAP),
+		"end": surface_tag(clean[-1], SURFACE_SNAP),
 		"mid": surface_tag((clean[0] + clean[-1]) * 0.5),
-		"center": surface_tag(StrokeShape.centroid(clean)),
+		"center": surface_tag(StrokeShape.centroid(clean), SURFACE_SNAP),
 	}
 	var result := StrokeShape.classify(clean, tags)
 	var spawned := false
@@ -246,13 +251,19 @@ func _drawer_position(peer_id: int) -> Vector3:
 	var player := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D
 	return player.global_position if player != null else Vector3.INF
 
-## "floor" if solid ground or chalk lies just under the point, otherwise "gap".
-func surface_tag(point: Vector3) -> String:
+## "floor" if ground or chalk lies under the point, otherwise "gap".
+## With snap > 0 the surface must also be within snap metres of the point, so floating points do not count.
+func surface_tag(point: Vector3, snap: float = 0.0) -> String:
 	if level_ref == null or not level_ref.is_inside_tree():
 		return "none"
 	var space := level_ref.get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN * 2.5, 1 | 8)
-	return "floor" if not space.intersect_ray(query).is_empty() else "gap"
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return "gap"
+	if snap > 0.0 and absf(float(hit.position.y) - point.y) > snap:
+		return "none"
+	return "floor"
 
 func _spawn_capped(peer_id: int, kind: String, cooldown: float, existing: Array, cap: int, data: Dictionary) -> bool:
 	var cd_key := "%s_%d" % [kind, peer_id]
@@ -274,29 +285,18 @@ func absorb_catch(point: Vector3) -> bool:
 			return true
 	return false
 
+## Host-side helpers for bots and tests. Clients go through the validated stroke path.
 func request_bridge(start_pos: Vector3, end_pos: Vector3) -> void:
 	if Net.is_server_active():
 		_validate_and_spawn_bridge(1, start_pos, end_pos)
 	else:
-		_rpc_request_bridge.rpc_id(1, start_pos, end_pos)
+		request_stroke(PackedVector3Array([start_pos, end_pos]))
 
 func request_decoy(world_pos: Vector3) -> void:
 	if Net.is_server_active():
 		_validate_and_spawn_decoy(1, world_pos)
 	else:
-		_rpc_request_decoy.rpc_id(1, world_pos)
-
-@rpc("any_peer", "reliable")
-func _rpc_request_bridge(start_pos: Vector3, end_pos: Vector3) -> void:
-	if not Net.is_server_active():
-		return
-	_validate_and_spawn_bridge(multiplayer.get_remote_sender_id(), start_pos, end_pos)
-
-@rpc("any_peer", "reliable")
-func _rpc_request_decoy(world_pos: Vector3) -> void:
-	if not Net.is_server_active():
-		return
-	_validate_and_spawn_decoy(multiplayer.get_remote_sender_id(), world_pos)
+		request_stroke(PackedVector3Array([world_pos]))
 
 func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vector3) -> bool:
 	var cd_key: String = "bridge_%d" % peer_id

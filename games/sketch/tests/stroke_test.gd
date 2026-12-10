@@ -46,6 +46,12 @@ func _unit_checks() -> void:
 	_check(StrokeShape.classify(squashed, floor_tags).kind == "", "flat oval is not a shield")
 	_check(StrokeShape.classify(PackedVector3Array([Vector3.ZERO, Vector3(0.2, 0, 0)]), floor_tags).kind == "decoy", "tap on ground is a decoy")
 	_check(StrokeShape.classify(PackedVector3Array([Vector3.ZERO, Vector3(0.2, 0, 0)]), {"start": "gap"}).kind == "", "tap over a gap is rejected")
+	var scattered := PackedVector3Array()
+	for i in 17:
+		var t := TAU * float((i * 7) % 16) / 16.0
+		scattered.append(Vector3(cos(t) * 1.2, 0, sin(t) * 1.2))
+	scattered[-1] = scattered[0]
+	_check(StrokeShape.classify(scattered, floor_tags).kind == "", "scattered points around a centre are not a shield")
 	var zig := PackedVector3Array()
 	for i in 8:
 		zig.append(Vector3(i * 0.5, 0, 0.8 if i % 2 else -0.8))
@@ -61,6 +67,8 @@ func _unit_checks() -> void:
 	_check(simple.size() <= 4 and simple[0] == noisy[0] and simple[-1] == noisy[-1], "simplify keeps the ends and drops jitter")
 
 func _host_checks() -> void:
+	# Run as a real ENet host so host-only timers (shield and decoy lifetimes) tick.
+	_check(Net.start_host(24611), "test host is listening")
 	var world := Node3D.new()
 	add_child(world)
 	var level := CanyonLevel.new()
@@ -105,6 +113,10 @@ func _host_checks() -> void:
 	_check(shield.kind == "shield" and shield.spawned, "host builds a shield from a loop")
 	var decoy := chalk.validate_and_spawn_stroke(1, PackedVector3Array([Vector3(-5, 0, -5), Vector3(-5.2, 0, -5)]))
 	_check(decoy.kind == "decoy" and decoy.spawned, "host places a decoy from a tap")
+	var long_tail := chalk.validate_and_spawn_stroke(1, _line(Vector3(-8, 0, -6), Vector3(-17, 0, -6), 6))
+	_check(long_tail.reason == "stroke out of reach", "every point must be within reach, not just the first")
+	var floating := chalk.validate_and_spawn_stroke(1, _line(Vector3(-2.7, 1.8, -2), Vector3(2.7, 1.8, -2), 6))
+	_check(floating.kind == "" and not floating.spawned, "points floating above the ground build nothing")
 	var flat := chalk.validate_and_spawn_stroke(1, _line(Vector3(-12, 0, -4), Vector3(-7, 0, -4), 6))
 	_check(flat.kind == "" and not flat.spawned, "flat line on solid ground builds nothing")
 	await get_tree().process_frame
@@ -113,9 +125,29 @@ func _host_checks() -> void:
 	_check(chalk.get_ramps().size() == 1, "one ramp in the world")
 	_check(chalk.get_shields().size() == 1, "one shield in the world")
 	_check(chalk.get_decoys().size() == 1, "one decoy in the world")
+	_check(not chalk.absorb_catch(Vector3(-6, 4.0, -3)), "shield ignores a catch high above it")
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-9, 0, -3), 1.2, 16))
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-12, 0, -3), 1.2, 16))
+	await get_tree().process_frame
+	var centers: Array[Vector3] = []
+	for s in chalk.get_shields():
+		centers.append(s.position)
+	_check(centers.size() == 2 and not centers.has(Vector3(-6, 0, -3)), "third shield replaces the oldest one")
+	var oldest := chalk.get_shields()[0]
+	oldest.time_left = 0.01
+	await get_tree().create_timer(0.1).timeout
+	_check(not is_instance_valid(oldest) or oldest.is_queued_for_deletion(), "shield expires after its lifetime")
+	for s in chalk.get_shields():
+		s.free()
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-6, 0, -3), 1.2, 16))
+	await get_tree().process_frame
 	_check(chalk.absorb_catch(Vector3(-6, 0.5, -3)), "shield absorbs a catch inside it")
 	_check(not chalk.absorb_catch(Vector3(-6, 0.5, -3)), "a broken shield absorbs nothing more")
 	await get_tree().process_frame
 	_check(chalk.get_shields().is_empty(), "broken shield is removed")
 	world.queue_free()
+	Net.close_session()
 	await get_tree().process_frame

@@ -33,6 +33,8 @@ func _ready() -> void:
 		add_child(piece)
 
 func covers(point: Vector3) -> bool:
+	if point.y < position.y - 0.5 or point.y > position.y + HEIGHT + 0.5:
+		return false
 	return Vector2(point.x - position.x, point.z - position.z).length() <= radius + 0.2
 
 func _process(delta: float) -> void:
