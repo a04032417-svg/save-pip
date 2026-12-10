@@ -1,0 +1,119 @@
+extends Node
+## SS-M4 save and settlement: loot is credited exactly once and survives restarts.
+
+const DIR := "user://save_test"
+var failures := 0
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	_fresh()
+	_restart_before_settlement()
+	_settle_then_restart()
+	_settle_twice()
+	_interrupted_write()
+	_damaged_main_file()
+	_migrate_v0()
+	_future_schema()
+	_snapshot_hides_bookkeeping()
+	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
+	get_tree().quit(0 if failures == 0 else 1)
+
+func _check(ok: bool, what: String) -> void:
+	print(("PASS " if ok else "FAIL ") + what)
+	if not ok:
+		failures += 1
+
+func _store(name: String) -> SketchSave:
+	var p := DIR.path_join(name + ".json")
+	for suffix in ["", ".bak", ".tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p + suffix))
+	return SketchSave.new(p)
+
+func _fresh() -> void:
+	var s := _store("fresh")
+	_check(not s.load_save() and s.data == SketchSave.defaults(), "a missing save starts from defaults")
+
+func _restart_before_settlement() -> void:
+	var s := _store("before")
+	s.load_save()
+	# The round ended but the host quit before settle(): nothing may be credited.
+	var again := SketchSave.new(s.path)
+	again.load_save()
+	_check(int(again.data["salvage"]) == 0 and again.data["trophies"].is_empty(), "restart before settlement credits nothing")
+
+func _settle_then_restart() -> void:
+	var s := _store("after")
+	s.load_save()
+	var rid := SketchSave.new_round_id()
+	_check(s.settle(rid, 40, {"gold_idol": 1}), "settle credits a new round")
+	var again := SketchSave.new(s.path)
+	_check(again.load_save(), "settled save reloads")
+	_check(int(again.data["salvage"]) == 40 and int(again.data["trophies"]["gold_idol"]) == 1, "restart after settlement keeps the loot once")
+	_check(not again.settle(rid, 40, {"gold_idol": 1}) and int(again.data["salvage"]) == 40, "retrying a settled round after restart awards nothing")
+
+func _settle_twice() -> void:
+	var s := _store("twice")
+	s.load_save()
+	var rid := SketchSave.new_round_id()
+	s.settle(rid, 25, {"pearl": 2})
+	_check(not s.settle(rid, 25, {"pearl": 2}), "second settle of the same round is refused")
+	_check(int(s.data["salvage"]) == 25 and int(s.data["trophies"]["pearl"]) == 2, "salvage and trophies credited once")
+	_check(not s.settle("", 10, {}) and not s.settle(SketchSave.new_round_id(), -5, {}), "empty round id and negative salvage are refused")
+	_check(s.settle(SketchSave.new_round_id(), 5, {"pearl": 1}) and int(s.data["salvage"]) == 30 and int(s.data["trophies"]["pearl"]) == 3, "a different round adds on top")
+
+func _interrupted_write() -> void:
+	var s := _store("tmp")
+	s.load_save()
+	s.settle(SketchSave.new_round_id(), 12, {})
+	# A crash mid-write leaves a partial temp file; it must never be loaded.
+	var tmp := FileAccess.open(s.path + ".tmp", FileAccess.WRITE)
+	tmp.store_string("{\"schema\": 1, \"salvage\": 99999")
+	tmp.close()
+	var again := SketchSave.new(s.path)
+	_check(again.load_save() and int(again.data["salvage"]) == 12, "a partial temp file is ignored and the last save is kept")
+
+func _damaged_main_file() -> void:
+	var s := _store("damaged")
+	s.load_save()
+	s.settle(SketchSave.new_round_id(), 7, {})
+	s.settle(SketchSave.new_round_id(), 3, {})
+	var main := FileAccess.open(s.path, FileAccess.WRITE)
+	main.store_string("not json")
+	main.close()
+	var again := SketchSave.new(s.path)
+	_check(again.load_save() and int(again.data["salvage"]) == 7, "a damaged main file restores the previous version")
+	_check(not again.load_note.is_empty(), "the fallback is reported")
+	# Settling after a recovery must not copy the damaged main file over the good backup.
+	_check(again.settle(SketchSave.new_round_id(), 5, {}), "a recovered save can settle")
+	var bak: Variant = JSON.parse_string(FileAccess.get_file_as_string(s.path + ".bak"))
+	_check(bak is Dictionary and int(bak["salvage"]) == 7, "the good backup survives the first write after recovery")
+	var third := SketchSave.new(s.path)
+	_check(third.load_save() and int(third.data["salvage"]) == 12 and third.load_note.is_empty(), "the next restart loads the new main file")
+
+func _migrate_v0() -> void:
+	var s := _store("v0")
+	var old := FileAccess.open(s.path, FileAccess.WRITE)
+	old.store_string(JSON.stringify({"salvage": 18, "trophies": {"crown": 1}}))
+	old.close()
+	_check(s.load_save(), "a v0 save loads")
+	_check(int(s.data["schema"]) == SketchSave.SCHEMA and int(s.data["salvage"]) == 18 and s.data["settled_rounds"] == [], "v0 migrates to the current schema and keeps its loot")
+	_check(s.settle(SketchSave.new_round_id(), 2, {}) and int(s.data["salvage"]) == 20, "a migrated save can settle")
+
+func _future_schema() -> void:
+	var s := _store("future")
+	var f := FileAccess.open(s.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"schema": SketchSave.SCHEMA + 1, "salvage": 5}))
+	f.close()
+	_check(not s.load_save() and s.read_only, "a save from a newer version is not loaded")
+	_check(not s.settle(SketchSave.new_round_id(), 1, {}), "and is never overwritten")
+	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(s.path))
+	_check(kept is Dictionary and int(kept["schema"]) == SketchSave.SCHEMA + 1, "the newer file is left untouched")
+
+func _snapshot_hides_bookkeeping() -> void:
+	var s := _store("snap")
+	s.load_save()
+	s.settle(SketchSave.new_round_id(), 1, {})
+	var view := s.snapshot()
+	_check(not view.has("settled_rounds") and int(view["salvage"]) == 1, "client snapshot omits settlement bookkeeping")
+	view["salvage"] = 999
+	_check(int(s.data["salvage"]) == 1, "editing a snapshot cannot change the host save")
