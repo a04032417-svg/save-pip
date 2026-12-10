@@ -9,6 +9,7 @@ import base64, json, os, pathlib, re, subprocess, sys, time, urllib.request, url
 API = "https://generativelanguage.googleapis.com/v1beta"
 # About 15k tokens: enough for one milestone slice, small enough for the free per-minute token limit.
 MAX_DIFF = 60_000
+FALLBACK_MODELS = ("models/gemini-flash-latest", "models/gemini-flash-lite-latest")
 RETRY_AFTER = 5  # seconds; one retry only, so an exhausted daily quota fails fast
 RULES = """You are the strict reviewer in a three-agent team (Claude and Codex write code, you critique).
 Answer in Arabic, short. Sections:
@@ -44,9 +45,10 @@ def pick_models(k):
     # The free tier has no Pro, and preview/experimental models have tighter limits: every call to them
     # was a wasted 429 before Flash-Lite answered. Stable Flash first, then Flash-Lite, three at most.
     stable = [n for n in names if not any(x in n for x in ("pro", "preview", "exp", "customtools"))]
-    rank = lambda n: (not n.endswith("-latest"), n)  # the moving "-latest" alias first, then newest names
-    flash = sorted([n for n in stable if "flash" in n and "lite" not in n], key=rank)
-    lite = sorted([n for n in stable if "flash-lite" in n], key=rank)
+    # The moving "-latest" alias first, then the newest versioned names (Gemini: not oldest first).
+    order = lambda xs: [n for n in xs if n.endswith("-latest")] + sorted([n for n in xs if not n.endswith("-latest")], reverse=True)
+    flash = order([n for n in stable if "flash" in n and "lite" not in n])
+    lite = order([n for n in stable if "flash-lite" in n])
     return (flash[:2] + lite[:1]) or stable[:2]
 
 
@@ -88,7 +90,8 @@ def main():
         try:
             models = pick_models(k)
         except urllib.error.HTTPError as e:
-            models, errors = [], [f"model list: HTTP {e.code}"]
+            # A busy model list must not cost the whole critique: fall back to the stable aliases.
+            models, errors = list(FALLBACK_MODELS), [f"model list: HTTP {e.code}"]
         for attempt in range(2):
             busy = False
             for model in models:
