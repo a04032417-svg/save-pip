@@ -28,7 +28,7 @@ def _pulse():
     if not token:
         _say("private pulse skipped: credential missing")
         return
-    env = {**os.environ, "GIT_CONFIG_COUNT": "1",
+    env = {"PATH": os.environ["PATH"], "AI_OPS_PULSE_TOKEN": token, "GIT_CONFIG_COUNT": "1",
            "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
            "GIT_CONFIG_VALUE_0": "Authorization: Bearer " + token,
            "GIT_TERMINAL_PROMPT": "0"}

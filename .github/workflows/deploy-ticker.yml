@@ -3,12 +3,23 @@ name: deploy-ticker
 # private logs: this repo is public, and the PATROLL cycle output is confidential, so it is never streamed here.
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ['ticker/**', '.github/workflows/deploy-ticker.yml']
   push:
     branches: [main]
     paths: ['ticker/**', '.github/workflows/deploy-ticker.yml']
 permissions: {contents: read}
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m py_compile ticker/modal_ticker.py
   deploy:
+    needs: check
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
