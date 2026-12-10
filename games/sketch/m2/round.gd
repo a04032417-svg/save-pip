@@ -112,7 +112,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var cargo := _boarded_cargo()
-	if cargo.is_empty():
+	if cargo.is_empty() or not _crew_aboard():
 		phase = Phase.SCAVENGE
 		boarding_left = 0.0
 	elif phase == Phase.SCAVENGE:
@@ -162,11 +162,28 @@ func interact(player: PlayerCharacter) -> void:
 	if closest != null:
 		closest.pickup(player)
 
+## SS-M5.2 (Codex P1 on #32): treasure set down on the raft (E) stays aboard as cargo, so one player can
+## ferry several chests before sailing; the raft only leaves while someone is aboard.
+func _on_raft(point: Vector3, low: float, high: float) -> bool:
+	var offset := point - raft.global_position
+	return absf(offset.x) < 1.93 and absf(offset.z) < 1.55 and offset.y > low and offset.y < high
+
+func _crew_aboard() -> bool:
+	# A player aboard, or anyone (a bot too) standing aboard with treasure in hand as before.
+	for node in game.players_root.get_children():
+		var player := node as PlayerCharacter
+		if player != null and not player.is_stunned and (not player.is_bot or player.is_carrying) \
+				and _on_raft(player.global_position, 0.65, 1.65):
+			return true
+	return false
+
 func _boarded_cargo() -> Array[TreasureChest]:
 	var cargo: Array[TreasureChest] = []
 	if raft_drawn:
 		for chest in chests:
 			if chest.carrier_path.is_empty():
+				if not chest.is_extracted and _on_raft(chest.global_position, 0.0, 2.6):
+					cargo.append(chest) # stowed on the raft
 				continue
 			var carrier := get_node_or_null(chest.carrier_path) as PlayerCharacter
 			if carrier == null or carrier.is_stunned:

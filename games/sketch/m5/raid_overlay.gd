@@ -50,7 +50,7 @@ func _ready() -> void:
 
 ## True when this game has no network peers to keep in step (solo or the web build).
 static func is_solo() -> bool:
-	return Net.multiplayer.multiplayer_peer is OfflineMultiplayerPeer
+	return Lobby.state != Lobby.State.OFFLINE and Net.multiplayer.multiplayer_peer is OfflineMultiplayerPeer
 
 func set_paused(value: bool) -> void:
 	pause_panel.visible = value

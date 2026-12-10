@@ -657,6 +657,31 @@ func _solo() -> void:
 	var spots := []
 	for chest: TreasureChest in entry.game.island_round.chests:
 		spots.append(chest.position)
+	# A real two-treasure clear with no help (Codex P1 on #32): stow one chest on the raft, fetch another,
+	# step aboard; the raft must not leave while nobody is aboard.
+	var raid2: SketchRound = entry.game.island_round
+	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
+	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
+	raid2.raft_drawn = true
+	raid2.chests[0].pickup(player)
+	player.global_position = deck_spot
+	for i in 3:
+		await get_tree().physics_frame
+	raid2.interact(player) # set it down on the raft
+	player.global_position = Vector3(-7.0, 0.9, 1.5)
+	for i in 10:
+		await get_tree().physics_frame
+	if raid2.phase != SketchRound.Phase.SCAVENGE or raid2._boarded_cargo().size() != 1:
+		_finish(false, "stowed cargo: phase %d cargo %d" % [raid2.phase, raid2._boarded_cargo().size()])
+		return
+	raid2.chests[1].pickup(player)
+	player.global_position = deck_spot + Vector3(0.6, 0, 0)
+	if not await _until(func(): return raid2.phase == SketchRound.Phase.ESCAPED, SketchRound.DEPARTURE_SECONDS + 3.0):
+		_finish(false, "the raft never left with the crew aboard (phase %d)" % raid2.phase)
+		return
+	if raid2.extracted_count != 2 or int((entry.airship.data["stages"] as Dictionary).get("s2", 0)) < 1:
+		_finish(false, "two-treasure clear: extracted %d, stages %s" % [raid2.extracted_count, entry.airship.data["stages"]])
+		return
 	if spots != SketchStages.chests(1) or not is_equal_approx(entry.game.island_round.full_duration, float(SketchStages.row(1)["tide"])):
 		_finish(false, "stage 2 layout or tide: %s / %s" % [spots, entry.game.island_round.full_duration])
 		return
