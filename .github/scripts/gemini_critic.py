@@ -4,10 +4,13 @@ Reads the PR diff (and CI screenshots in games/*/shots when the PR changes them)
 critique with a MERGE / FIX FIRST verdict, and posts it as a PR comment. Only the repository owner can
 trigger it, so the free quota cannot be spent by strangers.
 """
-import base64, json, os, pathlib, re, subprocess, sys, urllib.request, urllib.error
+import base64, json, os, pathlib, re, subprocess, sys, time, urllib.request, urllib.error
 
 API = "https://generativelanguage.googleapis.com/v1beta"
-MAX_DIFF = 120_000
+# About 15k tokens: enough for one milestone slice, small enough for the free per-minute token limit.
+MAX_DIFF = 60_000
+FALLBACK_MODELS = ("models/gemini-flash-latest", "models/gemini-flash-lite-latest")
+RETRY_AFTER = 5  # seconds; one retry only, so an exhausted daily quota fails fast
 RULES = """You are the strict reviewer in a three-agent team (Claude and Codex write code, you critique).
 Answer in Arabic, short. Sections:
 A) Concrete bugs or risks (file:line where possible), or "none".
@@ -39,16 +42,29 @@ def pick_models(k):
     listed = call("models?pageSize=200", k=k).get("models", [])
     names = [m["name"] for m in listed if "generateContent" in m.get("supportedGenerationMethods", [])
              and "gemini" in m["name"] and not any(x in m["name"] for x in ("tts", "image", "embedding", "live", "audio"))]
-    pro = sorted([n for n in names if "pro" in n], reverse=True)
-    flash = sorted([n for n in names if "flash" in n and "lite" not in n], reverse=True)
-    rest = [n for n in names if n not in pro + flash]
-    # Two of each family at most, so a Flash fallback is always tried when Pro is closed to the free tier.
-    return pro[:2] + flash[:2] + rest[:1]
+    # The free tier has no Pro, and preview/experimental models have tighter limits: every call to them
+    # was a wasted 429 before Flash-Lite answered. Stable Flash first, then Flash-Lite, three at most.
+    stable = [n for n in names if not any(x in n for x in ("pro", "preview", "exp", "customtools"))]
+    # The moving "-latest" alias first, then the newest versioned names (Gemini: not oldest first).
+    order = lambda xs: [n for n in xs if n.endswith("-latest")] + sorted([n for n in xs if not n.endswith("-latest")], reverse=True)
+    flash = order([n for n in stable if "flash" in n and "lite" not in n])
+    lite = order([n for n in stable if "flash-lite" in n])
+    return (flash[:2] + lite[:1]) or stable[:2]
 
 
 def main():
     pr, repo = os.environ["PR"], os.environ["GITHUB_REPOSITORY"]
     extra = os.environ.get("ASK", "").strip()
+    head = sh("gh", "pr", "view", pr, "--repo", repo, "--json", "headRefOid", "--jq", ".headRefOid").strip()
+    marker = f"<!-- gemini-critic head={head} -->"
+    # One critique per commit: asking again on the same head spends quota for the same answer.
+    # "/gemini again" forces a new one (for example with a different question).
+    # Only this workflow's own comments count, so nobody can fake the marker to block a critique (Codex P2).
+    done = sh("gh", "api", f"repos/{repo}/issues/{pr}/comments?per_page=100", "--paginate", "--jq",
+              '.[] | select(.user.login == "github-actions[bot]") | .body')
+    if marker in done and not extra.lower().startswith("/gemini again"):
+        print(f"already critiqued head {head[:7]}; skipped")
+        return 0
     diff = sh("gh", "pr", "diff", pr, "--repo", repo)[:MAX_DIFF]
     files = sh("gh", "pr", "diff", pr, "--repo", repo, "--name-only").split()
     parts = [{"text": f"{RULES}\n\nExtra request from the owner's team: {extra or 'none'}\n\nPR #{pr} diff:\n{diff}"}]
@@ -74,16 +90,24 @@ def main():
         try:
             models = pick_models(k)
         except urllib.error.HTTPError as e:
-            models, errors = [], [f"model list: HTTP {e.code}"]
-        for model in models:
-            try:
-                out = call(f"{model}:generateContent", {"contents": [{"role": "user", "parts": parts}],
-                                                        "generationConfig": {"temperature": 0.2}}, k)
-                text = "".join(p.get("text", "") for p in out["candidates"][0]["content"]["parts"])
-                text = f"**Gemini critique** ({model.split('/')[-1]})\n\n{text}"
+            # A busy model list must not cost the whole critique: fall back to the stable aliases.
+            models, errors = list(FALLBACK_MODELS), [f"model list: HTTP {e.code}"]
+        for attempt in range(2):
+            busy = False
+            for model in models:
+                try:
+                    out = call(f"{model}:generateContent", {"contents": [{"role": "user", "parts": parts}],
+                                                            "generationConfig": {"temperature": 0.2}}, k)
+                    text = "".join(p.get("text", "") for p in out["candidates"][0]["content"]["parts"])
+                    text = f"**Gemini critique** ({model.split('/')[-1]}, head {head[:7]})\n\n{text}\n\n{marker}"
+                    break
+                except (urllib.error.HTTPError, KeyError, IndexError) as e:
+                    code = getattr(e, "code", type(e).__name__)
+                    busy = busy or code in (429, 503)
+                    errors.append(f"{model.split('/')[-1]}: {code}")
+            if text is not None or not busy or attempt:
                 break
-            except (urllib.error.HTTPError, KeyError, IndexError) as e:
-                errors.append(f"{model.split('/')[-1]}: {getattr(e, 'code', type(e).__name__)}")
+            time.sleep(RETRY_AFTER)
         if text is None:
             text = "Gemini critic could not get an answer: " + "; ".join(errors or ["no usable model listed"])
     sh("gh", "pr", "comment", pr, "--repo", repo, "--body", text[:60000])
