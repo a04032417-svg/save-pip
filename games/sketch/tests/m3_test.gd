@@ -679,7 +679,8 @@ func _solo() -> void:
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true
 	raid2.chests[0].pickup(player)
-	player.global_position = deck_spot
+	# SS-F1 (Codex #9): set down from the raft's -Z edge, where the old 0.55 m drop missed the cargo area.
+	player.global_position = deck_spot + Vector3(0, 0, -1.4)
 	for i in 3:
 		await get_tree().physics_frame
 	raid2.interact(player) # set it down on the raft
@@ -691,6 +692,19 @@ func _solo() -> void:
 		return
 	raid2.chests[1].pickup(player)
 	player.global_position = deck_spot + Vector3(0.6, 0, 0)
+	# SS-F1 (Codex #15): a teammate still carrying treasure ashore holds the raft (bounded wait).
+	var mate: PlayerCharacter
+	for p: PlayerCharacter in entry.game.players_root.get_children():
+		if p.is_bot and not p.is_carrying:
+			mate = p
+	mate.global_position = Vector3(-7.0, 0.9, 1.5)
+	raid2.chests[2].pickup(mate)
+	for i in 12:
+		await get_tree().physics_frame
+	if raid2.phase != SketchRound.Phase.SCAVENGE or raid2.waiting_for != 1 or raid2.crew_wait <= 0.0:
+		_finish(false, "the raft did not wait for a carrying teammate: phase %d waiting %d wait %.2f" % [raid2.phase, raid2.waiting_for, raid2.crew_wait])
+		return
+	raid2.chests[2].drop() # the teammate puts it down: the raft may go
 	if not await _until(func(): return raid2.phase == SketchRound.Phase.ESCAPED, SketchRound.DEPARTURE_SECONDS + 3.0):
 		_finish(false, "the raft never left with the crew aboard (phase %d)" % raid2.phase)
 		return

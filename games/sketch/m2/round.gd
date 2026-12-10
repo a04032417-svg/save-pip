@@ -117,7 +117,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var cargo := _boarded_cargo()
-	waiting_for = _carriers_ashore()
+	waiting_for = _carriers_ashore() if raft_drawn else 0
 	if cargo.is_empty() or not _crew_aboard():
 		phase = Phase.SCAVENGE
 		boarding_left = 0.0
