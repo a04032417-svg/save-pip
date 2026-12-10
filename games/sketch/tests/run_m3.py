@@ -72,6 +72,9 @@ def run(godot: str, directory: Path, port: int) -> None:
         start("hub-host")
         marker("hub-listening", 5, "hub-host")
         start("hub-client")
+        marker("hub-airship-open", 15, "hub-host")
+        start("hub-late")
+        passed("hub-late", 8)
         passed("hub-client", 20)
         passed("hub-host", 5)
     finally:
