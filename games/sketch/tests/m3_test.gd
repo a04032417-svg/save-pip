@@ -259,7 +259,8 @@ func _hub_host() -> void:
 		for child in feel.pings[0].get_children():
 			if child is Label3D:
 				ping_text = child.text
-	if ping_text != "Treasure!" or SketchFeel.ping_label(entry.game, Vector3(200, 0, 200)) != "Here!":
+	var ram_label := SketchFeel.ping_label(entry.game, entry.game.ram.global_position) if entry.game.get("ram") != null else "Danger!"
+	if ping_text != "Treasure!" or SketchFeel.ping_label(entry.game, Vector3(200, 0, 200)) != "Here!" or ram_label != "Danger!":
 		_finish(false, "ping on a chest: %d markers, text %s" % [feel.pings.size(), ping_text])
 		return
 	var first_id := first.round_id

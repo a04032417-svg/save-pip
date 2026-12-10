@@ -30,6 +30,7 @@ var _pops := {} # mesh -> [seconds left, its own scale]
 var _next_ping_at := 0
 var pings: Array[Node3D] = [] # live ping markers (tests read it)
 var shakes := 0 # how many shakes started (tests read it)
+var _applied := Vector2.ZERO # the shake offset currently added on top of the camera's own bob
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -47,6 +48,8 @@ func _process(delta: float) -> void:
 	if not raid:
 		_last.clear()
 		_anim.clear()
+		_shake_left = 0.0
+		_update_shake(delta) # removes any shake left on the camera when a raid ends mid-shake
 		return
 	var me := game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	if me != null:
@@ -86,19 +89,24 @@ func shake(strength: float) -> void:
 	_shake_left = SHAKE_SECONDS
 	_shake_strength = maxf(_shake_strength if _shake_left > 0.0 else 0.0, strength)
 
+## The shake is composed with the camera's own offsets (the walking bob in player.gd animates them too,
+## Codex P2 on #40): last frame's shake is taken off before this frame's is added.
 func _update_shake(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
+		_applied = Vector2.ZERO
 		return
+	cam.h_offset -= _applied.x
+	cam.v_offset -= _applied.y
+	_applied = Vector2.ZERO
 	if _shake_left <= 0.0:
-		cam.h_offset = 0.0
-		cam.v_offset = 0.0
 		return
 	_shake_left = maxf(0.0, _shake_left - delta)
 	var fade := _shake_left / SHAKE_SECONDS
 	var amp := _shake_strength * fade * fade
-	cam.h_offset = randf_range(-amp, amp)
-	cam.v_offset = randf_range(-amp, amp) * 0.7
+	_applied = Vector2(randf_range(-amp, amp), randf_range(-amp, amp) * 0.7)
+	cam.h_offset += _applied.x
+	cam.v_offset += _applied.y
 
 ## A 60 ms freeze on a real hit, solo only, at most once a second.
 func hitstop() -> void:
@@ -236,8 +244,8 @@ static func snap_target(game: Node3D, from: Vector3, ground: Vector3) -> Vector3
 	var things: Array[Node3D] = []
 	var round: SketchRound = game.get("island_round")
 	if round != null:
-		for chest: TreasureChest in round.chests:
-			if not chest.is_extracted:
+		for chest in round.chests:
+			if is_instance_valid(chest) and not chest.is_extracted:
 				things.append(chest)
 	for name: String in ["bees", "extra_bees", "ram", "ghost", "frog"]:
 		var monster: Variant = game.get(name)
@@ -258,8 +266,8 @@ static func ping_label(game: Node3D, at: Vector3) -> String:
 		return "Here!"
 	var round: SketchRound = game.get("island_round")
 	if round != null:
-		for chest: TreasureChest in round.chests:
-			if not chest.is_extracted and chest.global_position.distance_to(at) <= 2.5:
+		for chest in round.chests:
+			if is_instance_valid(chest) and not chest.is_extracted and chest.global_position.distance_to(at) <= 2.5:
 				return "Treasure!"
 	for name: String in ["bees", "extra_bees", "ram", "ghost", "frog"]:
 		var monster: Variant = game.get(name)
