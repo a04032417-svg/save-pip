@@ -280,8 +280,8 @@ func _build_wardrobe(shelf: Dictionary) -> void:
 # --- crew --------------------------------------------------------------------------------------
 
 func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int) -> void:
+	# Roster order, exactly as the side-panel menu lists it, so "Player 2" is the same person on both (Codex P2).
 	var ids := seats.keys()
-	ids.sort()
 	_summary["crew"] = ids.size()
 	for i in ids.size():
 		var id: int = ids[i]

@@ -28,6 +28,9 @@ func _fresh_ship(deck: SketchDeck) -> void:
 	_check(s["built"].is_empty() and s["crates"] == 0 and s["lit_trims"].is_empty(), "a fresh airship shows nothing built, no crates and no lit trims")
 	_check(s["crew"] == 2 and deck.get_node("Crew").get_children().filter(func(n): return n.name.begins_with("Crew_")).size() == 2, "one avatar per seat")
 	_check(s["unlocked_islands"] == ["sunbreak_cove"], "only the first island is open on the map")
+	deck.refresh({}, {1: true, 900: true, 100: false}, {}, "sunbreak_cove", 1)
+	var labels := deck.get_node("Crew").get_children().filter(func(n): return n is Label3D).map(func(n): return n.text)
+	_check(labels == ["Host (you)\nready", "Player 2\nready", "Player 3\nwaiting"], "deck numbers players in roster order, like the menu: %s" % [labels])
 
 func _lived_in_ship(deck: SketchDeck) -> void:
 	var view := {"salvage": 35, "upgrades": ["extra_bridge", "lantern_oil"], "trophies": {"Sun Coin": 3, "River Jade": 2, "Hive Idol": 1}}
