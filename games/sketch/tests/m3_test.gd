@@ -700,6 +700,17 @@ func _solo() -> void:
 	if spots != SketchStages.chests(1) or not is_equal_approx(entry.game.island_round.full_duration, float(SketchStages.row(1)["tide"])):
 		_finish(false, "stage 2 layout or tide: %s / %s" % [spots, entry.game.island_round.full_duration])
 		return
+	# SS-F3a: the web portal heard every raid start and end (Playgama Bridge lifecycle messages).
+	for i in 3:
+		await get_tree().process_frame
+	var portal_log: Array = get_node("/root/Portal").sent
+	for message: String in ["gameplay_started", "level_started", "level_completed", "gameplay_stopped"]:
+		if not portal_log.has(message):
+			_finish(false, "portal message %s missing: %s" % [message, portal_log])
+			return
+	if portal_log.count("gameplay_started") < 3 or portal_log.count("gameplay_started") != portal_log.count("gameplay_stopped"):
+		_finish(false, "portal raid starts/stops do not pair up: %s" % [portal_log])
+		return
 	Lobby.leave()
 	await get_tree().process_frame
 	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null, "solo: raid, settle, airship, raid again, leave")
