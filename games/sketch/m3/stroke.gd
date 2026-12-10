@@ -15,6 +15,8 @@ const BRIDGE_SPAN := Vector2(2.0, 9.0)
 const BRIDGE_MAX_RISE := 0.8
 const RAMP_RISE := Vector2(0.6, 2.6)
 const RAMP_RUN := Vector2(1.5, 6.0)
+## Stay under the player's default 45 degree floor_max_angle so the ramp is walkable, not a wall.
+const RAMP_MAX_SLOPE_DEG := 40.0
 const BELOW_START := 0.6
 
 ## Where a cursor sample lands while drawing. Hits that fall into a gap (walls or the canyon floor
@@ -107,6 +109,8 @@ static func classify(points: PackedVector3Array, tags: Dictionary) -> Dictionary
 			return _reject("bridge span out of range")
 		return {"kind": "bridge", "start": start, "end": end}
 	if rise >= RAMP_RISE.x and rise <= RAMP_RISE.y and run >= RAMP_RUN.x and run <= RAMP_RUN.y:
+		if rad_to_deg(atan2(rise, run)) > RAMP_MAX_SLOPE_DEG:
+			return _reject("ramp is too steep to walk")
 		var low := start if start.y < end.y else end
 		var high := end if start.y < end.y else start
 		return {"kind": "ramp", "low": low, "high": high}

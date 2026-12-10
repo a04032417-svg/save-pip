@@ -38,6 +38,8 @@ func _unit_checks() -> void:
 	_check(StrokeShape.classify(_line(Vector3(-3, 0, 0), Vector3(3, 0, 0), 8), floor_tags).kind == "", "flat line without a gap is rejected")
 	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 1.2, 3), 8), floor_tags).kind == "ramp", "rising line onto a ledge is a ramp")
 	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 3.5, 3), 8), floor_tags).kind == "", "ledge too high for a ramp is rejected")
+	var steep := StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 2.6, 1.5), 8), floor_tags)
+	_check(steep.kind == "" and steep.reason == "ramp is too steep to walk", "ramp steeper than the walkable floor angle is rejected")
 	_check(StrokeShape.classify(_line(Vector3(-6, 0, 0), Vector3(6, 0, 0), 8), gap_tags).kind == "", "bridge longer than the span limit is rejected")
 	_check(StrokeShape.classify(_circle(Vector3.ZERO, 1.2, 16), floor_tags).kind == "shield", "round loop is a shield")
 	var squashed := PackedVector3Array()
