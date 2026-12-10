@@ -41,7 +41,9 @@ def pick_models(k):
              and "gemini" in m["name"] and not any(x in m["name"] for x in ("tts", "image", "embedding", "live", "audio"))]
     pro = sorted([n for n in names if "pro" in n], reverse=True)
     flash = sorted([n for n in names if "flash" in n and "lite" not in n], reverse=True)
-    return pro + flash + [n for n in names if n not in pro + flash]
+    rest = [n for n in names if n not in pro + flash]
+    # Two of each family at most, so a Flash fallback is always tried when Pro is closed to the free tier.
+    return pro[:2] + flash[:2] + rest[:1]
 
 
 def main():
@@ -50,9 +52,17 @@ def main():
     diff = sh("gh", "pr", "diff", pr, "--repo", repo)[:MAX_DIFF]
     files = sh("gh", "pr", "diff", pr, "--repo", repo, "--name-only").split()
     parts = [{"text": f"{RULES}\n\nExtra request from the owner's team: {extra or 'none'}\n\nPR #{pr} diff:\n{diff}"}]
+    root = pathlib.Path(os.environ.get("PR_DIR", ".")).resolve()
     for f in files:
-        p = pathlib.Path(os.environ.get("PR_DIR", ".")) / f
-        if p.suffix.lower() in (".png", ".jpg", ".jpeg") and p.exists() and p.stat().st_size < 4_000_000:
+        p = (root / f)
+        # Never follow a symlink or leave the PR checkout: a crafted "screenshot" could point at
+        # /proc/self/environ and leak the token or the key (Codex P1).
+        if p.is_symlink():
+            continue
+        p = p.resolve()
+        if root not in p.parents or not p.is_file():
+            continue
+        if p.suffix.lower() in (".png", ".jpg", ".jpeg") and p.stat().st_size < 4_000_000:
             mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
             parts.append({"text": f"Screenshot: {f}"})
             parts.append({"inline_data": {"mime_type": mime, "data": base64.b64encode(p.read_bytes()).decode()}})
@@ -65,7 +75,7 @@ def main():
             models = pick_models(k)
         except urllib.error.HTTPError as e:
             models, errors = [], [f"model list: HTTP {e.code}"]
-        for model in models[:4]:
+        for model in models:
             try:
                 out = call(f"{model}:generateContent", {"contents": [{"role": "user", "parts": parts}],
                                                         "generationConfig": {"temperature": 0.2}}, k)
