@@ -53,15 +53,29 @@ jobs:
             capture_mode=--m3-shots
           fi
           mkdir -p "$RUNNER_TEMP/sketch-m2-shots"
+          set +e
           timeout -k 5 300 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT_BIN" \
             --path games/sketch --audio-driver Dummy --rendering-method forward_plus --rendering-driver vulkan --resolution 1280x720 \
-            -- "$capture_mode" "$RUNNER_TEMP/sketch-m2-shots" 2>&1 | tee "$RUNNER_TEMP/sketch-render.log"
-          if grep -E 'SHADER ERROR|SCRIPT ERROR' "$RUNNER_TEMP/sketch-render.log"; then
-            exit 1
-          fi
+            -- "$capture_mode" "$RUNNER_TEMP/sketch-m2-shots" > "$RUNNER_TEMP/sketch-render.log" 2>&1
+          renderer_exit=$?
+          set -e
+          errors=$(awk '/SHADER ERROR|SCRIPT ERROR|M3 gameplay view|Could not save/ { print; if (++n == 4) exit }' "$RUNNER_TEMP/sketch-render.log")
+          captured=$(grep -cF '[SKETCH_SHOT]' "$RUNNER_TEMP/sketch-render.log" || true)
+          jq -n --arg mode "$capture_mode" --argjson renderer_exit "$renderer_exit" \
+            --argjson captured "$captured" --arg errors "$errors" \
+            '{mode: $mode, renderer_exit: $renderer_exit, captured: $captured, errors: $errors}' \
+            > "$RUNNER_TEMP/sketch-render-result.json"
+          test "$renderer_exit" -eq 0 && test -z "$errors"
           for shot in gameplay-gap island-overview character-closeup; do
             test -s "$RUNNER_TEMP/sketch-m2-shots/$shot.png"
           done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sketch-render-result
+          path: ${{ runner.temp }}/sketch-render-result.json
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
