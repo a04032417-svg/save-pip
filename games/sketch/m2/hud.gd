@@ -41,6 +41,7 @@ func _ready() -> void:
 	_key_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fill_keys()
 	keys = _panel(Vector2.ZERO, _key_row)
+	keys.add_to_group("hidden_by_menu") # the pause menu lists every key; the bar would sit under it (Gemini on #44)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 

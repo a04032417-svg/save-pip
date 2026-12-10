@@ -20,10 +20,17 @@ var _settings: SketchSettingsPanel
 ## play input (move, draw, grab, ping) reads it, so an online raid keeps running for others but the
 ## player's own keys do nothing behind the menu.
 static var menu_open := false
+var _dim: ColorRect
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Paused = a modal: the island dims behind the menu (Gemini visual gate on #44).
+	_dim = ColorRect.new()
+	_dim.color = Color(0.02, 0.05, 0.08, 0.5)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim.visible = false
+	add_child(_dim)
 	pause_panel = _panel()
 	var column := pause_panel.get_child(0) as VBoxContainer
 	_heading(column, "Paused")
@@ -36,7 +43,8 @@ func _ready() -> void:
 	how.name = "HowTo"
 	how.text = SketchSettings.HOW_TO
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	how.add_theme_font_size_override("font_size", 13)
+	how.add_theme_font_size_override("font_size", 12)
+	how.add_theme_constant_override("line_spacing", -1)
 	column.add_child(how)
 	# SS-F4b (owner #55): leaving loses this raid's loot, so it asks first.
 	var leave := _button(column, "Leave the raid", func():
@@ -79,7 +87,8 @@ static func is_solo() -> bool:
 
 func set_paused(value: bool) -> void:
 	pause_panel.visible = value
-	menu_open = value or is_instance_valid(_settings)
+	_dim.visible = value
+	_set_menu_open(value or is_instance_valid(_settings))
 	if not value and _leave_confirm != null:
 		_leave_confirm.visible = false
 	if _restart_button != null:
@@ -180,9 +189,17 @@ func _open_settings() -> void:
 	_settings = SketchSettingsPanel.new()
 	_settings.closed.connect(func():
 		_settings = null
-		menu_open = pause_panel.visible)
+		_set_menu_open(pause_panel.visible))
 	add_child(_settings)
-	menu_open = true
+	_set_menu_open(true)
+
+## The flag local input reads, plus the HUD pieces that would sit half-covered under the menu
+## (the key bar and the lesson pill, group "hidden_by_menu") — hidden while it is open.
+func _set_menu_open(value: bool) -> void:
+	menu_open = value
+	for node in get_tree().get_nodes_in_group("hidden_by_menu"):
+		if node is CanvasItem or node is CanvasLayer:
+			node.visible = not value
 
 func _raid_again() -> void:
 	var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null

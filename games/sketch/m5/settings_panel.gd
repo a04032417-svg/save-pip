@@ -15,6 +15,11 @@ var _note: Label
 func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# A dimmed backdrop makes it a modal: the title card behind stays readable as context, not clickable (Gemini on #44).
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.05, 0.08, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
@@ -26,16 +31,31 @@ func _ready() -> void:
 		style.set_content_margin(side, 16)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
+	# Title on top, buttons on the bottom, only the middle scrolls: Close is always in view (Gemini on #44).
+	var view := get_viewport().get_visible_rect().size
+	var wide := view.x >= 860.0 # two columns (sound + picture | keys) when there is room, one scrolling column on phones
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	panel.add_child(outer)
+	_heading(outer, "Settings", 24)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(minf(420.0, get_viewport().get_visible_rect().size.x - 40.0),
-		minf(560.0, get_viewport().get_visible_rect().size.y - 60.0))
+	scroll.custom_minimum_size = Vector2(minf(780.0 if wide else 420.0, view.x - 40.0), minf(370.0 if wide else 440.0, view.y - 190.0))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
+	outer.add_child(scroll)
+	var body: BoxContainer = HBoxContainer.new() if wide else VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 24 if wide else 8)
+	scroll.add_child(body)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 8)
-	scroll.add_child(column)
-	_heading(column, "Settings", 24)
+	body.add_child(column)
+	var keys_column := column
+	if wide:
+		keys_column = VBoxContainer.new()
+		keys_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		keys_column.add_theme_constant_override("separation", 8)
+		body.add_child(keys_column)
 
 	_heading(column, "Volume", 17)
 	for bus: String in SketchPrefs.BUSES:
@@ -64,10 +84,11 @@ func _ready() -> void:
 	column.add_child(quality_row)
 	_fullscreen = _button(column, "", _toggle_fullscreen)
 
-	_heading(column, "Keys", 17)
+	_heading(keys_column, "Keys", 17)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 4)
 	for action: String in SketchPrefs.REBINDABLE:
 		if not InputMap.has_action(action):
 			continue
@@ -77,8 +98,8 @@ func _ready() -> void:
 		key.name = "Key_" + action
 		key.custom_minimum_size.x = 120
 		_key_buttons[action] = key
-	column.add_child(grid)
-	_note = _text(column, "")
+	keys_column.add_child(grid)
+	_note = _text(outer, "")
 	_note.add_theme_color_override("font_color", Color("#ffcf8a"))
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var bottom := HBoxContainer.new()
@@ -87,7 +108,7 @@ func _ready() -> void:
 		_note.text = "Keys are back to the defaults."
 		_refresh()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(bottom, "Close", close).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_child(bottom)
+	outer.add_child(bottom)
 	_refresh()
 
 func close() -> void:
