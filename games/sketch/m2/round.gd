@@ -230,6 +230,7 @@ func _reset_round() -> void:
 	game.bees.reset_swarm(island.bee_spawn)
 	if game.ram != null:
 		game.ram.reset_ram(SketchIsland.RAM_SPAWN)
+	game.reset_m3_monsters()
 	raft_drawn = false
 	extracted_count = 0
 	extracted_loot = ""

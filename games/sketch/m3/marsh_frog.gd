@@ -50,6 +50,16 @@ func _ready() -> void:
 	add_child(sync)
 	sync_position = global_position
 
+func reset_for_replay(spawn: Vector3) -> void:
+	global_position = spawn
+	sync_position = spawn
+	state = State.IDLE
+	timer = 0.0
+	inflate_left = 0.0
+	aim_dir = Vector3.ZERO
+	_target = null
+	_tongue_left = 0.0
+
 func _build_visuals() -> void:
 	# Orange skin so the frog stands apart from the marsh grass (M3 visual gate).
 	var skin := M3Look.toon(Color("#ef7f2a"))

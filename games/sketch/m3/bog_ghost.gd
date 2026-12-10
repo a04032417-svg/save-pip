@@ -42,6 +42,13 @@ func _ready() -> void:
 	add_child(sync)
 	sync_position = global_position
 
+func reset_for_replay(spawn: Vector3) -> void:
+	global_position = spawn
+	sync_position = spawn
+	state = State.IDLE
+	timer = 0.0
+	lunge_dir = Vector3.ZERO
+
 func _build_visuals() -> void:
 	var mat := M3Look.spirit(Color(0.62, 0.93, 0.84, 0.5), Color(0.75, 1.0, 0.92), 1.8)
 	_body = MeshInstance3D.new()
