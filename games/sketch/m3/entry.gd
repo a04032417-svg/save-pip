@@ -64,6 +64,12 @@ func prepare_round() -> void:
 	add_child(game)
 	if sound != null:
 		sound.game = game
+	# SS-M5.1: first-minute lessons until this device has finished (or skipped) them once.
+	if Net.lobby_enabled and game.island_round != null and not SketchTutorial.lessons_done():
+		var lessons := SketchTutorial.new()
+		lessons.name = "Tutorial"
+		lessons.game = game
+		game.add_child(lessons)
 	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
 		game.island_round.extracted.connect(settle)
 		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))

@@ -574,6 +574,15 @@ func _solo() -> void:
 		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
+	# First-minute lessons: the bridge tip shows first and moves on once a bridge stands.
+	var lessons := entry.game.get_node_or_null("Tutorial") as SketchTutorial
+	if lessons == null or lessons.step != "bridge" or not lessons.banner.visible:
+		_finish(false, "no bridge lesson at the start of the first raid")
+		return
+	entry.game.chalk.request_bridge(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
+	if not await _until(func(): return lessons.step == "waiting" and not lessons.banner.visible, SYNC_WAIT):
+		_finish(false, "the bridge lesson did not end after a bridge (step %s)" % lessons.step)
+		return
 	# Pause really stops a solo raid; Esc opens it, Resume closes it.
 	var esc := InputEventAction.new()
 	esc.action = "ui_cancel"
@@ -597,6 +606,9 @@ func _solo() -> void:
 	if not card.card.visible or not card.card_title.text.begins_with("Escaped") or not card.card_body.text.contains("Sun Coin") \
 			or not card.card_body.text.contains("+10") or not card.card_buttons.visible:
 		_finish(false, "end-of-raid card: %s / %s" % [card.card_title.text, card.card_body.text])
+		return
+	if not SketchTutorial.lessons_done():
+		_finish(false, "a finished raid did not end the lessons")
 		return
 	# Raid again on the same island, then escape again and take the airship button.
 	(card.card_buttons.get_child(1) as Button).pressed.emit()
