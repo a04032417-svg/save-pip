@@ -43,6 +43,10 @@ func _run() -> void:
 			await _hub_client()
 		"hub-late":
 			await _hub_late()
+		"race-host":
+			await _race_host()
+		"race-client":
+			await _race_client()
 		"overflow":
 			Lobby.join("127.0.0.1:%d" % port)
 			var rejected := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT)
@@ -330,6 +334,9 @@ func _hub_host() -> void:
 	await _until(func(): return entry.game == null, SYNC_WAIT)
 	for i in 3:
 		await get_tree().process_frame
+	# Stay up until the client has seen the airship: quitting first would turn its last check into a
+	# host-loss under packet loss, where the reliable return-to-hub notice can still be in flight.
+	await _until(func(): return _marked("hub-client-back"), LOBBY_WAIT)
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
@@ -411,6 +418,8 @@ func _hub_client() -> void:
 		return
 	_mark("hub-client-raid2")
 	var back := await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2)
+	if back:
+		_mark("hub-client-back")
 	_finish(back, "two raids from one airship")
 
 ## The real lobby menu, driven through its buttons (headless runs do not create it on their own).
@@ -432,3 +441,88 @@ func _hub_late() -> void:
 	_mark("hub-late-done")
 	Lobby.leave()
 	_finish(ok, "boarded the airship between raids")
+
+
+## SS-M4: a purchase races a disconnect and a second buyer. The workbench must spend once, never go
+## negative, keep the room alive on the airship, and match what is on disk.
+func _race_host() -> void:
+	Lobby.host(port)
+	Lobby.set_ready(true)
+	_mark("race-listening")
+	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), LOBBY_WAIT * 3):
+		_finish(false, "client never readied for the race raid")
+		return
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and _marked("race-client-raid"), LOBBY_WAIT):
+		_finish(false, "race raid did not start")
+		return
+	entry.game.island_round.escape_with(PackedStringArray(["Sun Coin", "River Jade"]))
+	if int(entry.airship.data["salvage"]) != 20:
+		_finish(false, "race raid settled to %s" % entry.airship.data["salvage"])
+		return
+	Lobby.return_to_hub()
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and _marked("race-client-airship"), SYNC_WAIT * 2):
+		_finish(false, "race room did not reach the airship")
+		return
+	var guest := -1
+	for id: int in Lobby.seats:
+		if id != 1:
+			guest = id
+	if Lobby.trims.get(guest, "") != "sun_trim":
+		_finish(false, "client trim was not recorded before the race: %s" % Lobby.trims)
+		return
+	_mark("race-go")
+	# Both the host and the departing client ask for the same 20-salvage plank.
+	Lobby.request_upgrade("extra_bridge")
+	if not await _until(func(): return not Lobby.seats.has(guest), LOBBY_WAIT):
+		_finish(false, "the departed client still holds a seat")
+		return
+	for i in 20:
+		await get_tree().process_frame
+	var data: Dictionary = entry.airship.data
+	var disk := SketchSave.new(entry.airship.path)
+	disk.load_save()
+	if data["upgrades"] != ["extra_bridge"] or int(data["salvage"]) != 0:
+		_finish(false, "plank spent wrongly: %s salvage %s" % [data["upgrades"], data["salvage"]])
+		return
+	if disk.data["upgrades"] != ["extra_bridge"] or int(disk.data["salvage"]) != 0:
+		_finish(false, "disk disagrees with memory: %s salvage %s" % [disk.data["upgrades"], disk.data["salvage"]])
+		return
+	if Lobby.state != Lobby.State.HUB or Lobby.trims.has(guest) or Lobby.seats.size() != 1:
+		_finish(false, "room after the departure: state %d trims %s seats %s" % [Lobby.state, Lobby.trims, Lobby.seats])
+		return
+	# The host can raid again alone, with the plank applied.
+	Lobby.set_ready(true)
+	if not Lobby.can_start():
+		_finish(false, "the host could not ready alone on the airship")
+		return
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
+		_finish(false, "solo raid did not start after the departure")
+		return
+	_finish(entry.game.chalk.max_bridges == ChalkSystem.MAX_BRIDGES + 1, "one plank spent once, room alive after the departure, solo raid started")
+
+func _race_client() -> void:
+	Lobby.join("127.0.0.1:%d" % port)
+	if not await _until(func(): return Lobby.state == Lobby.State.WAITING, LOBBY_WAIT):
+		_finish(false, "could not join the race room")
+		return
+	Lobby.set_ready(true)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
+		_finish(false, "client race raid did not start")
+		return
+	_mark("race-client-raid")
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and int(Lobby.airship.get("salvage", -1)) == 20, SYNC_WAIT * 2):
+		_finish(false, "client never saw the settled airship")
+		return
+	Lobby.choose_trim("sun_trim")
+	if not await _until(func(): return Lobby.trims.get(Net.my_id(), "") == "sun_trim", SYNC_WAIT * 2):
+		_finish(false, "client trim never confirmed: %s" % Lobby.trims)
+		return
+	_mark("race-client-airship")
+	if not await _until(func(): return _marked("race-go"), SYNC_WAIT * 2):
+		_finish(false, "race was never started")
+		return
+	Lobby.request_upgrade("extra_bridge")
+	Lobby.leave()
+	_finish(Lobby.state == Lobby.State.OFFLINE, "asked for the plank and left in the same frame")

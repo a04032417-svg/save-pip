@@ -134,6 +134,13 @@ func _workbench() -> void:
 	var again := SketchSave.new(s.path)
 	again.load_save()
 	_check(again.data["upgrades"] == ["extra_bridge"] and int(again.data["salvage"]) == 5, "the purchase survives a restart")
+	# Two buyers with salvage for one purchase: the first spends, the second is refused, nothing goes negative.
+	var rush := _store("bench_rush")
+	rush.load_save()
+	rush.settle(SketchSave.new_round_id(), 30, {})
+	_check(rush.buy("lantern_oil") == "" and int(rush.data["salvage"]) == 0, "the first buyer spends the salvage")
+	_check(rush.buy("extra_bridge") == "needs 20 salvage" and int(rush.data["salvage"]) == 0, "the second buyer is refused, salvage stays at zero")
+	_check(rush.data["upgrades"] == ["lantern_oil"], "only the first purchase is recorded")
 	var future := _store("bench_future")
 	var f := FileAccess.open(future.path, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"schema": SketchSave.SCHEMA + 1, "salvage": 500}))

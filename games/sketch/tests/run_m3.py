@@ -78,7 +78,15 @@ def run(godot: str, directory: Path, port: int) -> None:
         start("hub-late", hub_port)
         passed("hub-late", 8)
         passed("hub-client", 20)
-        passed("hub-host", 5)
+        passed("hub-host", 10)
+
+        # SS-M4: a purchase races a disconnect and a second buyer. Again its own port.
+        race_port = port + 3
+        start("race-host", race_port)
+        marker("race-listening", 5, "race-host")
+        start("race-client", race_port)
+        passed("race-client", 20)
+        passed("race-host", 10)
     finally:
         for process in processes.values():
             if process.poll() is None:
