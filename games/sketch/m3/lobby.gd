@@ -256,6 +256,11 @@ func return_to_hub() -> void:
 	for id in seats:
 		seats[id] = false
 	state = State.HUB
+	# SS-M5.2: after clearing a stage the map table moves on to the next uncleared open stage.
+	var best: Dictionary = airship.get("stages", {})
+	if int(best.get(SketchStages.row(stage)["id"], 0)) > 0:
+		stage = SketchStages.next_stage(best, airship.get("upgrades", []))
+		island = SketchStages.row(stage)["island"]
 	_publish_room()
 
 ## Ask the host to build a workbench upgrade. Only on the airship, between raids.

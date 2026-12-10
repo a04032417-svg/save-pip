@@ -634,6 +634,9 @@ func _solo() -> void:
 	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 3, SYNC_WAIT):
 		_finish(false, "solo room did not reach the airship deck")
 		return
+	if Lobby.stage != 1:
+		_finish(false, "the map table did not move on to stage 2 after clearing stage 1 (stage %d)" % Lobby.stage)
+		return
 	# Stage 2 is open now; stage 3 is not (stage 2 not cleared); stage 4 needs the plank.
 	if Lobby.choose_stage(2) or Lobby.choose_stage(3) or not Lobby.choose_stage(1) or Lobby.stage != 1:
 		_finish(false, "stage choice on the map table: stage %d" % Lobby.stage)

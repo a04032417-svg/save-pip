@@ -228,7 +228,7 @@ func _build_workbench(owned: Array, salvage: int) -> void:
 		var column := i % 3
 		var level := i / 3
 		_box(_props, Vector3(0.46, 0.42, 0.46), Vector3(BENCH_X - 0.5 + column * 0.5, 0.21 + level * 0.43, STATION_Z + 1.35 + (level % 2) * 0.05), PLANK_DARK.lerp(PLANK, 0.3 * float(level)), 0.1 * float(i))
-	_label(_props, "Salvage %d" % salvage, Vector3(BENCH_X - 1.2, 0.95, STATION_Z + 1.9), 0.34)
+	_label(_props, "Salvage %d" % salvage, Vector3(BENCH_X - 0.7, 0.95, STATION_Z + 1.9), 0.34)
 
 func _upgrade_prop(slot: Node3D, id: String) -> void:
 	match id:
@@ -364,7 +364,7 @@ func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int, heroes: Dicti
 		if id == my_id:
 			who += " (you)"
 		var status := "ready" if seats[id] else "waiting"
-		if id == 0: # the title screen: just you and your adventurer
+		if id == 0 or (SketchRaidOverlay.is_solo() and id == my_id): # the title or a solo airship: you and your adventurer
 			who = "You"
 			status = SketchSettings.HEROES[int(heroes.get(id, 0))]
 		var tag := _label(_crew, "%s\n%s" % [who, status], avatar.position + Vector3(0, 0.1, 0.95), 0.26)
