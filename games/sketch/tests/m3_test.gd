@@ -550,17 +550,18 @@ func _race_client() -> void:
 ## SS-M5: solo play (the web build's only mode) runs the full loop with no network: three bots fill the
 ## room, extraction settles to the save, the room returns to the airship deck, and a second raid starts.
 func _solo() -> void:
-	Lobby.play_solo()
-	if Lobby.state != Lobby.State.WAITING or Lobby.seats != {1: true} or not Lobby.can_start():
-		_finish(false, "solo room not ready: state %d seats %s" % [Lobby.state, Lobby.seats])
-		return
-	await get_tree().process_frame
-	if entry.deck == null or entry.deck.summary().get("crew", 0) != 1:
-		_finish(false, "solo lobby has no deck")
-		return
-	Lobby.start_round()
+	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
+	Lobby.start_solo_raid(2)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
-		_finish(false, "solo raid did not start with three bots")
+		_finish(false, "solo raid did not start with three bots: state %d seats %s" % [Lobby.state, Lobby.seats])
+		return
+	var slots := []
+	for p: PlayerCharacter in entry.game.players_root.get_children():
+		slots.append(p.visual_slot)
+	var me := entry.game.players_root.get_node("Player_1") as PlayerCharacter
+	slots.sort()
+	if Lobby.island != SketchIslands.DEFAULT or me.visual_slot != 2 or slots != [0, 1, 2, 3]:
+		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
 	first.escape_with(PackedStringArray(["Sun Coin"]))
@@ -571,10 +572,18 @@ func _solo() -> void:
 	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 1, SYNC_WAIT):
 		_finish(false, "solo room did not reach the airship deck")
 		return
+	Lobby._record_hero(1, 7) # out of range: refused
+	Lobby.choose_hero(0)
+	if Lobby.heroes != {1: 0}:
+		_finish(false, "hero change between raids: %s" % Lobby.heroes)
+		return
 	Lobby.set_ready(true)
 	Lobby.start_round()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != first, SYNC_WAIT):
 		_finish(false, "second solo raid did not start")
+		return
+	if (entry.game.players_root.get_node("Player_1") as PlayerCharacter).visual_slot != 0:
+		_finish(false, "the new hero was not used in raid 2")
 		return
 	Lobby.leave()
 	await get_tree().process_frame

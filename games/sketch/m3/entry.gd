@@ -31,6 +31,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		menu = MENU.new()
 		add_child(menu)
+		_update_lobby.call_deferred() # show the title deck at once
 	# SS-M5 CI smoke test: the web page opened with ?smoke starts a solo raid by itself and reports
 	# in the browser console, so a headless browser can check the real export.
 	var query := str(JavaScriptBridge.eval("location.search", true)) if OS.has_feature("web") else ""
@@ -127,11 +128,18 @@ func _update_lobby() -> void:
 
 ## The deck exists exactly while the room gathers, and always mirrors the room and the save.
 func _sync_deck() -> void:
-	if Lobby.is_gathering():
+	# The title screen (SS-M5.1) stands on the same deck: your own airship save and your adventurer.
+	var title := Lobby.state == Lobby.State.OFFLINE and menu != null
+	if Lobby.is_gathering() or title:
 		if deck == null:
 			deck = SketchDeck.new()
 			add_child(deck)
-		deck.refresh(Lobby.airship, Lobby.seats, Lobby.trims, Lobby.island, Net.my_id())
+		if title:
+			if airship.load_note.is_empty() and airship.data == SketchSave.defaults():
+				airship.load_save()
+			deck.refresh(airship.snapshot(), {0: false}, {}, SketchIslands.DEFAULT, 0, {0: SketchSettings.hero()})
+		else:
+			deck.refresh(Lobby.airship, Lobby.seats, Lobby.trims, Lobby.island, Net.my_id(), Lobby.heroes)
 	elif deck != null:
 		remove_child(deck)
 		deck.free()

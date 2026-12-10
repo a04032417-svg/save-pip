@@ -115,7 +115,9 @@ func _spawn_player_entity(peer_id: int, is_bot: bool) -> PlayerCharacter:
 	var spawn_pos: Vector3 = level.bot_spawn if is_bot else level.left_ledge_spawn
 	var slot := 0
 	if Net.island_mode:
-		slot = _available_visual_slot()
+		slot = int(Lobby.heroes.get(peer_id, -1)) if Net.lobby_enabled and not is_bot else -1
+		if slot < 0:
+			slot = _available_visual_slot()
 		if is_bot and peer_id == 9002:
 			spawn_pos += Vector3(-1.9, 0, 1.0)
 	var p: PlayerCharacter = player_spawner.spawn({
@@ -157,6 +159,9 @@ func _available_visual_slot() -> int:
 	var taken: Array[int] = []
 	for player in players_root.get_children():
 		taken.append(player.visual_slot)
+	if Net.lobby_enabled:
+		for hero in Lobby.heroes.values(): # a chosen hero is never handed to a bot or another player
+			taken.append(int(hero))
 	for i in 4:
 		if i not in taken:
 			return i

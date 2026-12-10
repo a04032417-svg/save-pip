@@ -24,6 +24,8 @@ var airship: Dictionary = {}
 var island := SketchIslands.DEFAULT
 ## peer id -> wardrobe trim id, validated by the host against the shared trophy shelf.
 var trims: Dictionary = {}
+## Seat -> chosen hero (0..3, SketchSettings.HEROES). Host-validated: two players never share a hero.
+var heroes: Dictionary = {}
 var message := ""
 var _authenticating: Dictionary = {}
 var _loading: Dictionary = {}
@@ -65,6 +67,7 @@ func host(port: int) -> void:
 		_return_to_lobby("Could not host on that port.")
 		return
 	seats = {1: false}
+	heroes = {1: SketchSettings.hero()}
 	state = State.WAITING
 	_set_message("Hosting on port %d." % port)
 
@@ -119,6 +122,7 @@ func _return_to_lobby(reason: String) -> void:
 	airship.clear()
 	island = SketchIslands.DEFAULT
 	trims.clear()
+	heroes.clear()
 	_authenticating.clear()
 	_loading.clear()
 	_deadline = 0
@@ -198,6 +202,7 @@ func _peer_joined(id: int) -> void:
 func _peer_left(id: int) -> void:
 	if Net.is_server_active() and seats.erase(id):
 		trims.erase(id)
+		heroes.erase(id)
 		_loading.erase(id)
 		_publish_room()
 		_finish_start_if_loaded()
@@ -311,6 +316,37 @@ func choose_island(id: String) -> bool:
 	return true
 
 ## Wear an earned trim on the next raid ("" for none). Only while gathering.
+## SS-M5.1: pick the adventurer you play (between raids or before the first one).
+func choose_hero(hero: int) -> void:
+	if not is_gathering():
+		return
+	if Net.is_server_active():
+		_record_hero(1, hero)
+	else:
+		_ask_hero.rpc_id(1, hero)
+
+@rpc("any_peer", "reliable")
+func _ask_hero(hero: int) -> void:
+	if Net.is_server_active():
+		_record_hero(multiplayer.get_remote_sender_id(), hero)
+
+func _record_hero(id: int, hero: int) -> void:
+	if not is_gathering() or not seats.has(id) or hero < 0 or hero >= SketchSettings.HEROES.size():
+		return
+	for other: int in heroes:
+		if other != id and int(heroes[other]) == hero:
+			return # taken by a friend
+	heroes[id] = hero
+	_publish_room()
+
+## SS-M5.1 title screen: one click from the title into Sunbreak Cove with three bots.
+func start_solo_raid(hero: int) -> void:
+	play_solo()
+	if state != State.WAITING:
+		return
+	_record_hero(1, hero)
+	start_round()
+
 func choose_trim(trim: String) -> void:
 	if not is_gathering():
 		return
@@ -336,21 +372,24 @@ func _record_trim(id: int, trim: String) -> void:
 	_publish_room()
 
 func _publish_room() -> void:
-	_receive_room.rpc(seats, state, island, trims)
+	_receive_room.rpc(seats, state, island, trims, heroes)
 	changed.emit()
 
 @rpc("authority", "reliable")
-func _receive_room(roster: Dictionary, room_state: State, room_island: String, room_trims: Dictionary) -> void:
+func _receive_room(roster: Dictionary, room_state: State, room_island: String, room_trims: Dictionary, room_heroes: Dictionary) -> void:
 	if state == State.OFFLINE:
 		return
 	var previous := state
 	seats = roster
 	island = room_island
 	trims = room_trims
+	heroes = room_heroes
 	state = room_state
 	_renew_deadline()
 	if state == State.WAITING:
 		message = "Connected to the room."
+		if previous == State.CONNECTING:
+			_ask_hero.rpc_id(1, SketchSettings.hero()) # bring the adventurer chosen on the title
 	elif state == State.HUB:
 		message = "Back on the airship."
 	if state == State.STARTING and previous != State.STARTING:
