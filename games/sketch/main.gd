@@ -66,6 +66,7 @@ func _ready() -> void:
 		treasure = TreasureChest.new()
 		treasure.name = "TreasureChest"
 		treasure.position = level.treasure_spawn
+		treasure.home_position = level.treasure_spawn # where it returns if its carrier falls (Codex P2 on #39)
 		treasure.players_root = players_root
 		treasure.extract_zone = level.extract_zone
 		treasure.extracted.connect(_on_treasure_extracted)

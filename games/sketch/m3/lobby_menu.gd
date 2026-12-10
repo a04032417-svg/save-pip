@@ -240,9 +240,7 @@ func _write_addresses() -> void:
 
 ## The stage the title's Play continues at, from this device's own airship save.
 func _title_stage() -> int:
-	var save := SketchSave.new()
-	save.load_save()
-	return SketchStages.next_stage(save.data["stages"], save.data["upgrades"])
+	return SketchStages.next_stage(Lobby.local_airship.get("stages", {}), Lobby.local_airship.get("upgrades", []))
 
 ## Solo rooms have nobody to wait for: Start readies you and sets off.
 func _start_raid() -> void:
@@ -261,7 +259,10 @@ func _refresh() -> void:
 	# The title screen stands on the airship deck too (SS-M5.1), so the panel always docks to the side.
 	var on_deck := Lobby.is_gathering() or Lobby.state == Lobby.State.OFFLINE
 	_hero_row.visible = on_deck
-	if Lobby.state == Lobby.State.OFFLINE:
+	var title := Lobby.state == Lobby.State.OFFLINE
+	var workbench_open := title or Lobby.state == Lobby.State.HUB
+	if title:
+		_play.disabled = Lobby.local_save_loading
 		var next := _title_stage()
 		_play.text = "Play · Stage %d" % (next + 1)
 	_sound.text = "Sound: off" if SketchSound.muted() else "Sound: on"
@@ -274,8 +275,6 @@ func _refresh() -> void:
 		_hero_buttons[i].disabled = i == mine or taken
 	_backdrop.visible = not on_deck
 	_right_gap.size_flags_stretch_ratio = 0.04 if on_deck else 1.0
-	_connect_panel.visible = Lobby.state == Lobby.State.OFFLINE
-	_room_actions.visible = not _connect_panel.visible
 	# The airship (HUB) gathers players for the next raid exactly like the first lobby.
 	var solo := SketchRaidOverlay.is_solo()
 	_roster.visible = (Lobby.is_gathering() or Lobby.state == Lobby.State.STARTING) and not solo
@@ -286,14 +285,17 @@ func _refresh() -> void:
 	if solo:
 		_ready_button.visible = false
 		_start.text = "Start raid"
-	# Tabs: the workbench exists only on the airship between raids.
-	if _tab == "workbench" and Lobby.state != Lobby.State.HUB:
+	if (_tab == "workbench" and not workbench_open) or (title and _tab == "wardrobe"):
 		_tab = "stages"
-	_tab_bar.visible = Lobby.is_gathering()
-	_tab_buttons["workbench"].visible = Lobby.state == Lobby.State.HUB
+	_tab_bar.visible = on_deck
+	_tab_buttons["stages"].text = "Home" if title else "Stages"
+	_tab_buttons["wardrobe"].visible = not title
+	_tab_buttons["workbench"].visible = workbench_open
 	for tab: String in _tab_pages:
-		(_tab_pages[tab] as Control).visible = Lobby.is_gathering() and tab == _tab
+		(_tab_pages[tab] as Control).visible = on_deck and tab == _tab
 		(_tab_buttons[tab] as Button).disabled = tab == _tab
+	_connect_panel.visible = title and _tab != "workbench"
+	_room_actions.visible = not title
 	# The map table: the host picks the next island; everyone sees the choice.
 	_map_table.visible = Lobby.is_gathering()
 	var unlocked_with: Array = Lobby.airship.get("upgrades", [])
@@ -305,6 +307,11 @@ func _refresh() -> void:
 		_stage_buttons[i].tooltip_text = SketchStages.goal_text(i) + ("" if open else " · " + SketchStages.lock_reason(i, best, unlocked_with))
 		_stage_buttons[i].disabled = not open or not Net.is_server_active() or Lobby.stage == i
 	var island_row := SketchIslands.resolve(Lobby.island)
+	var best_times: Dictionary = Lobby.airship.get("best_times", {})
+	for i in _stage_buttons.size():
+		var best_time := float(best_times.get(SketchStages.row(i)["id"], -1.0))
+		if best_time >= 0.0:
+			_stage_buttons[i].tooltip_text += " · Best time %s" % SketchStages.clock(best_time)
 	_stage_goal.text = "Next: %s · %s · %d salvage per chest" % [SketchStages.goal_text(Lobby.stage), island_row["name"], int(island_row["salvage_per_chest"])]
 	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
 	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
@@ -320,15 +327,16 @@ func _refresh() -> void:
 		trim_button.text = row["name"] + ("" if note.is_empty() else " · " + note)
 		trim_button.disabled = not earned or wearing == row["id"]
 	# The airship workbench: shared salvage buys upgrades between raids.
-	_workbench.visible = Lobby.state == Lobby.State.HUB
-	var owned: Array = Lobby.airship.get("upgrades", [])
-	var salvage := int(Lobby.airship.get("salvage", 0))
+	_workbench.visible = workbench_open
+	var profile := Lobby.local_airship if title else Lobby.airship
+	var owned: Array = profile.get("upgrades", [])
+	var salvage := int(profile.get("salvage", 0))
 	for row: Dictionary in SketchUpgrades.ROWS:
 		var button: Button = _upgrade_buttons[row["id"]]
 		var refusal := SketchUpgrades.refusal(row["id"], owned, salvage)
 		var label := "%s · %d salvage" % [row["name"], int(row["cost"])]
 		button.text = label + (" · built" if owned.has(row["id"]) else ("" if refusal.is_empty() else " · " + refusal))
-		button.disabled = not refusal.is_empty()
+		button.disabled = (title and Lobby.local_save_loading) or not refusal.is_empty()
 	_leave.text = "Cancel" if Lobby.state == Lobby.State.CONNECTING else "Leave"
 	var lines := PackedStringArray()
 	for id: int in Lobby.seats:
@@ -340,5 +348,7 @@ func _refresh() -> void:
 		lines.append("Open seat")
 	_roster.text = "\n".join(lines)
 	_status.text = "Loading the island…" if Lobby.state == Lobby.State.STARTING else Lobby.message
-	if Lobby.state == Lobby.State.HUB and Lobby.airship.has("salvage"):
-		_status.text += "\nAirship salvage: %d" % int(Lobby.airship["salvage"])
+	if workbench_open and profile.has("salvage"):
+		if not _status.text.is_empty():
+			_status.text += "\n"
+		_status.text += "Airship salvage: %d" % salvage

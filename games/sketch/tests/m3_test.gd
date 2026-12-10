@@ -263,9 +263,12 @@ func _hub_host() -> void:
 		_finish(false, "pending settlement never retried")
 		return
 	# A duplicate signal (retry) must not pay twice.
-	var paid_again: bool = entry.settle(first_id, PackedStringArray(["Sun Coin", "River Jade"]))
+	var paid_again: bool = await entry.settle(first_id, PackedStringArray(["Sun Coin", "River Jade"]))
 	if int(entry.airship.data["salvage"]) != 30 or paid_again:
 		_finish(false, "raid 1 settled %s, retry paid=%s" % [entry.airship.data["salvage"], paid_again])
+		return
+	if not await _until(func(): return _marked("hub-client-save-card"), SYNC_WAIT * 2):
+		_finish(false, "client never saw a saved result for the current raid")
 		return
 	Lobby.return_to_hub()
 	if not await _until(func(): return entry.game == null and Lobby.state == Lobby.State.HUB and _marked("hub-client-on-airship"), SYNC_WAIT * 2):
@@ -375,6 +378,10 @@ func _hub_client() -> void:
 		return
 	var first: int = entry.game.get_instance_id() # an id, not the node: the node is freed on the airship
 	_mark("hub-client-raid1")
+	if not await _until(func(): return entry.overlay.card_body.text.contains("Saved · Salvage +30"), SYNC_WAIT * 3):
+		_finish(false, "client card did not show the committed receipt: %s" % entry.overlay.card_body.text)
+		return
+	_mark("hub-client-save-card")
 	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2):
 		_finish(false, "client kept its island on the airship")
 		return
@@ -627,7 +634,7 @@ func _solo() -> void:
 	await get_tree().process_frame
 	var card: SketchRaidOverlay = entry.overlay
 	if not card.card.visible or not card.card_title.text.begins_with("Stage 1 cleared") or not card.card_body.text.contains("Sun Coin") \
-			or not card.card_body.text.contains("+10") or not card.card_buttons.visible:
+			or not card.card_body.text.contains("Saved · Salvage +20 (10 loot + 10 star bonus)") or not card.card_buttons.visible:
 		_finish(false, "end-of-raid card: %s / %s" % [card.card_title.text, card.card_body.text])
 		return
 	if not SketchTutorial.lessons_done():
@@ -678,6 +685,14 @@ func _solo() -> void:
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true
+	# SS-F1b (Codex #51): a carrier who falls off the island leaves the chest where the raid put it.
+	raid2.chests[0].pickup(player)
+	player.global_position = Vector3(-20.0, -7.5, 0.0)
+	for i in 3:
+		await get_tree().physics_frame
+	if not raid2.chests[0].carrier_path.is_empty() or raid2.chests[0].global_position.distance_to(raid2.chests[0].home_position) > 0.05:
+		_finish(false, "a chest followed its falling carrier: carried %s at %s home %s" % [not raid2.chests[0].carrier_path.is_empty(), raid2.chests[0].global_position, raid2.chests[0].home_position])
+		return
 	raid2.chests[0].pickup(player)
 	# SS-F1 (Codex #9): set down from the raft's -Z edge, where the old 0.55 m drop missed the cargo area.
 	player.global_position = deck_spot + Vector3(0, 0, -1.4)
@@ -762,4 +777,16 @@ func _solo() -> void:
 		_finish(false, "the title stayed frozen after leaving during a portal pause")
 		return
 	await get_tree().process_frame
-	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null, "solo: raid, settle, airship, raid again, leave")
+	var title_menu := preload("res://m3/lobby_menu.gd").new()
+	add_child(title_menu)
+	title_menu._tab_buttons["workbench"].pressed.emit()
+	var plank: Button = title_menu._upgrade_buttons["extra_bridge"]
+	if not plank.is_visible_in_tree() or plank.disabled:
+		_finish(false, "title workbench does not offer the affordable plank")
+		return
+	var salvage := int(entry.airship.data["salvage"])
+	plank.pressed.emit()
+	var bought: bool = entry.airship.data["upgrades"].has("extra_bridge") \
+		and int(entry.airship.data["salvage"]) == salvage - 20 and plank.disabled
+	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought,
+		"solo: raid, settle, airship, raid again, buy an upgrade on the title")
