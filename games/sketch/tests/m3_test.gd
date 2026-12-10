@@ -1,0 +1,125 @@
+extends Node
+
+const LOBBY_WAIT := 4.8
+const SYNC_WAIT := 2.5
+var entry: Node
+var role: String
+var root: String
+var port: int
+
+func _ready() -> void:
+	root = OS.get_environment("SKETCH_M3_DIR")
+	port = int(OS.get_environment("SKETCH_M3_PORT"))
+	_run.call_deferred()
+
+func _mark(name: String) -> void:
+	var file := FileAccess.open(root.path_join(name), FileAccess.WRITE)
+	file.store_string("ok")
+
+func _marked(name: String) -> bool:
+	return FileAccess.file_exists(root.path_join(name))
+
+func _until(predicate: Callable, seconds: float) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+	while not predicate.call() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	return predicate.call()
+
+func _finish(ok: bool, detail: String) -> void:
+	print("[M3] ", role, " ", "PASS " if ok else "FAIL ", detail)
+	get_tree().quit(0 if ok else 1)
+
+func _run() -> void:
+	match role:
+		"host":
+			await _host()
+		"overflow":
+			Lobby.join("127.0.0.1:%d" % port)
+			var rejected := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT)
+			_finish(rejected and Lobby.message == "The room is full.", Lobby.message)
+		"errors":
+			Lobby.join("127.0.0.1:broken")
+			var bad_address := Lobby.state == Lobby.State.OFFLINE and Lobby.message.begins_with("Enter an IP")
+			Lobby.join("127.0.0.1:%d" % (port + 1))
+			var timed_out := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT)
+			_finish(bad_address and timed_out and not Lobby.message.is_empty(), Lobby.message)
+		_:
+			await _client()
+
+func _host() -> void:
+	Lobby.host(port)
+	if Lobby.state != Lobby.State.WAITING:
+		_finish(false, Lobby.message)
+		return
+	Lobby.set_ready(true)
+	_mark("listening")
+	if not await _until(func(): return Lobby.seats.size() == 4, 8.0):
+		_finish(false, "four-seat roster")
+		return
+	Lobby.start_round()
+	if Lobby.state != Lobby.State.WAITING:
+		_finish(false, "unready player must block start")
+		return
+	_mark("full")
+	if not await _until(func(): return _marked("overflow-checked"), 8.0):
+		_finish(false, "overflow test did not complete")
+		return
+	_mark("release-hold")
+	if not await _until(func(): return Lobby.seats.size() == 3 and Lobby.can_start(), SYNC_WAIT):
+		_finish(false, "ready state or seat release failed to sync")
+		return
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING, SYNC_WAIT):
+		_finish(false, "round start failed to sync")
+		return
+	_mark("started")
+	if not await _until(func(): return is_instance_valid(entry.game) and entry.game.players_root.has_node("Bot_9002"), 8.0):
+		_finish(false, "bot refill timeout")
+		return
+	var players: Node = entry.game.players_root
+	if players.get_child_count() != 4 or not players.has_node("Bot_9001") or Lobby.seats.size() != 2:
+		_finish(false, "refilled roster or orphaned player")
+		return
+	_mark("refilled")
+	# The orchestrator kills this process without sending an ENet disconnect.
+	await get_tree().create_timer(15.0).timeout
+	_finish(false, "host should have been stopped")
+
+func _client() -> void:
+	Lobby.join("127.0.0.1:%d" % port)
+	if not await _until(func(): return Lobby.state == Lobby.State.WAITING, LOBBY_WAIT):
+		_finish(false, "join failed: " + Lobby.message)
+		return
+	if role == "hold":
+		if not await _until(func(): return _marked("release-hold"), 12.0):
+			_finish(false, "hold was not released")
+			return
+		Lobby.leave()
+		_finish(Lobby.state == Lobby.State.OFFLINE, "left a lobby seat")
+		return
+	Lobby.set_ready(true)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING, 12.0):
+		_finish(false, "start did not sync: " + Lobby.message)
+		return
+	if not await _until(func(): return is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
+		_finish(false, "round seats did not replicate")
+		return
+	_mark(role + "-playing")
+	if role == "drop":
+		if not await _until(func(): return _marked("survivor-playing"), SYNC_WAIT):
+			_finish(false, "remaining client never received the starting roster")
+			return
+		Lobby.leave()
+		_finish(true, "left during the round")
+		return
+	if not await _until(func(): return _marked("host-killed"), 12.0):
+		_finish(false, "host stop was not signaled")
+		return
+	var stopped_at := FileAccess.get_file_as_string(root.path_join("host-killed")).to_float()
+	var recovered := await _until(func(): return Lobby.state == Lobby.State.OFFLINE and entry.game == null, LOBBY_WAIT)
+	var elapsed := Time.get_unix_time_from_system() - stopped_at
+	var message_ok := Lobby.message.contains("host") and Lobby.seats.is_empty() and not entry.has_node("Main")
+	Lobby.host(port + 2)
+	var reusable := Lobby.state == Lobby.State.WAITING and Lobby.seats.size() == 1
+	Lobby.leave()
+	_finish(recovered and elapsed < 5.0 and message_ok and reusable, "host-loss recovery %.2f s" % elapsed)

@@ -1,0 +1,221 @@
+extends Node
+
+signal changed
+signal prepare_round
+
+enum State { OFFLINE, CONNECTING, WAITING, STARTING, PLAYING }
+
+const ROOM_SIZE := 4
+const RECOVERY_SECONDS := 3.8
+const HEARTBEAT_SECONDS := 0.45
+
+var state := State.OFFLINE
+var seats: Dictionary = {}
+var message := ""
+var _authenticating: Dictionary = {}
+var _loading: Dictionary = {}
+var _deadline: int = 0
+var _heartbeat_time: float = 0.0
+var _scene_api: SceneMultiplayer
+
+func _ready() -> void:
+	set_process(Net.lobby_enabled)
+	if not Net.lobby_enabled:
+		return
+	_scene_api = multiplayer as SceneMultiplayer
+	_scene_api.auth_callback = _receive_admission
+	_scene_api.auth_timeout = 2.8
+	_scene_api.peer_authenticating.connect(_authorize_peer)
+	_scene_api.peer_authentication_failed.connect(_authentication_failed)
+	Net.peer_joined.connect(_peer_joined)
+	Net.peer_left.connect(_peer_left)
+	Net.connected_ok.connect(_renew_deadline)
+	Net.connection_failed.connect(_connection_failed)
+	Net.host_disconnected.connect(_host_lost)
+
+func host(port: int) -> void:
+	if state != State.OFFLINE:
+		return
+	if port < 1024 or port > 65535 or not Net.start_host(port):
+		_set_message("Could not host on that port.")
+		return
+	seats = {1: false}
+	state = State.WAITING
+	_set_message("Hosting on port %d." % port)
+
+static func parse_address(value: String) -> Dictionary:
+	var endpoint := value.strip_edges()
+	var split := endpoint.rfind(":")
+	if split < 1:
+		return {}
+	var address := endpoint.left(split)
+	if address.begins_with("[") and address.ends_with("]"):
+		address = address.substr(1, address.length() - 2)
+	elif address.contains(":"):
+		return {}
+	var port_text := endpoint.substr(split + 1)
+	if not address.is_valid_ip_address() or not port_text.is_valid_int():
+		return {}
+	var port := port_text.to_int()
+	if port < 1 or port > 65535:
+		return {}
+	return {"address": address, "port": port}
+
+func join(endpoint: String) -> void:
+	if state != State.OFFLINE:
+		return
+	var target := parse_address(endpoint)
+	if target.is_empty():
+		_set_message("Enter an IP and port, for example 127.0.0.1:24567.")
+		return
+	state = State.CONNECTING
+	_renew_deadline()
+	_set_message("Connecting…")
+	if not Net.start_client(target.address, target.port):
+		_return_to_lobby("Could not connect to that address.")
+
+func leave() -> void:
+	_return_to_lobby("Left the room.")
+
+func _return_to_lobby(reason: String) -> void:
+	state = State.OFFLINE
+	seats.clear()
+	_authenticating.clear()
+	_loading.clear()
+	_deadline = 0
+	Net.close_session()
+	_set_message(reason)
+
+func _set_message(value: String) -> void:
+	message = value
+	changed.emit()
+
+func _process(delta: float) -> void:
+	if state == State.OFFLINE:
+		return
+	if Net.is_server_active():
+		_heartbeat_time += delta
+		if _heartbeat_time >= HEARTBEAT_SECONDS:
+			_heartbeat_time = 0.0
+			_heartbeat.rpc()
+		if state == State.STARTING and Time.get_ticks_msec() >= _deadline:
+			_return_to_lobby("Round start timed out.")
+	elif Time.get_ticks_msec() >= _deadline:
+		var reason := "Connection timed out." if state == State.CONNECTING else "Lost connection to the host."
+		_return_to_lobby(reason)
+
+func _renew_deadline() -> void:
+	_deadline = Time.get_ticks_msec() + int(RECOVERY_SECONDS * 1000.0)
+
+@rpc("authority", "unreliable_ordered")
+func _heartbeat() -> void:
+	if state != State.CONNECTING and state != State.OFFLINE:
+		_renew_deadline()
+
+func _authorize_peer(id: int) -> void:
+	if not Net.is_server_active():
+		return
+	var reply := "OK"
+	if state != State.WAITING:
+		reply = "This round has already started."
+	elif seats.size() + _authenticating.size() >= ROOM_SIZE:
+		reply = "The room is full."
+	_scene_api.send_auth(id, reply.to_utf8_buffer())
+	if reply == "OK":
+		_authenticating[id] = true
+		_scene_api.complete_auth(id)
+
+func _receive_admission(id: int, data: PackedByteArray) -> void:
+	if Net.is_host or id != 1 or state != State.CONNECTING:
+		return
+	var reply := data.get_string_from_utf8()
+	if reply == "OK":
+		_scene_api.complete_auth(id)
+	else:
+		_return_to_lobby.call_deferred(reply)
+
+func _authentication_failed(id: int) -> void:
+	_authenticating.erase(id)
+	if id == 1 and state == State.CONNECTING:
+		_return_to_lobby.call_deferred("Room authentication timed out.")
+
+func _connection_failed() -> void:
+	if state == State.CONNECTING:
+		_return_to_lobby.call_deferred("Could not connect to that room.")
+
+func _host_lost() -> void:
+	if not Net.is_host and state != State.OFFLINE:
+		_return_to_lobby.call_deferred("The host disconnected.")
+
+func _peer_joined(id: int) -> void:
+	if Net.is_server_active() and _authenticating.erase(id):
+		seats[id] = false
+		_publish_room()
+
+func _peer_left(id: int) -> void:
+	if Net.is_server_active() and seats.erase(id):
+		_loading.erase(id)
+		_publish_room()
+		_finish_start_if_loaded()
+
+func set_ready(ready: bool) -> void:
+	if state != State.WAITING:
+		return
+	if Net.is_server_active():
+		_record_ready(1, ready)
+	else:
+		_request_ready.rpc_id(1, ready)
+
+@rpc("any_peer", "reliable")
+func _request_ready(ready: bool) -> void:
+	if Net.is_server_active():
+		_record_ready(multiplayer.get_remote_sender_id(), ready)
+
+func _record_ready(id: int, ready: bool) -> void:
+	if state == State.WAITING and seats.has(id):
+		seats[id] = ready
+		_publish_room()
+
+func can_start() -> bool:
+	return Net.is_server_active() and state == State.WAITING and _authenticating.is_empty() and not seats.values().has(false)
+
+func start_round() -> void:
+	if not can_start():
+		return
+	_loading = seats.duplicate()
+	_loading.erase(1)
+	state = State.STARTING
+	_renew_deadline()
+	_publish_room()
+	_finish_start_if_loaded()
+
+func _publish_room() -> void:
+	_receive_room.rpc(seats, state)
+	changed.emit()
+
+@rpc("authority", "reliable")
+func _receive_room(roster: Dictionary, room_state: State) -> void:
+	if state == State.OFFLINE:
+		return
+	var previous := state
+	seats = roster
+	state = room_state
+	_renew_deadline()
+	if state == State.WAITING:
+		message = "Connected to the room."
+	if state == State.STARTING and previous != State.STARTING:
+		prepare_round.emit()
+		_round_loaded.rpc_id(1)
+	changed.emit()
+
+@rpc("any_peer", "reliable")
+func _round_loaded() -> void:
+	if Net.is_server_active() and state == State.STARTING:
+		_loading.erase(multiplayer.get_remote_sender_id())
+		_finish_start_if_loaded()
+
+func _finish_start_if_loaded() -> void:
+	if state == State.STARTING and _loading.is_empty():
+		state = State.PLAYING
+		prepare_round.emit()
+		_publish_room()
