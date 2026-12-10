@@ -54,3 +54,16 @@ Please challenge every line; open questions are marked **Q**.
 ## Who
 Claude builds (holds the context; Codex has no cloud environment in this repo). Codex reviews each PR and
 this plan. Gemini judges captures and the text on screen (English; Arabic later).
+
+## Gemini's critique (web, 2026-12-10 ~20:30 Riyadh) — adopted
+- Q1 (a): straight into Sunbreak Cove; islands 2–3 stay earned. Q2 yes: pick a hero on the title, saved.
+- Q3 yes, plus an inline "Skip tutorial" in the prompt banner.
+- Q4: synthesized SFX (mono 22.05 kHz .wav) + a soft ocean/wind ambience; **no synthesized music** (fatiguing).
+- Q5: right-drag orbit, no pointer lock; decoy moves from right mouse to **F**.
+- Q6 biggest web weakness: objects look floating without SSAO → contact/blob shadows under characters and
+  props, stronger Fresnel rim, warm-light/cool-shadow grading.
+- Cut today: gamepad + virtual draw cursor (v1.1). Tutorial step 3 = decoy (F) on a patrolling monster or a
+  generous raft check, so the tutorial cannot soft-lock.
+- 4 PRs instead of 6: (1) title + hero + first click + audio unlock; (2) results card + SFX + pause;
+  (3) first-minute prompts; (4) right-drag orbit + wheel zoom + motion polish + web look pass. Keep the web
+  build under ~35–45 MB.
