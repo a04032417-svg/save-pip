@@ -57,7 +57,9 @@ def main():
     marker = f"<!-- gemini-critic head={head} -->"
     # One critique per commit: asking again on the same head spends quota for the same answer.
     # "/gemini again" forces a new one (for example with a different question).
-    done = sh("gh", "api", f"repos/{repo}/issues/{pr}/comments?per_page=100", "--paginate", "--jq", ".[].body")
+    # Only this workflow's own comments count, so nobody can fake the marker to block a critique (Codex P2).
+    done = sh("gh", "api", f"repos/{repo}/issues/{pr}/comments?per_page=100", "--paginate", "--jq",
+              '.[] | select(.user.login == "github-actions[bot]") | .body')
     if marker in done and not extra.lower().startswith("/gemini again"):
         print(f"already critiqued head {head[:7]}; skipped")
         return 0
