@@ -157,7 +157,8 @@ func _refresh() -> void:
 		island_button.text = "%s · %d salvage per chest%s" % [row["name"], int(row["salvage_per_chest"]), "" if detail.is_empty() else " · " + detail]
 		island_button.disabled = not open or not Net.is_server_active() or Lobby.island == row["id"]
 	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
-	_wardrobe.visible = Lobby.state == Lobby.State.HUB
+	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
+	_wardrobe.visible = Lobby.is_gathering()
 	var shelf: Dictionary = Lobby.airship.get("trophies", {})
 	var wearing: String = Lobby.trims.get(Net.my_id(), "")
 	_trim_buttons[""].text = "No trim" + (" · wearing" if wearing.is_empty() else "")

@@ -341,6 +341,13 @@ func _hub_client() -> void:
 	if not await _until(func(): return Lobby.state == Lobby.State.WAITING, LOBBY_WAIT):
 		_finish(false, "could not join the hub test room")
 		return
+	var first_lobby := _airship_menu()
+	await get_tree().process_frame
+	first_lobby._refresh()
+	if not first_lobby._wardrobe.visible:
+		_finish(false, "the first lobby hides the wardrobe")
+		return
+	first_lobby.queue_free()
 	Lobby.set_ready(true)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
 		_finish(false, "client raid 1 did not start")
