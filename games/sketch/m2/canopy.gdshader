@@ -41,7 +41,7 @@ void fragment() {
 			float d = length(world_pos - (cam + dir * t));
 			// Fully open in the middle, thinning out toward the edge of the tunnel.
 			float keep = smoothstep(radius * 0.55, radius, d);
-			if (bayer4(FRAGCOORD.xy) > keep * 0.85 + 0.15 * step(radius, d)) {
+			if (bayer4(FRAGCOORD.xy) >= keep * 0.85 + 0.15 * step(radius, d)) {
 				discard;
 			}
 		}

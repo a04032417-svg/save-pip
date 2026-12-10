@@ -60,30 +60,25 @@ func _process(delta: float) -> void:
 ## Real hits only: the local player being caught/stunned (bees, ghost, ram). Pickups and chalk never shake.
 func _watch_events(game: Node3D, me: PlayerCharacter) -> void:
 	var chalk: ChalkSystem = game.chalk
-	var now := {
-		"stunned": me != null and me.is_stunned,
-		"bridges": chalk.get_bridges().size(),
-		"gadgets": chalk.get_ramps().size() + chalk.get_shields().size() + chalk.get_ground_gadgets().size()
-			+ chalk.get_lanterns().size() + chalk.get_decoys().size(),
-	}
-	if not _last.is_empty():
-		if now.stunned and not _last.stunned:
-			shake(SHAKE_STRONG)
-			hitstop()
-		if now.bridges > _last.bridges:
-			var bridges := chalk.get_bridges()
-			pop(bridges[bridges.size() - 1])
-		if now.gadgets > _last.gadgets:
-			var gadgets: Array = []
-			gadgets.append_array(chalk.get_ramps())
-			gadgets.append_array(chalk.get_shields())
-			gadgets.append_array(chalk.get_ground_gadgets())
-			gadgets.append_array(chalk.get_lanterns())
-			gadgets.append_array(chalk.get_decoys())
-			for gadget: Node3D in gadgets:
-				if not gadget.get_meta("popped", false):
-					gadget.set_meta("popped", true)
-					pop(gadget)
+	var now := {"stunned": me != null and me.is_stunned}
+	# Every drawn object is popped once, by identity: a replacement drawn at a cap (the oldest one is
+	# freed in the same frame, so the counts do not grow) pops too (Codex P2 on #40).
+	var drawn: Array = []
+	drawn.append_array(chalk.get_bridges())
+	drawn.append_array(chalk.get_ramps())
+	drawn.append_array(chalk.get_shields())
+	drawn.append_array(chalk.get_ground_gadgets())
+	drawn.append_array(chalk.get_lanterns())
+	drawn.append_array(chalk.get_decoys())
+	for thing: Node3D in drawn:
+		if not thing.get_meta("popped", false):
+			if _last.is_empty():
+				thing.set_meta("popped", true) # already there when we started watching: no pop
+			else:
+				pop(thing)
+	if not _last.is_empty() and now.stunned and not _last.stunned:
+		shake(SHAKE_STRONG)
+		hitstop()
 	_last = now
 
 func shake(strength: float) -> void:
@@ -112,9 +107,11 @@ func hitstop() -> void:
 	_hitstop_ready_at = Time.get_ticks_msec() + int(HITSTOP_COOLDOWN * 1000.0)
 	_hitstop_until = Time.get_ticks_msec() + int(HITSTOP_SECONDS * 1000.0)
 	Engine.time_scale = 0.05
+	# Real-time timer (ignores the time scale it just set), so the freeze always ends.
+	get_tree().create_timer(HITSTOP_SECONDS, true, false, true).timeout.connect(_end_hitstop.bind(true))
 
-func _end_hitstop() -> void:
-	if _hitstop_until > 0 and Time.get_ticks_msec() >= _hitstop_until:
+func _end_hitstop(now: bool = false) -> void:
+	if _hitstop_until > 0 and (now or Time.get_ticks_msec() >= _hitstop_until):
 		_hitstop_until = 0
 		Engine.time_scale = 1.0
 
@@ -215,9 +212,9 @@ func request_ping(at: Vector3) -> void:
 	if Time.get_ticks_msec() < _next_ping_at:
 		return
 	_next_ping_at = Time.get_ticks_msec() + int(PING_COOLDOWN * 1000.0)
-	if Net.is_server_active():
+	if Net.is_server_active() or not multiplayer.has_multiplayer_peer():
 		_host_ping(at, Net.my_id())
-	elif multiplayer.has_multiplayer_peer():
+	else:
 		_submit_ping.rpc_id(1, at)
 
 @rpc("any_peer", "reliable")

@@ -589,6 +589,15 @@ func _solo() -> void:
 	var first: SketchRound = entry.game.island_round
 	# SS-F6 (#35): later checks compare by id; capturing the freed round made Godot print "Lambda capture ... freed".
 	var solo_first_id := first.get_instance_id()
+	# SS-F6: a ping works in solo too (no network peer to relay through), and the hitstop always ends.
+	var solo_feel := get_node("/root/Feel")
+	solo_feel.request_ping(first.chests[1].global_position)
+	await get_tree().process_frame
+	solo_feel.hitstop()
+	await get_tree().create_timer(0.2, true, false, true).timeout
+	if solo_feel.pings.is_empty() or not is_equal_approx(Engine.time_scale, 1.0):
+		_finish(false, "solo ping %d markers, time scale %.2f" % [solo_feel.pings.size(), Engine.time_scale])
+		return
 	# SS-M5.3: a beacon over each of the three chests, the raft spot marked, rings under the monsters.
 	var markers := entry.game.get_node_or_null("Markers") as SketchMarkers
 	for i in 3:
