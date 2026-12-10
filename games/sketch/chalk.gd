@@ -176,6 +176,13 @@ func _process(delta: float) -> void:
 				var guess := preview_stroke(simple, _drawer_position(Net.my_id()), Time.get_ticks_msec())
 				if guess != "" and guess != "cooling":
 					_local_sent[guess] = Time.get_ticks_msec()
+				elif guess == "cooling":
+					show_note("Recharging...")
+				else:
+					# Rejected on this screen already (Codex P2 on #39): say why right away.
+					var why := stroke_note(classify_stroke(simple, _drawer_position(Net.my_id())))
+					if not why.is_empty():
+						show_note(why)
 				request_stroke(simple)
 			chalk_stroke.clear()
 			reset_preview()
@@ -450,7 +457,9 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		"hook":
 			spawned = _fire_hook(peer_id, result.anchor)
 	result["spawned"] = spawned
-	if not spawned:
+	# Shape and reach rejections are already explained on the drawer's own screen at release; the host
+	# only reports what the drawer cannot know (a cap it cannot clear, a cooldown it did not see).
+	if not spawned and str(result.get("kind", "")) != "":
 		var note := stroke_note(result, last_refusal)
 		if not note.is_empty():
 			if peer_id == Net.my_id():
