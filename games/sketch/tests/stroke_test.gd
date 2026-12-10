@@ -62,6 +62,13 @@ func _unit_checks() -> void:
 	var spring := StrokeShape.classify(_chevron(Vector3.ZERO), floor_tags)
 	_check(spring.kind == "spring" and spring.axis.is_equal_approx(Vector2.RIGHT), "V makes a spring aimed at its tip")
 	_check(StrokeShape.classify(_chevron(Vector3.ZERO), gap_tags).kind == "", "spring without a floor is rejected")
+	_check(StrokeShape.classify(_circle(Vector3.ZERO, 0.5, 14), floor_tags).kind == "lantern", "small round loop is a lantern")
+	var between := StrokeShape.classify(_circle(Vector3.ZERO, 0.8, 16), floor_tags)
+	_check(between.kind == "" and between.reason == "loop size is between a lantern and a shield", "loop between lantern and shield size is rejected, not guessed")
+	var anchor_tags := {"start": "floor", "end": "floor", "mid": "floor", "end_anchor": true, "anchor_position": Vector3(6, 1.6, 0)}
+	var hook := StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(6, 0, 0), 6), anchor_tags)
+	_check(hook.kind == "hook" and hook.anchor == Vector3(6, 1.6, 0), "straight line ending on an anchor is a hook to its ring")
+	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(13, 0, 0), 6), anchor_tags).kind == "", "hook longer than its reach is rejected")
 	var squashed := PackedVector3Array()
 	for p in _circle(Vector3.ZERO, 1.2, 16):
 		squashed.append(Vector3(p.x * 2.2, 0, p.z * 0.4))

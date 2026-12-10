@@ -220,6 +220,8 @@ func _reset_round() -> void:
 		ramp.queue_free()
 	for gadget in game.chalk.get_ground_gadgets():
 		gadget.queue_free()
+	for lantern in game.chalk.get_lanterns():
+		lantern.queue_free()
 	game.chalk.cooldowns.clear()
 	island.gap_nav_link.enabled = false
 	for child in game.players_root.get_children():

@@ -22,6 +22,14 @@ const JUMP_BUFFER_TIME: float = 0.14
 @export var is_carrying: bool = false
 @export var is_stunned: bool = false
 
+## Host-side hook pull (SS-M3): gravity is off and the pull ends at the anchor or on a wall.
+const HOOK_SECONDS: float = 0.6
+const HOOK_MAX_SPEED: float = 26.0
+var hook_target := Vector3.INF
+var hook_time_left: float = 0.0
+var hook_speed: float = 0.0
+var hook_best: float = INF
+
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
 var _spring_launch := Vector3.ZERO
@@ -159,7 +167,12 @@ func _simulate_host_physics(delta: float) -> void:
 		_spring_launch = Vector3.ZERO
 		_spring_push = Vector3.ZERO
 		velocity = Vector3.ZERO
+		hook_target = Vector3.INF
 		anim_state = "cover_head"
+		return
+
+	if hook_target.is_finite():
+		_step_hook(delta)
 		return
 
 	var inp: Dictionary = override_input if not override_input.is_empty() else Net.get_peer_input(peer_id)
@@ -223,6 +236,45 @@ func queue_spring_launch(impulse: Vector3) -> bool:
 	_spring_launch = impulse
 	return true
 
+func begin_hook(target: Vector3) -> void:
+	if not Net.is_server_active() or is_stunned:
+		return
+	hook_target = target
+	hook_time_left = HOOK_SECONDS
+	# Constant pull speed for a smooth, readable flight (no speed-up at the end).
+	hook_speed = minf(global_position.distance_to(target) / HOOK_SECONDS, HOOK_MAX_SPEED)
+	hook_best = INF
+
+func is_hooking() -> bool:
+	return hook_target.is_finite()
+
+func _step_hook(delta: float) -> void:
+	var to := hook_target - global_position
+	hook_time_left -= delta
+	if to.length() < 0.45:
+		_end_hook(true)
+		return
+	if hook_time_left <= -0.2:
+		_end_hook(false)
+		return
+	velocity = to.normalized() * maxf(hook_speed, 4.0)
+	anim_state = "jump"
+	move_and_slide()
+	# Any collision that stops progress (flat or slanted wall, ledge lip) ends the pull,
+	# instead of trusting the post-slide velocity.
+	var left := hook_target.distance_to(global_position)
+	if left > hook_best - 0.02 and get_slide_collision_count() > 0:
+		_end_hook(false)
+		return
+	hook_best = minf(hook_best, left)
+
+func _end_hook(arrived: bool) -> void:
+	var flat := Vector3(hook_target.x - global_position.x, 0.0, hook_target.z - global_position.z)
+	hook_target = Vector3.INF
+	hook_time_left = 0.0
+	# On arrival keep a little forward drift so the player lands on the ledge instead of dropping.
+	velocity = flat.normalized() * 2.5 if arrived and flat.length() > 0.01 else Vector3.ZERO
+
 func _apply_animation_visuals() -> void:
 	if avatar != null:
 		avatar.update_pose(anim_state, is_carrying)
@@ -263,6 +315,7 @@ func _rpc_fade_and_respawn() -> void:
 	tw.tween_property(body_mat, "albedo_color:a", 1.0, 0.15)
 
 func respawn_at_checkpoint() -> void:
+	hook_target = Vector3.INF
 	global_position = spawn_point
 	sync_position = spawn_point
 	_spring_launch = Vector3.ZERO

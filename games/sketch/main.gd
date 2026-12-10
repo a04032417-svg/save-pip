@@ -40,6 +40,9 @@ func _ready() -> void:
 	bees.chalk_ref = chalk
 	add_child(bees)
 
+	if Net.lobby_enabled:
+		_build_m3_marsh()
+
 	if Net.island_mode:
 		island_round = SketchRound.new()
 		island_round.name = "IslandRound"
@@ -165,3 +168,21 @@ func _fill_island_bots() -> void:
 
 func _on_treasure_extracted() -> void:
 	level.extracted_count += 1
+
+## SS-M3 additions that exist on every peer: hook anchors past each gap and the lantern-shy bog ghost.
+const M3_ANCHORS := [Vector3(5.7, 0.0, -2.6), Vector3(19.7, 0.0, -2.6)]
+const M3_GHOST_START := Vector3(-4.0, 1.2, -6.5)
+var ghost: BogGhost
+
+func _build_m3_marsh() -> void:
+	for i in M3_ANCHORS.size():
+		var anchor: HookAnchor = load("res://m3/hook_anchor.gd").new()
+		anchor.name = "HookAnchor%d" % i
+		anchor.position = M3_ANCHORS[i]
+		level.add_child(anchor)
+	ghost = load("res://m3/bog_ghost.gd").new()
+	ghost.name = "BogGhost"
+	ghost.position = M3_GHOST_START
+	ghost.players_root = players_root
+	ghost.chalk_ref = chalk
+	add_child(ghost)
