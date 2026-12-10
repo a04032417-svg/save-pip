@@ -15,6 +15,7 @@ const RECOVER_SECONDS := 1.2
 const FLEE_SPEED := 3.6
 const CATCH_RADIUS := 1.0
 const HOVER := 0.9
+const VERTICAL_REACH := 1.2
 ## Hysteresis around lantern light: once fleeing, keep going until this far outside the light,
 ## and never step back inside it while stalking, so the ghost lurks at the edge instead of jittering.
 const LIGHT_MARGIN := 1.5
@@ -91,6 +92,10 @@ func _process(_delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not Net.is_server_active():
 		global_position = global_position.lerp(sync_position, 0.35)
+		return
+	# SS-F1b (Codex #52): nothing hunts behind the result card once the raid is over (as the ram).
+	if chalk_ref != null and chalk_ref.island_round != null \
+			and int(chalk_ref.island_round.phase) >= SketchRound.Phase.ESCAPED:
 		return
 	step(delta)
 	sync_position = global_position
@@ -191,6 +196,8 @@ func _player_within(radius: float) -> PlayerCharacter:
 		if p == null or p.is_stunned:
 			continue
 		var d := Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length()
-		if d <= radius:
+		# SS-F1b (Codex #49): a player on a ledge above or below (or in the air) is out of its reach.
+		var feet_gap := absf(p.global_position.y - (global_position.y - HOVER))
+		if d <= radius and feet_gap <= VERTICAL_REACH:
 			return p
 	return null
