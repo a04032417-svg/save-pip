@@ -19,7 +19,7 @@ var sent: Array[String] = [] # the messages sent, newest last (tests read it)
 ## only (no personal data, no free text). Outside a portal they are only recorded here (tests read it).
 var tracked: Array[Dictionary] = []
 var _gadgets := {}
-var _gadget_counts := {}
+var _seen_gadgets := {} # instance id -> true, this raid
 var _tutorial_step := ""
 var _upgrades := -1
 var _cosmetics := -1
@@ -50,16 +50,16 @@ func _process(_delta: float) -> void:
 		_round_phase = -1
 	if _round == null:
 		return
-	_watch_raid()
 	var phase := int(_round.phase)
 	if phase == _round_phase:
+		_watch_raid() # resets and raid_start below come first on a new raid (Codex P2 on #42)
 		return
 	if phase < SketchRound.Phase.ESCAPED and (_round_phase < 0 or _round_phase >= SketchRound.Phase.ESCAPED):
 		# A new raid, or the same island raided again from the card's Retry.
 		_send("gameplay_started")
 		_send("level_started", {"level": str(Lobby.stage + 1)})
 		_gadgets.clear()
-		_gadget_counts.clear()
+		_seen_gadgets.clear()
 		_tutorial_step = ""
 		_last_seconds = 0
 		track("raid_start", {"stage": Lobby.stage + 1})
@@ -76,6 +76,7 @@ func _process(_delta: float) -> void:
 		_send("gameplay_stopped")
 		_track_raid_end("flooded")
 	_round_phase = phase
+	_watch_raid()
 
 func track(event: String, data: Dictionary) -> void:
 	tracked.append({"event": event, "data": data})
@@ -103,15 +104,17 @@ func _watch_raid() -> void:
 		return
 	var chalk: ChalkSystem = game.get("chalk")
 	if chalk != null:
-		var now := {"bridge": chalk.get_bridges().size(), "ramp": chalk.get_ramps().size(),
-			"shield": chalk.get_shields().size(), "ground": chalk.get_ground_gadgets().size(),
-			"lantern": chalk.get_lanterns().size(), "decoy": chalk.get_decoys().size()}
-		for kind: String in now:
-			if int(now[kind]) > int(_gadget_counts.get(kind, 0)):
-				_gadgets[kind] = int(_gadgets.get(kind, 0)) + int(now[kind]) - int(_gadget_counts.get(kind, 0))
-		_gadget_counts = now
+		# Counted by identity: a replacement drawn at a cap (count unchanged) still counts (Codex P2 on #42).
+		var lists := {"bridge": chalk.get_bridges(), "ramp": chalk.get_ramps(), "shield": chalk.get_shields(),
+			"ground": chalk.get_ground_gadgets(), "lantern": chalk.get_lanterns(), "decoy": chalk.get_decoys()}
+		for kind: String in lists:
+			for thing: Node in lists[kind]:
+				var id := thing.get_instance_id()
+				if not _seen_gadgets.has(id):
+					_seen_gadgets[id] = true
+					_gadgets[kind] = int(_gadgets.get(kind, 0)) + 1
 	var lessons := game.get_node_or_null("Tutorial")
-	var step: String = str(lessons.get("step")) if lessons != null else ""
+	var step: String = str(lessons.get("step")) if lessons != null and lessons.get("step") != null else ""
 	if step != _tutorial_step:
 		_tutorial_step = step
 		if not step.is_empty() and step != "flooded":
