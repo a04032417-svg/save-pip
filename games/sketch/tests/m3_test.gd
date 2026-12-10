@@ -234,9 +234,15 @@ func _hub_host() -> void:
 		_finish(false, "client never readied for raid 1")
 		return
 	var orphans_before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	if entry.deck == null or entry.deck.summary().get("crew", 0) != 2:
+		_finish(false, "the first lobby has no deck with both players")
+		return
 	Lobby.start_round()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
 		_finish(false, "raid 1 did not start")
+		return
+	if not await _until(func(): return entry.deck == null, SYNC_WAIT):
+		_finish(false, "the deck stayed up during a raid")
 		return
 	if not await _until(func(): return _marked("hub-client-raid1"), LOBBY_WAIT):
 		_finish(false, "client never entered raid 1")
@@ -272,6 +278,9 @@ func _hub_host() -> void:
 	if Lobby.trims.get(guest, "") != "sun_trim":
 		_finish(false, "host accepted an unearned trim: %s" % Lobby.trims)
 		return
+	if not await _until(func(): return entry.deck != null and entry.deck.summary().get("built", []) == ["extra_bridge"] and entry.deck.summary().get("crates", -1) == 0 and entry.deck.summary().get("lit_trims", []) == ["sun_trim"], SYNC_WAIT):
+		_finish(false, "the host deck does not mirror the airship: %s" % (entry.deck.summary() if entry.deck != null else "no deck"))
+		return
 	_mark("hub-airship-open")
 	if not await _until(func(): return _marked("hub-late-done") and Lobby.seats.size() == 2, LOBBY_WAIT * 2):
 		_finish(false, "late joiner did not board and leave the airship (seats %d)" % Lobby.seats.size())
@@ -304,6 +313,9 @@ func _hub_host() -> void:
 	menu._start.pressed.emit()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
 		_finish(false, "raid 2 did not start from the airship")
+		return
+	if entry.deck != null:
+		_finish(false, "the deck stayed up during raid 2")
 		return
 	var second: SketchRound = entry.game.island_round
 	if second == first or second.round_id == first_id or second.phase != SketchRound.Phase.SCAVENGE or second.extracted_count != 0:
@@ -386,6 +398,11 @@ func _hub_client() -> void:
 	menu._refresh()
 	if not plank_row.disabled or not plank_row.text.ends_with("built"):
 		_finish(false, "built row still offered: %s" % plank_row.text)
+		return
+	var mirrors := func() -> bool:
+		return entry.deck != null and entry.deck.summary().get("built", []) == ["extra_bridge"] and entry.deck.summary().get("crew", 0) >= 2 and entry.deck.summary().get("lit_trims", []) == ["sun_trim"]
+	if not await _until(mirrors, SYNC_WAIT * 2):
+		_finish(false, "the client deck does not mirror the workbench: %s" % (entry.deck.summary() if entry.deck != null else "no deck"))
 		return
 	# Wardrobe: one Sun Coin earned the sun trim; the hive trim still needs three Hive Idols.
 	var sun: Button = menu._trim_buttons["sun_trim"]

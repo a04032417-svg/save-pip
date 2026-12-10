@@ -19,32 +19,44 @@ var _room_actions: HBoxContainer
 var _ready_button: Button
 var _start: Button
 var _leave: Button
+var _backdrop: ColorRect
+var _left_gap: Control
+var _right_gap: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var backdrop := ColorRect.new()
-	backdrop.color = Color("#172c3e")
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(backdrop)
-	var center := CenterContainer.new()
+	_backdrop = ColorRect.new()
+	_backdrop.color = Color("#172c3e")
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_backdrop)
+	# Centered while connecting; pushed to the right edge once the room gathers, so the airship
+	# deck stays visible on the left.
+	var center := HBoxContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
+	_left_gap = Control.new()
+	_left_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.add_child(_left_gap)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 440
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.custom_minimum_size.x = 420
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#203b50")
 	style.set_corner_radius_all(18)
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		style.set_content_margin(side, 28)
+		style.set_content_margin(side, 12)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", 3)
 	panel.add_child(column)
+	_right_gap = Control.new()
+	_right_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.add_child(_right_gap)
 
 	var title := Label.new()
 	title.text = "Sketch & Scavenge"
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 24)
 	column.add_child(title)
 	_connect_panel = VBoxContainer.new()
 	_connect_panel.add_theme_constant_override("separation", 8)
@@ -76,6 +88,7 @@ func _ready() -> void:
 		_saved.add_item(endpoint)
 
 	_roster = Label.new()
+	_roster.add_theme_font_size_override("font_size", 14)
 	column.add_child(_roster)
 	_room_actions = HBoxContainer.new()
 	column.add_child(_room_actions)
@@ -107,6 +120,12 @@ func _ready() -> void:
 func _button(parent: Control, label: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = label
+	button.add_theme_font_size_override("font_size", 13)
+	button.custom_minimum_size.y = 24
+	# Long requirement texts wrap instead of widening the panel over the deck (rows only; the
+	# Ready/Start/Leave buttons share a line and keep their width).
+	if parent is VBoxContainer:
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -139,6 +158,9 @@ func _write_addresses() -> void:
 		_status.text = "Could not save the address list."
 
 func _refresh() -> void:
+	var on_deck := Lobby.is_gathering()
+	_backdrop.visible = not on_deck
+	_right_gap.size_flags_stretch_ratio = 0.04 if on_deck else 1.0
 	_connect_panel.visible = Lobby.state == Lobby.State.OFFLINE
 	_room_actions.visible = not _connect_panel.visible
 	# The airship (HUB) gathers players for the next raid exactly like the first lobby.

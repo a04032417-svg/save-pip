@@ -10,6 +10,8 @@ const SETTLE_RETRY := 2.0
 
 var game: Node
 var menu: Control
+## The airship deck (SS-M4): shown wherever the room gathers (first lobby and between raids).
+var deck: SketchDeck
 ## Host-owned airship save; clients only ever see Lobby.airship.
 var airship := SketchSave.new()
 var _hub_timer := 0.0
@@ -108,8 +110,21 @@ func _update_lobby() -> void:
 		Lobby.publish_airship(airship.snapshot())
 	if Lobby.state == Lobby.State.OFFLINE or Lobby.state == Lobby.State.HUB:
 		_drop_game() # every peer drops its island when the room goes back to the airship
+	_sync_deck()
 	if menu != null:
 		menu.visible = Lobby.state != Lobby.State.PLAYING
+
+## The deck exists exactly while the room gathers, and always mirrors the room and the save.
+func _sync_deck() -> void:
+	if Lobby.is_gathering():
+		if deck == null:
+			deck = SketchDeck.new()
+			add_child(deck)
+		deck.refresh(Lobby.airship, Lobby.seats, Lobby.trims, Lobby.island, Net.my_id())
+	elif deck != null:
+		remove_child(deck)
+		deck.free()
+		deck = null
 
 func _drop_game() -> void:
 	if is_instance_valid(game):
