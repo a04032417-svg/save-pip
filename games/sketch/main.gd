@@ -172,7 +172,9 @@ func _on_treasure_extracted() -> void:
 ## SS-M3 additions that exist on every peer: hook anchors past each gap and the lantern-shy bog ghost.
 const M3_ANCHORS := [Vector3(5.7, 0.0, -2.6), Vector3(19.7, 0.0, -2.6)]
 const M3_GHOST_START := Vector3(-4.0, 1.2, -6.5)
+const M3_FROG_START := Vector3(-11.0, 0.3, 6.0)
 var ghost: BogGhost
+var frog: MarshFrog
 
 func _build_m3_marsh() -> void:
 	for i in M3_ANCHORS.size():
@@ -186,3 +188,10 @@ func _build_m3_marsh() -> void:
 	ghost.players_root = players_root
 	ghost.chalk_ref = chalk
 	add_child(ghost)
+	frog = load("res://m3/marsh_frog.gd").new()
+	frog.name = "MarshFrog"
+	frog.position = M3_FROG_START
+	frog.players_root = players_root
+	frog.chalk_ref = chalk
+	frog.loot_root = self
+	add_child(frog)
