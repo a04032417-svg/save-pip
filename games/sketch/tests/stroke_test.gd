@@ -274,6 +274,28 @@ func _ground_gadget_checks(world: Node3D, chalk: ChalkSystem, players: Node3D, d
 	gadget.time_left = 0.0
 	_check(await _wait_until(func(): return chalk.get_ground_gadgets("slick").is_empty(), 0.4), "slick expires on the host")
 
+	# Without gadgets a direct hit catches; a shield around the target absorbs it instead.
+	# (Lane z = -6.5 keeps clear of the test ledge at z 3.5..6.5.)
+	for g in chalk.get_ground_gadgets():
+		g.free()
+	target.global_position = Vector3(-5, 0.85, -6.5)
+	target.velocity = Vector3.ZERO
+	ram.reset_ram(Vector3(-11, 0, -6.5))
+	ram.set_physics_process(true)
+	var stuns := target.stun_count
+	_check(await _wait_until(func(): return target.stun_count > stuns, 3.0), "an unprotected player in the ram's path is caught")
+	await _wait_until(func(): return not target.is_stunned, 1.0)
+	target.global_position = Vector3(-5, 0.85, -6.5)
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-5, 0, -6.5), 1.2, 16))
+	await get_tree().physics_frame
+	_check(chalk.get_shields().size() == 1, "shield placed around the target")
+	ram.reset_ram(Vector3(-11, 0, -6.5))
+	stuns = target.stun_count
+	_check(await _wait_until(func(): return chalk.get_shields().is_empty(), 3.0), "the ram's hit breaks the shield")
+	_check(target.stun_count == stuns, "the shield saves the player from the ram")
+	ram.set_physics_process(false)
+
 func _wait_until(predicate: Callable, timeout: float) -> bool:
 	var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)
 	while not predicate.call() and Time.get_ticks_msec() < deadline:
