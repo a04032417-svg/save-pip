@@ -7,6 +7,7 @@ well under that):
 Needs the Modal secret "ci" with GITHUB_TOKEN (fine-grained: contents + actions read/write on save-pip and
 commerce-intel), KAGGLE_API_TOKEN and GEMINI_API_KEY. Optional GITHUB_MODELS_TOKEN enables the private judge;
 AI_OPS_PULSE_TOKEN enables the private pulse. Deployed by .github/workflows/deploy-ticker.yml."""
+import base64
 import os
 import subprocess
 import tempfile
@@ -28,9 +29,10 @@ def _pulse():
     if not token:
         _say("private pulse skipped: credential missing")
         return
+    git_auth = base64.b64encode(("x-access-token:" + token).encode()).decode()
     env = {"PATH": os.environ["PATH"], "AI_OPS_PULSE_TOKEN": token, "GIT_CONFIG_COUNT": "1",
            "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-           "GIT_CONFIG_VALUE_0": "Authorization: Bearer " + token,
+           "GIT_CONFIG_VALUE_0": "Authorization: Basic " + git_auth,
            "GIT_TERMINAL_PROMPT": "0"}
     with tempfile.TemporaryDirectory(prefix="ai-ops-pulse-") as path:
         clone = subprocess.run(["git", "clone", "-q", "--filter=blob:none",
