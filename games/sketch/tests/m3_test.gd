@@ -574,12 +574,41 @@ func _solo() -> void:
 		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
+	# Pause really stops a solo raid; Esc opens it, Resume closes it.
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	entry.overlay._unhandled_input(esc)
+	if not (get_tree().paused and entry.overlay.pause_panel.visible):
+		_finish(false, "Esc did not pause the solo raid")
+		return
+	entry.overlay.set_paused(false)
+	if get_tree().paused:
+		_finish(false, "Resume left the tree paused")
+		return
 	first.escape_with(PackedStringArray(["Sun Coin"]))
 	if int(entry.airship.data["salvage"]) != 10:
 		_finish(false, "solo extraction settled %s" % entry.airship.data["salvage"])
 		return
-	Lobby.return_to_hub()
-	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 1, SYNC_WAIT):
+	# The end-of-raid card: result, loot and salvage, and the host's two choices.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var card: SketchRaidOverlay = entry.overlay
+	if not card.card.visible or not card.card_title.text.begins_with("Escaped") or not card.card_body.text.contains("Sun Coin") \
+			or not card.card_body.text.contains("+10") or not card.card_buttons.visible:
+		_finish(false, "end-of-raid card: %s / %s" % [card.card_title.text, card.card_body.text])
+		return
+	# Raid again on the same island, then escape again and take the airship button.
+	(card.card_buttons.get_child(1) as Button).pressed.emit()
+	if not await _until(func(): return first.phase == SketchRound.Phase.SCAVENGE and not card.card.visible, SYNC_WAIT):
+		_finish(false, "Raid again did not reset the island")
+		return
+	first.escape_with(PackedStringArray(["River Jade"]))
+	if not await _until(func(): return card.card.visible, SYNC_WAIT):
+		_finish(false, "no card after the second escape")
+		return
+	(card.card_buttons.get_child(0) as Button).pressed.emit()
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 2, SYNC_WAIT):
 		_finish(false, "solo room did not reach the airship deck")
 		return
 	Lobby._record_hero(1, 7) # out of range: refused

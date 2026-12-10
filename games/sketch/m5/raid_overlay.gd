@@ -1,0 +1,158 @@
+class_name SketchRaidOverlay
+extends CanvasLayer
+## SS-M5.1 in-raid screens: the pause menu (Esc or P) and the end-of-raid card. A solo raid really
+## pauses; an online room keeps running (the host cannot stop everyone's game). The card replaces the
+## silent auto-return: the host picks "Back to the airship" or "Raid again"; guests see the result.
+
+var entry: Node
+var pause_panel: PanelContainer
+var card: PanelContainer
+var card_title: Label
+var card_body: Label
+var card_buttons: HBoxContainer
+var card_wait: Label
+var _sound_button: Button
+var _recorded_best := false
+
+func _ready() -> void:
+	layer = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_panel = _panel()
+	var column := pause_panel.get_child(0) as VBoxContainer
+	_heading(column, "Paused")
+	_button(column, "Resume", func(): set_paused(false))
+	_sound_button = _button(column, "", _toggle_sound)
+	var how := Label.new()
+	how.text = SketchSettings.HOW_TO
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how.add_theme_font_size_override("font_size", 13)
+	column.add_child(how)
+	_button(column, "Leave the raid", func():
+		set_paused(false)
+		Lobby.leave())
+	card = _panel()
+	var card_column := card.get_child(0) as VBoxContainer
+	card_title = _heading(card_column, "")
+	card_body = Label.new()
+	card_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card_column.add_child(card_body)
+	card_buttons = HBoxContainer.new()
+	card_column.add_child(card_buttons)
+	_button(card_buttons, "Back to the airship", func(): Lobby.return_to_hub()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(card_buttons, "Raid again", _raid_again).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card_wait = Label.new()
+	card_wait.text = "The host chooses what happens next."
+	card_column.add_child(card_wait)
+	_refresh_sound()
+
+## True when this game has no network peers to keep in step (solo or the web build).
+static func is_solo() -> bool:
+	return Net.multiplayer.multiplayer_peer is OfflineMultiplayerPeer
+
+func set_paused(value: bool) -> void:
+	pause_panel.visible = value
+	if is_solo():
+		get_tree().paused = value
+	_refresh_sound()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if Lobby.state != Lobby.State.PLAYING or card.visible:
+		return
+	var pause_key: bool = event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_P
+	if event.is_action_pressed("ui_cancel") or pause_key:
+		set_paused(not pause_panel.visible)
+		get_viewport().set_input_as_handled()
+
+func _process(_delta: float) -> void:
+	var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null
+	var round: SketchRound = game.island_round if game != null else null
+	if round == null or Lobby.state != Lobby.State.PLAYING:
+		if pause_panel.visible:
+			set_paused(false)
+		card.visible = false
+		_recorded_best = false
+		return
+	var over := round.phase >= SketchRound.Phase.ESCAPED
+	# The island HUD's own escape banner would show through the card; the card tells the result.
+	if round.hud != null:
+		round.hud.visible = not over
+	if not over:
+		card.visible = false
+		_recorded_best = false
+		return
+	if pause_panel.visible:
+		set_paused(false)
+	card.visible = true
+	_fill_card(round)
+
+func _fill_card(round: SketchRound) -> void:
+	var row := SketchIslands.resolve(Lobby.island)
+	var best_key := "best_" + String(row["id"])
+	if round.phase == SketchRound.Phase.ESCAPED:
+		if not _recorded_best:
+			_recorded_best = true
+			SketchSettings.set_value(best_key, maxf(float(SketchSettings.get_value(best_key, 0.0)), round.seconds_left))
+		var banked := round.extracted_count * int(row["salvage_per_chest"])
+		card_title.text = "Escaped with the treasure!"
+		card_body.text = "Brought home: %s\nSalvage banked: +%d   (airship: %d)\nTide left: %s   ·   Best on %s: %s" % [
+			round.extracted_loot, banked, int(Lobby.airship.get("salvage", 0)), _clock(round.seconds_left),
+			row["name"], _clock(float(SketchSettings.get_value(best_key, 0.0)))]
+	else:
+		card_title.text = "Washed out by the tide"
+		card_body.text = "The island went under with the treasure.\nDraw the raft earlier next time: a long loop on the shore, then press E on it."
+	var host := Net.is_server_active()
+	card_buttons.visible = host
+	card_wait.visible = not host
+
+func _raid_again() -> void:
+	var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null
+	if game != null and game.island_round != null:
+		game.island_round.request_replay()
+
+func _toggle_sound() -> void:
+	SketchSound.set_muted(not SketchSound.muted())
+	_refresh_sound()
+
+func _refresh_sound() -> void:
+	if _sound_button != null:
+		_sound_button.text = "Sound: off" if SketchSound.muted() else "Sound: on"
+
+static func _clock(seconds: float) -> String:
+	var s := int(ceil(maxf(seconds, 0.0)))
+	return "%d:%02d" % [s / 60, s % 60]
+
+func _panel() -> PanelContainer:
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(460, 0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#203b50")
+	style.set_corner_radius_all(18)
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		style.set_content_margin(side, 18)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.visible = false
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	center.add_child(panel)
+	return panel
+
+func _heading(parent: Control, text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 26)
+	parent.add_child(label)
+	return label
+
+func _button(parent: Control, text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size.y = 36
+	button.pressed.connect(func(): SketchSound.play("click"))
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button

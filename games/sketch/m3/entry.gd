@@ -2,9 +2,9 @@ extends Node
 
 const GAME := preload("res://main.tscn")
 const MENU := preload("res://m3/lobby_menu.gd")
-## After an escape or a flood the host brings everyone back to the airship unless someone
-## asked to replay the same island first.
-const HUB_DELAY := 6.0
+## Online rooms fall back to the airship this long after a raid ends if the host picks nothing (the
+## end-of-raid card waits for the host; a solo raid waits for the player).
+const ONLINE_HUB_FALLBACK := 20.0
 ## How often the host retries a settlement whose save write failed (Codex P2 on #17).
 const SETTLE_RETRY := 2.0
 
@@ -12,6 +12,8 @@ var game: Node
 var menu: Control
 ## The airship deck (SS-M4): shown wherever the room gathers (first lobby and between raids).
 var deck: SketchDeck
+var sound: SketchSound
+var overlay: SketchRaidOverlay
 ## Host-owned airship save; clients only ever see Lobby.airship.
 var airship := SketchSave.new()
 var _hub_timer := 0.0
@@ -28,6 +30,11 @@ func _ready() -> void:
 	Lobby.prepare_round.connect(prepare_round)
 	Lobby.round_ending.connect(_drop_game)
 	Lobby.upgrade_requested.connect(_build_upgrade)
+	sound = SketchSound.new()
+	add_child(sound)
+	overlay = SketchRaidOverlay.new()
+	overlay.entry = self
+	add_child(overlay)
 	if DisplayServer.get_name() != "headless":
 		menu = MENU.new()
 		add_child(menu)
@@ -55,6 +62,8 @@ func prepare_round() -> void:
 		return
 	game = GAME.instantiate()
 	add_child(game)
+	if sound != null:
+		sound.game = game
 	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
 		game.island_round.extracted.connect(settle)
 		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))
@@ -111,8 +120,11 @@ func _process(delta: float) -> void:
 	if round == null or round.phase < SketchRound.Phase.ESCAPED:
 		_hub_timer = 0.0
 		return
+	if SketchRaidOverlay.is_solo():
+		_hub_timer = 0.0
+		return # the end-of-raid card waits for the player
 	_hub_timer += delta
-	if _hub_timer >= HUB_DELAY:
+	if _hub_timer >= ONLINE_HUB_FALLBACK:
 		_hub_timer = 0.0
 		Lobby.return_to_hub()
 
@@ -185,7 +197,4 @@ func _web_smoke_check() -> void:
 	print("[WEB_CHECK] %s after reload: salvage %d, round %s settled %s" % ["PASS" if ok else "FAIL",
 		int(fresh.data["salvage"]), round_id, fresh.is_settled(round_id)])
 
-func _unhandled_input(event: InputEvent) -> void:
-	if Net.lobby_enabled and Lobby.state == Lobby.State.PLAYING and event.is_action_pressed("ui_cancel"):
-		Lobby.leave()
-		get_viewport().set_input_as_handled()
+# Esc during a raid opens the pause menu (SketchRaidOverlay); leaving is a button there.
