@@ -21,6 +21,7 @@ func _ready() -> void:
 	Lobby.changed.connect(func(): _update_lobby.call_deferred())
 	Lobby.prepare_round.connect(prepare_round)
 	Lobby.round_ending.connect(_drop_game)
+	Lobby.upgrade_requested.connect(_build_upgrade)
 	if DisplayServer.get_name() != "headless":
 		menu = MENU.new()
 		add_child(menu)
@@ -38,6 +39,7 @@ func prepare_round() -> void:
 	add_child(game)
 	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
 		game.island_round.extracted.connect(settle)
+		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))
 
 ## Host: make an extraction durable exactly once, then share the new airship view.
 func settle(round_id: String, loot: PackedStringArray) -> bool:
@@ -52,6 +54,13 @@ func settle(round_id: String, loot: PackedStringArray) -> bool:
 	if ok:
 		Lobby.publish_airship(airship.snapshot())
 	return ok
+
+## Host: the workbench. Shared salvage pays; every seat sees the result.
+func _build_upgrade(peer_id: int, upgrade_id: String) -> void:
+	var refusal := airship.buy(upgrade_id)
+	Lobby.report_upgrade(peer_id, refusal)
+	if refusal.is_empty():
+		Lobby.publish_airship(airship.snapshot())
 
 func _process(delta: float) -> void:
 	if not Net.lobby_enabled or not Net.is_server_active() or Lobby.state != Lobby.State.PLAYING:

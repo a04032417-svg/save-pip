@@ -102,6 +102,22 @@ func settle(round_id: String, salvage: int, trophies: Dictionary) -> bool:
 	data = next
 	return true
 
+## Spends salvage on a workbench upgrade in one atomic write. Returns "" on success or the reason
+## it was refused (nothing changes then).
+func buy(upgrade_id: String) -> String:
+	if read_only:
+		return "save is from a newer version"
+	var why := SketchUpgrades.refusal(upgrade_id, data["upgrades"], int(data["salvage"]))
+	if not why.is_empty():
+		return why
+	var next := data.duplicate(true)
+	next["salvage"] = int(next["salvage"]) - int(SketchUpgrades.row(upgrade_id)["cost"])
+	(next["upgrades"] as Array).append(upgrade_id)
+	if not _write_atomic(next):
+		return "could not write the save"
+	data = next
+	return ""
+
 ## What clients may see: everything except the settlement bookkeeping.
 func snapshot() -> Dictionary:
 	var view := data.duplicate(true)
