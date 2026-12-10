@@ -137,11 +137,17 @@ func _replay_resets_monsters() -> bool:
 	frog.state = MarshFrog.State.INFLATE
 	frog.inflate_left = 0.25
 	frog.aim_dir = Vector3.RIGHT
+	frog._tongue_left = 0.2
+	# A player mid-pull (frog tongue or chalk hook) must land back at the checkpoint, not keep flying.
+	var pulled := entry.game.players_root.get_child(0) as PlayerCharacter
+	pulled.hook_target = pulled.global_position + Vector3(5.0, 0.0, 0.0)
 	round.phase = SketchRound.Phase.ESCAPED
 	round.request_replay()
 	return round.phase == SketchRound.Phase.SCAVENGE \
 		and ghost.state == BogGhost.State.IDLE and is_zero_approx(ghost.timer) \
-		and ghost.global_position.is_equal_approx(Vector3(-4.0, 1.2, -6.5)) \
+		and ghost.global_position.is_equal_approx(entry.game.M3_GHOST_START) \
+		and frog.global_position.is_equal_approx(entry.game.M3_FROG_START) \
+		and is_zero_approx(frog._tongue_left) and not pulled.is_hooking() \
 		and ghost.sync_position.is_equal_approx(ghost.global_position) \
 		and frog.state == MarshFrog.State.IDLE and is_zero_approx(frog.inflate_left) \
 		and frog.aim_dir == Vector3.ZERO
