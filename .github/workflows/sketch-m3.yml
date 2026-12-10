@@ -33,6 +33,10 @@ jobs:
         run: |
           timeout -k 5 90 "$GODOT_BIN" --headless --path games/sketch res://tests/monster_test.tscn | tee "$RUNNER_TEMP/monster.log"
           grep -q '^\[MONSTER\] PASS' "$RUNNER_TEMP/monster.log"
+      - name: Airship save settles each extraction exactly once
+        run: |
+          timeout -k 5 60 "$GODOT_BIN" --headless --path games/sketch res://tests/save_test.tscn | tee "$RUNNER_TEMP/save.log"
+          grep -q '^\[SAVE\] PASS' "$RUNNER_TEMP/save.log"
       - name: Exercise admission, readiness, bot refill, and host-loss recovery
         run: timeout -k 5 60 python3 games/sketch/tests/run_m3.py "$GODOT_BIN"
       - name: Repeat through delay and packet loss
