@@ -250,6 +250,18 @@ func _hub_host() -> void:
 		_finish(false, "client never entered raid 1")
 		return
 	var first: SketchRound = entry.game.island_round
+	# SS-F6 (owner #43): a ping on a chest reads "Treasure!" for everyone; near nothing it reads "Here!".
+	var feel := get_node("/root/Feel")
+	feel.request_ping(first.chests[0].global_position)
+	await get_tree().process_frame
+	var ping_text := ""
+	if feel.pings.size() == 1:
+		for child in feel.pings[0].get_children():
+			if child is Label3D:
+				ping_text = child.text
+	if ping_text != "Treasure!" or SketchFeel.ping_label(entry.game, Vector3(200, 0, 200)) != "Here!":
+		_finish(false, "ping on a chest: %d markers, text %s" % [feel.pings.size(), ping_text])
+		return
 	var first_id := first.round_id
 	# The disk refuses the first write: the loot must be kept and retried, never dropped.
 	var save_path: String = entry.airship.path
@@ -575,6 +587,8 @@ func _solo() -> void:
 		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
+	# SS-F6 (#35): later checks compare by id; capturing the freed round made Godot print "Lambda capture ... freed".
+	var solo_first_id := first.get_instance_id()
 	# SS-M5.3: a beacon over each of the three chests, the raft spot marked, rings under the monsters.
 	var markers := entry.game.get_node_or_null("Markers") as SketchMarkers
 	for i in 3:
@@ -663,7 +677,7 @@ func _solo() -> void:
 		return
 	Lobby.set_ready(true)
 	Lobby.start_round()
-	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != first, SYNC_WAIT):
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and is_instance_valid(entry.game.island_round) and entry.game.island_round.get_instance_id() != solo_first_id, SYNC_WAIT):
 		_finish(false, "second solo raid did not start")
 		return
 	if (entry.game.players_root.get_node("Player_1") as PlayerCharacter).visual_slot != 0:
