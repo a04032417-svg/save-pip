@@ -5,9 +5,11 @@ well under that):
   2. runs one cycle of the private repo's own controller (ops/cycle.sh) here on Modal CPU; its output stays in
      Modal's private logs.
 Needs the Modal secret "ci" with GITHUB_TOKEN (fine-grained: contents + actions read/write on save-pip and
-commerce-intel), KAGGLE_API_TOKEN and GEMINI_API_KEY. Deployed by .github/workflows/deploy-ticker.yml."""
+commerce-intel), KAGGLE_API_TOKEN and GEMINI_API_KEY. Optional GITHUB_MODELS_TOKEN enables the private judge;
+AI_OPS_PULSE_TOKEN enables the private pulse. Deployed by .github/workflows/deploy-ticker.yml."""
 import os
 import subprocess
+import tempfile
 
 import modal
 
@@ -21,10 +23,33 @@ def _say(*a):
     print(*a, flush=True)
 
 
+def _pulse():
+    token = os.environ.get("AI_OPS_PULSE_TOKEN", "").strip()
+    if not token:
+        _say("private pulse skipped: credential missing")
+        return
+    env = {**os.environ, "GIT_CONFIG_COUNT": "1",
+           "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+           "GIT_CONFIG_VALUE_0": "Authorization: Bearer " + token,
+           "GIT_TERMINAL_PROMPT": "0"}
+    with tempfile.TemporaryDirectory(prefix="ai-ops-pulse-") as path:
+        clone = subprocess.run(["git", "clone", "-q", "--filter=blob:none",
+                                f"https://github.com/{OWNER}/ai-ops", path],
+                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if clone.returncode:
+            _say("private pulse checkout failed")
+            return
+        # Blame may need to lazily fetch older versions of the board and log.
+        run = subprocess.run(["python", ".github/scripts/publish_pulse.py"], cwd=path, env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _say("private pulse exit", run.returncode)
+
+
 @app.function(image=image, secrets=[modal.Secret.from_name("ci")], schedule=modal.Period(hours=1),
               timeout=25 * 60, max_containers=1, cpu=0.25, memory=1024)
 def tick():
     import httpx
+    _pulse()
     tok = os.environ["GITHUB_TOKEN"].strip()
     h = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"}
     r = httpx.post(f"https://api.github.com/repos/{OWNER}/save-pip/actions/workflows/keeper.yml/dispatches",
@@ -35,13 +60,11 @@ def tick():
     c = subprocess.run(["git", "clone", "-q", "--depth", "1", f"https://x-access-token:{tok}@github.com/{OWNER}/commerce-intel", d],
                        capture_output=True, text=True)
     if c.returncode:
-        _say("clone failed:", c.stderr.replace(tok, "***")[-300:])
+        _say("private controller checkout failed")
         return
-    p = subprocess.run(["bash", "ops/cycle.sh"], cwd=d, capture_output=True, text=True,
+    p = subprocess.run(["bash", "ops/cycle.sh"], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        env={**os.environ, "PT_CACHE": "/tmp/ptc"})
-    out = (p.stdout + p.stderr).replace(tok, "***")
     _say("private cycle exit", p.returncode)
-    _say(out[-3000:])
 
 
 
