@@ -21,6 +21,7 @@ func _ready() -> void:
 	_islands()
 	_wardrobe()
 	_stage_stars()
+	_key_names()
 	_clarity()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
@@ -118,6 +119,20 @@ func _web_backup_failure() -> void:
 	_check(s.settle(rid, 50, {"pearl": 1}) and int(s.data["salvage"]) == 59, "web path: the retry pays once the backup works again")
 	var bak: Variant = JSON.parse_string(FileAccess.get_file_as_string(s.path + ".bak"))
 	_check(bak is Dictionary and int(bak["salvage"]) == 9, "web path: the backup holds the last good save")
+
+## SS-F4a (owner #25): key names follow the player's layout; on the web it is learned from real presses.
+func _key_names() -> void:
+	_check(SketchKeys.move_label() == "WASD" and SketchKeys.label("interact") == "E", "keys default to the QWERTY names here")
+	var z := InputEventKey.new()
+	z.physical_keycode = KEY_W
+	z.key_label = KEY_Z
+	var q := InputEventKey.new()
+	q.physical_keycode = KEY_A
+	q.key_label = KEY_Q
+	_check(SketchKeys.learn(z) and SketchKeys.learn(q) and not SketchKeys.learn(z), "a pressed key teaches its printed name once")
+	_check(SketchKeys.move_label() == "ZQSD", "an AZERTY player sees ZQSD (%s)" % SketchKeys.move_label())
+	_check(SketchSettings._how_to().begins_with("Move: ZQSD"), "How to play uses the learned names too")
+	SketchKeys.learned.clear()
 
 func _migrate_v0() -> void:
 	var s := _store("v0")
