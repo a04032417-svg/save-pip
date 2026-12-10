@@ -14,12 +14,7 @@ func configure(p_center: Vector3, p_radius: float) -> void:
 	radius = p_radius
 
 func _ready() -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.86, 0.95, 1.0, 0.55)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.emission_enabled = true
-	mat.emission = Color(0.6, 0.85, 1.0)
-	mat.emission_energy_multiplier = 0.6
+	var mat := M3Look.spirit(Color(0.80, 0.93, 1.0, 0.32), Color(0.62, 0.86, 1.0), 1.4)
 	var arc := TAU * radius / SEGMENTS
 	for i in SEGMENTS:
 		var angle := TAU * i / SEGMENTS

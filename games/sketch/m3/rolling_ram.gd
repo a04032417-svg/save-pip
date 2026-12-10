@@ -189,17 +189,15 @@ func _build_visuals() -> void:
 	_warning = Node3D.new()
 	add_child(_warning)
 	_warning.hide()
-	var danger := _material(Color("#ff9859"))
-	danger.emission_enabled = true
-	danger.emission = Color("#d84d28")
+	var danger := StandardMaterial3D.new()
+	danger.albedo_color = Color("#e8401c") # saturated so it does not wash out on bright sand
+	danger.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for i in 9:
-		_piece(_warning, BoxMesh.new(), Vector3(0, 0.055, -1.1 - i * 0.63), Vector3(0.19, 0.022, 0.33), danger)
+		# Wide, bright dashes so the charge lane reads from the gameplay camera (M3 visual gate).
+		_piece(_warning, BoxMesh.new(), Vector3(0, 0.055, -1.1 - i * 0.63), Vector3(0.62, 0.022, 0.4), danger)
 
-func _material(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.74
-	return mat
+func _material(color: Color) -> Material:
+	return M3Look.toon(color)
 
 func _piece(parent: Node3D, mesh: PrimitiveMesh, p: Vector3, dimensions: Vector3, mat: Material) -> MeshInstance3D:
 	if mesh is SphereMesh:

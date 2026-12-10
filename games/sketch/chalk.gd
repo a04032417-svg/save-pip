@@ -246,6 +246,7 @@ func _update_ghost() -> void:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = Color(1, 1, 1, 0.8)
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED # ramp strokes are also seen from the side
 		_ghost.material_override = mat
 		add_child(_ghost)
 		var layer := CanvasLayer.new()
@@ -265,9 +266,19 @@ func _update_ghost() -> void:
 	mesh.clear_surfaces()
 	if chalk_stroke.size() < 2:
 		return
-	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for p in chalk_stroke:
-		mesh.surface_add_vertex(p + Vector3.UP * 0.05)
+	# A flat chalk ribbon (one-pixel lines vanish at play distance).
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(1, chalk_stroke.size()):
+		var a := chalk_stroke[i - 1] + Vector3.UP * 0.1
+		var b := chalk_stroke[i] + Vector3.UP * 0.1
+		var along := b - a
+		along.y = 0.0
+		if along.length_squared() < 0.0001:
+			continue
+		var side := along.normalized().cross(Vector3.UP) * 0.09
+		# Clockwise seen from above, which Godot treats as the front face.
+		for v in [a - side, b + side, a + side, a - side, b - side, b + side]:
+			mesh.surface_add_vertex(v)
 	mesh.surface_end()
 
 func _dock_water_cursor() -> Vector3:
