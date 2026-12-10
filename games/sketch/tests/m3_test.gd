@@ -33,6 +33,10 @@ func _run() -> void:
 	match role:
 		"host":
 			await _host()
+		"stall-host":
+			await _stall_host()
+		"stall-client":
+			await _stall_client()
 		"overflow":
 			Lobby.join("127.0.0.1:%d" % port)
 			var rejected := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT)
@@ -45,6 +49,41 @@ func _run() -> void:
 			_finish(bad_address and timed_out and not Lobby.message.is_empty(), Lobby.message)
 		_:
 			await _client()
+
+func _stall_host() -> void:
+	Lobby.host(port)
+	Lobby.set_ready(true)
+	_mark("stall-listening")
+	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), LOBBY_WAIT):
+		_finish(false, "timeout fixture did not reach ready")
+		return
+	_mark("stall-ready")
+	if not await _until(func(): return _marked("stall-suspended"), SYNC_WAIT):
+		_finish(false, "timeout fixture client was not suspended")
+		return
+	var started := Time.get_ticks_msec()
+	Lobby.start_round()
+	if Lobby.state != Lobby.State.STARTING:
+		_finish(false, "host must await a client scene acknowledgement")
+		return
+	var returned := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, Lobby.RECOVERY_SECONDS + 0.25)
+	var ms := Time.get_ticks_msec() - started
+	var reason_ok := Lobby.message == "Round start timed out."
+	var api := multiplayer as SceneMultiplayer
+	var teardown_ok := Lobby.seats.is_empty() and entry.game == null and not api.auth_callback.is_valid() \
+		and api.peer_authenticating.get_connections().is_empty() and api.peer_authentication_failed.get_connections().is_empty()
+	# STARTING sets an absolute deadline. Allow one process frame to observe it.
+	_finish(returned and reason_ok and teardown_ok and ms <= int(Lobby.RECOVERY_SECONDS * 1000.0) + 25,
+		"start timeout %d ms: %s" % [ms, Lobby.message])
+
+func _stall_client() -> void:
+	Lobby.join("127.0.0.1:%d" % port)
+	if not await _until(func(): return Lobby.state == Lobby.State.WAITING, LOBBY_WAIT):
+		_finish(false, "timeout fixture could not join")
+		return
+	Lobby.set_ready(true)
+	await get_tree().create_timer(12.0).timeout
+	_finish(false, "timeout fixture should have been suspended")
 
 func _host() -> void:
 	Lobby.host(port)

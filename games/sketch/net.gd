@@ -86,7 +86,7 @@ func create_transport_peer(host_mode: bool, address: String = "127.0.0.1", port:
 		TransportType.ENET:
 			var peer := ENetMultiplayerPeer.new()
 			# Lobby authentication reserves four seats and can explain a full room before admitting a peer.
-			var capacity := 12 if lobby_enabled else (MAX_CLIENTS - 1 if island_mode else MAX_CLIENTS)
+			var capacity := 6 if lobby_enabled else (MAX_CLIENTS - 1 if island_mode else MAX_CLIENTS)
 			var err := peer.create_server(port, capacity) if host_mode else peer.create_client(address, port)
 			if err != OK:
 				push_error("ENet transport failed: %s" % error_string(err))

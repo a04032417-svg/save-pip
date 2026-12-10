@@ -25,10 +25,10 @@ def run(godot: str, directory: Path, port: int) -> None:
         processes[role] = process
         return process
 
-    def marker(name: str, seconds: float) -> None:
+    def marker(name: str, seconds: float, host_role: str = "host") -> None:
         deadline = time.monotonic() + seconds
         while not (directory / name).exists():
-            if time.monotonic() >= deadline or processes["host"].poll() is not None:
+            if time.monotonic() >= deadline or processes[host_role].poll() is not None:
                 raise AssertionError(f"Missing M3 checkpoint: {name}")
             time.sleep(0.025)
 
@@ -59,6 +59,14 @@ def run(godot: str, directory: Path, port: int) -> None:
         stamp.replace(directory / "host-killed")
         passed("survivor", 5)
         passed("errors", 2)
+
+        start("stall-host")
+        marker("stall-listening", 5, "stall-host")
+        stalled = start("stall-client")
+        marker("stall-ready", 5, "stall-host")
+        stalled.send_signal(signal.SIGSTOP)
+        (directory / "stall-suspended").touch()
+        passed("stall-host", 5)
     finally:
         for process in processes.values():
             if process.poll() is None:

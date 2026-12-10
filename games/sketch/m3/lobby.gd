@@ -23,21 +23,33 @@ func _ready() -> void:
 	if not Net.lobby_enabled:
 		return
 	_scene_api = multiplayer as SceneMultiplayer
-	_scene_api.auth_callback = _receive_admission
-	_scene_api.auth_timeout = 2.8
-	_scene_api.peer_authenticating.connect(_authorize_peer)
-	_scene_api.peer_authentication_failed.connect(_authentication_failed)
 	Net.peer_joined.connect(_peer_joined)
 	Net.peer_left.connect(_peer_left)
 	Net.connected_ok.connect(_renew_deadline)
 	Net.connection_failed.connect(_connection_failed)
 	Net.host_disconnected.connect(_host_lost)
 
+func _open_admission() -> void:
+	_scene_api.auth_callback = _receive_admission
+	_scene_api.auth_timeout = 2.8
+	_scene_api.peer_authenticating.connect(_authorize_peer)
+	_scene_api.peer_authentication_failed.connect(_authentication_failed)
+
+func _close_admission() -> void:
+	_scene_api.auth_callback = Callable()
+	if _scene_api.peer_authenticating.is_connected(_authorize_peer):
+		_scene_api.peer_authenticating.disconnect(_authorize_peer)
+		_scene_api.peer_authentication_failed.disconnect(_authentication_failed)
+
 func host(port: int) -> void:
 	if state != State.OFFLINE:
 		return
-	if port < 1024 or port > 65535 or not Net.start_host(port):
+	if port < 1024 or port > 65535:
 		_set_message("Could not host on that port.")
+		return
+	_open_admission()
+	if not Net.start_host(port):
+		_return_to_lobby("Could not host on that port.")
 		return
 	seats = {1: false}
 	state = State.WAITING
@@ -68,6 +80,7 @@ func join(endpoint: String) -> void:
 	if target.is_empty():
 		_set_message("Enter an IP and port, for example 127.0.0.1:24567.")
 		return
+	_open_admission()
 	state = State.CONNECTING
 	_renew_deadline()
 	_set_message("Connecting…")
@@ -83,6 +96,7 @@ func _return_to_lobby(reason: String) -> void:
 	_authenticating.clear()
 	_loading.clear()
 	_deadline = 0
+	_close_admission()
 	Net.close_session()
 	_set_message(reason)
 
