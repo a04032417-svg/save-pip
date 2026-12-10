@@ -585,6 +585,10 @@ func _solo() -> void:
 	if SketchSound.instance == null or SketchSound.instance._voices[0].bus != &"Effects" or SketchSound.instance._ambience.bus != &"Effects":
 		_finish(false, "sounds are not on the Effects bus")
 		return
+	# SS-F10 (owner #23): the title has the hub music.
+	if not await _until(func(): return Music.scene == "hub" and Music.gain("hub") > 0.5, 5.0):
+		_finish(false, "title music: scene %s hub gain %.2f" % [Music.scene, Music.gain("hub")])
+		return
 	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
 	Lobby.start_solo_raid(2)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
@@ -721,6 +725,20 @@ func _solo() -> void:
 	if not flag_open or not asks or SketchRaidOverlay.menu_open or raid2.round_id == before_restart or raid2.phase != SketchRound.Phase.SCAVENGE:
 		_finish(false, "pause menu: flag %s, leave asks %s, flag after %s, new id %s" % [flag_open, asks, SketchRaidOverlay.menu_open, raid2.round_id != before_restart])
 		return
+	# SS-F10 (owner #23): the raid music crossfades in; the tide layer joins in the last minute, in step.
+	var elapsed_before := raid2.elapsed
+	raid2.elapsed = raid2.full_duration - 50.0 # the clock is derived from elapsed
+	if not await _until(func(): return Music.scene == "raid" and is_equal_approx(Music.gain("raid"), SketchMusic.RAID_UNDER_TIDE) and Music.gain("tide") >= 1.0 \
+			and Music.gain("hub") <= 0.0, 6.0):
+		_finish(false, "raid music: scene %s raid %.2f tide %.2f hub %.2f" % [Music.scene, Music.gain("raid"),
+			Music.gain("tide"), Music.gain("hub")])
+		return
+	var music_raid: AudioStreamPlayer = Music.get_node("Music_raid")
+	var music_tide: AudioStreamPlayer = Music.get_node("Music_tide")
+	if absf(music_raid.get_playback_position() - music_tide.get_playback_position()) > 0.1:
+		_finish(false, "the tide layer is out of step: %.2f vs %.2f" % [music_raid.get_playback_position(), music_tide.get_playback_position()])
+		return
+	raid2.elapsed = elapsed_before
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true

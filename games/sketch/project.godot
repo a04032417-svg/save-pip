@@ -27,6 +27,7 @@ Lobby="*res://m3/lobby.gd"
 Portal="*res://m5/portal.gd"
 Feel="*res://m5/feel.gd"
 Prefs="*res://m5/prefs.gd"
+Music="*res://m5/music.gd"
 
 [input]
 

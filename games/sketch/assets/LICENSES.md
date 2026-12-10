@@ -10,3 +10,7 @@ The island terrain, water, chalk effects, procedural grass and ferns, and UI are
 ## SS-F3a
 - addons/playgama_bridge: Playgama Bridge for Godot 4 v2.5.0 (MIT, LeadToChanges L.L.C-FZ), see addons/playgama_bridge/LICENSE.
 - assets/ui/splash.png, assets/ui/icon.png: made for this game from its own capture; title text set in Poppins (SIL Open Font License).
+
+## Music (assets/music)
+hub.ogg, raid.ogg, tide.ogg — original compositions for this game, synthesized by `tools/make_music.py`
+(no samples, no third-party material). Same licence as the game's own code.
