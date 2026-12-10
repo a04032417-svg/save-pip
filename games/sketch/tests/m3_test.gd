@@ -427,7 +427,8 @@ func _hub_client() -> void:
 		_finish(false, "hero choice in a room: %s" % Lobby.heroes)
 		return
 	_mark("hub-client-on-airship")
-	if not await _until(func(): return Lobby.island == "ram_ridge", SYNC_WAIT * 2):
+	# The host first waits for the late joiner to board and leave, which is slow under netem.
+	if not await _until(func(): return Lobby.island == "ram_ridge", LOBBY_WAIT * 3):
 		_finish(false, "client never saw Ram Ridge chosen")
 		return
 	menu._refresh()
