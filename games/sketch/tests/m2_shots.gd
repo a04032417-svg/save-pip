@@ -6,6 +6,8 @@ const SHOTS := [
 	["character-closeup", Vector3(-7.68, 1.94, 4.08), Vector3(-8.90, 1.27, 0.02), 44.0]
 ]
 
+const M3_GAMEPLAY := ["gameplay-gap", Vector3(-9.5, 8.8, 8.4), Vector3(-7.05, 0.5, -0.55), 58.0]
+
 var game: Node3D
 
 func _ready() -> void:
@@ -42,7 +44,8 @@ func _capture() -> void:
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.make_current()
-	for shot in SHOTS:
+	for legacy_shot in SHOTS:
+		var shot: Array = M3_GAMEPLAY if Net.m3_shots and legacy_shot[0] == "gameplay-gap" else legacy_shot
 		round.hud.visible = shot[0] == "gameplay-gap"
 		if shot[0] == "character-closeup":
 			var hero := actors[0] as PlayerCharacter
@@ -56,6 +59,10 @@ func _capture() -> void:
 		preload("res://m2/camera_look.gd").set_distant_blur(cam, blur_start)
 		for i in (6 if shot[0] == "gameplay-gap" else 3):
 			await RenderingServer.frame_post_draw
+		if Net.m3_shots and shot[0] == "gameplay-gap" and not _m3_telegraphs_ready(cam):
+			push_error("M3 gameplay view is missing a staged monster or telegraph")
+			get_tree().quit(1)
+			return
 		var frame := get_viewport().get_texture().get_image()
 		var target := path.path_join(shot[0] + ".png")
 		if frame.get_size() != Vector2i(1280, 720) or frame.save_png(target) != OK:
@@ -71,17 +78,17 @@ func _stage_m3_features() -> void:
 	var ghost: BogGhost = game.ghost
 	var frog: MarshFrog = game.frog
 	ram.set_physics_process(false)
-	ram.global_position = Vector3(-7.3, 0.05, -2.3)
+	ram.global_position = Vector3(-7.3, 0.10, -2.0)
 	ram.rotation.y = PI
 	ram.state = RollingRam.State.WINDUP
 	ghost.set_physics_process(false)
-	ghost.global_position = Vector3(-8.3, 1.12, -3.2)
+	ghost.global_position = Vector3(-8.4, 1.18, -4.5)
 	ghost.state = BogGhost.State.RUSTLE
 	frog.set_physics_process(false)
-	frog.global_position = Vector3(-11.0, 0.05, -1.5)
+	frog.global_position = Vector3(-11.65, 0.12, -3.55)
 	frog.state = MarshFrog.State.INFLATE
 	frog.inflate_left = 0.36
-	frog.aim_dir = Vector3(1.0, 0.0, -0.18).normalized()
+	frog.aim_dir = Vector3(1.0, 0.0, 0.03).normalized()
 
 	# Use the same spawned nodes and materials as a playable round.
 	var spawner: MultiplayerSpawner = game.chalk.spawner
@@ -96,6 +103,26 @@ func _stage_m3_features() -> void:
 		var gadget := spawner.spawn(layout)
 		gadget.set_physics_process(false)
 		gadget.set_process(false)
+
+func _m3_telegraphs_ready(cam: Camera3D) -> bool:
+	var ram: RollingRam = game.ram
+	var frog: MarshFrog = game.frog
+	var ghost: BogGhost = game.ghost
+	# At render time, check that the running visual update has exposed the markers.
+	if not ram._warning.is_visible_in_tree() or not frog._aim_line.is_visible_in_tree():
+		return false
+	if ghost.state != BogGhost.State.RUSTLE:
+		return false
+	for point: Vector3 in [
+		ram.global_position + Vector3.UP,
+		frog.global_position + Vector3.UP,
+		ghost.global_position,
+		frog._aim_line.global_position,
+		ram.global_position - ram.global_basis.z * 3.0,
+	]:
+		if not cam.is_position_in_frustum(point):
+			return false
+	return true
 
 func _clear_camera_position(cam: Camera3D, target: Vector3, position: Vector3) -> Vector3:
 	var probe := SphereShape3D.new()
