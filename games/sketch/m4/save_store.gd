@@ -129,6 +129,8 @@ static func new_round_id() -> String:
 	return bytes.hex_encode()
 
 func _write_atomic(next: Dictionary) -> bool:
+	if OS.has_feature("web"):
+		return _write_direct(next)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
@@ -147,6 +149,23 @@ func _write_atomic(next: Dictionary) -> bool:
 		return false
 	_main_valid = true
 	return true
+
+## Web (SS-M5, Gemini): the browser file system (IndexedDB) does not promise an atomic rename, so the
+## save is written in place and closed cleanly; a failed write leaves memory unchanged.
+func _write_direct(next: Dictionary) -> bool:
+	# Keep the last good save first, so a write cut short in the browser can still be restored from
+	# .bak; a damaged main file never overwrites a good backup (Codex P1).
+	if _main_valid and FileAccess.file_exists(path):
+		DirAccess.copy_absolute(_abs(path), _abs(path + ".bak"))
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(next, "\t"))
+	file.flush()
+	var ok := file.get_error() == OK
+	file.close()
+	_main_valid = ok
+	return ok
 
 static func _read(file_path: String) -> Dictionary:
 	if not FileAccess.file_exists(file_path):

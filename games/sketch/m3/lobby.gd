@@ -68,6 +68,16 @@ func host(port: int) -> void:
 	state = State.WAITING
 	_set_message("Hosting on port %d." % port)
 
+## SS-M5: play alone with three bots. Same room states, deck, save and settlement as online play.
+func play_solo() -> void:
+	if state != State.OFFLINE:
+		return
+	Net.start_solo()
+	seats = {1: true}
+	state = State.WAITING
+	_set_message("Solo raid: three bots join you.")
+	_publish_room()
+
 static func parse_address(value: String) -> Dictionary:
 	var endpoint := value.strip_edges()
 	var split := endpoint.rfind(":")

@@ -98,6 +98,14 @@ func create_transport_peer(host_mode: bool, address: String = "127.0.0.1", port:
 			return create_transport_peer(host_mode, address, port)
 	return null
 
+## SS-M5: a room with no network at all (the web build cannot open ENet sockets). The host owns
+## seat 1 and the island bots fill the other three seats, exactly as in an online room.
+func start_solo() -> void:
+	is_host = true
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	client_inputs[1] = _default_input()
+	print("[NET] solo room (no network)")
+
 func start_host(port: int = DEFAULT_PORT) -> bool:
 	var peer: MultiplayerPeer = create_transport_peer(true, "", port)
 	if peer == null:

@@ -1,0 +1,51 @@
+name: Sketch & Scavenge M5 Web Build
+
+on:
+  push:
+    paths:
+      - 'games/sketch/**'
+      - '.github/workflows/sketch-web.yml'
+      - '.github/scripts/fetch_zip_members.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.7.2 and only its web export templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 4.7.2-stable -R godotengine/godot -p Godot_v4.7.2-stable_linux.x86_64.zip -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64.zip" -d "$RUNNER_TEMP"
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          dir="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$dir" && cd "$dir"
+          # The standard (non-.NET) archive; the release also lists a mono one.
+          url=https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          python3 "$GITHUB_WORKSPACE/.github/scripts/fetch_zip_members.py" "$url" web_nothreads_release.zip web_nothreads_debug.zip
+          test -s web_nothreads_release.zip
+      - name: Import and export the web build (Compatibility renderer, no threads)
+        run: |
+          timeout -k 5 120 "$GODOT_BIN" --headless --editor --path games/sketch --import
+          mkdir -p build/web
+          timeout -k 5 300 "$GODOT_BIN" --headless --path games/sketch --export-release "Web" ../../build/web/index.html
+          test -s build/web/index.wasm && test -s build/web/index.pck
+      - name: Start a solo raid in headless Chromium (software WebGL2)
+        run: |
+          pip install --quiet playwright==1.*
+          python3 games/sketch/tests/web_smoke.py build/web "$RUNNER_TEMP/web-smoke.png" "$(command -v google-chrome)"
+      - name: Package for itch.io (index.html at the zip root)
+        run: cd build/web && zip -q -r "$RUNNER_TEMP/sketch-and-scavenge-web.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sketch-and-scavenge-web
+          path: |
+            ${{ runner.temp }}/sketch-and-scavenge-web.zip
+            ${{ runner.temp }}/web-smoke.png
+      # Publishing (GitHub Pages / itch.io) is added only after the owner approves it.
