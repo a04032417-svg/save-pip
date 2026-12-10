@@ -5,6 +5,8 @@ signal prepare_round
 ## Host only, just before the room goes to the airship: drop the island first so its despawns
 ## reach clients while their spawners still exist.
 signal round_ending
+## Host only: a seated player asked the airship workbench for an upgrade.
+signal upgrade_requested(peer_id: int, upgrade_id: String)
 
 ## HUB (SS-M4) is appended so the values already sent over the wire keep their meaning.
 enum State { OFFLINE, CONNECTING, WAITING, STARTING, PLAYING, HUB }
@@ -226,6 +228,32 @@ func return_to_hub() -> void:
 		seats[id] = false
 	state = State.HUB
 	_publish_room()
+
+## Ask the host to build a workbench upgrade. Only on the airship, between raids.
+func request_upgrade(upgrade_id: String) -> void:
+	if state != State.HUB:
+		return
+	if Net.is_server_active():
+		upgrade_requested.emit(1, upgrade_id)
+	else:
+		_ask_upgrade.rpc_id(1, upgrade_id)
+
+@rpc("any_peer", "reliable")
+func _ask_upgrade(upgrade_id: String) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if Net.is_server_active() and state == State.HUB and seats.has(sender):
+		upgrade_requested.emit(sender, upgrade_id)
+
+## Host: tell the player who asked whether the upgrade was built ("" means built).
+func report_upgrade(peer_id: int, refusal: String) -> void:
+	if peer_id == 1:
+		_upgrade_reply(refusal)
+	else:
+		_upgrade_reply.rpc_id(peer_id, refusal)
+
+@rpc("authority", "reliable")
+func _upgrade_reply(refusal: String) -> void:
+	_set_message("Upgrade built." if refusal.is_empty() else "Cannot build: " + refusal)
 
 ## Host: show a short notice to every peer (e.g. whether the loot was saved).
 func announce(text: String) -> void:

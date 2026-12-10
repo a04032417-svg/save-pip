@@ -267,7 +267,8 @@ func _hub_host() -> void:
 		_finish(false, "client never readied for raid 2")
 		return
 	menu._refresh()
-	if menu._start.disabled or not menu._status.text.contains("Airship salvage: 20"):
+	# The client spent the 20 salvage on the workbench while on the airship.
+	if entry.airship.data["upgrades"] != ["extra_bridge"] or menu._start.disabled or not menu._status.text.contains("Airship salvage: 0"):
 		_finish(false, "start disabled or salvage missing: %s" % menu._status.text)
 		return
 	menu._start.pressed.emit()
@@ -278,8 +279,11 @@ func _hub_host() -> void:
 	if second == first or second.round_id == first_id or second.phase != SketchRound.Phase.SCAVENGE or second.extracted_count != 0:
 		_finish(false, "raid 2 reused raid 1 state")
 		return
+	if entry.game.chalk.max_bridges != ChalkSystem.MAX_BRIDGES + 1:
+		_finish(false, "the bought upgrade did not reach raid 2 (max_bridges %d)" % entry.game.chalk.max_bridges)
+		return
 	second.escape_with(PackedStringArray(["Crown"]))
-	if int(entry.airship.data["salvage"]) != 30:
+	if int(entry.airship.data["salvage"]) != 10:
 		_finish(false, "raid 2 settled to %s" % entry.airship.data["salvage"])
 		return
 	if not await _until(func(): return _marked("hub-client-raid2"), SYNC_WAIT * 2):
@@ -292,8 +296,8 @@ func _hub_host() -> void:
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
-	_finish(int(reloaded.data["salvage"]) == 30 and int(reloaded.data["trophies"]["Gold Idol"]) == 1 and orphans <= 0,
-		"two raids, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
+	_finish(int(reloaded.data["salvage"]) == 10 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Gold Idol"]) == 1 and orphans <= 0,
+		"two raids + one upgrade, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
 
 func _hub_client() -> void:
 	Lobby.join("127.0.0.1:%d" % port)
@@ -312,18 +316,32 @@ func _hub_client() -> void:
 	if int(Lobby.airship.get("salvage", -1)) != 20 or Lobby.airship.has("settled_rounds"):
 		_finish(false, "client airship view %s" % Lobby.airship)
 		return
-	_mark("hub-client-on-airship")
 	var menu := _airship_menu()
 	await get_tree().process_frame
 	menu._refresh()
-	if not menu._ready_button.visible or menu._start.visible:
-		_finish(false, "client airship menu: ready %s start %s" % [menu._ready_button.visible, menu._start.visible])
+	if not menu._ready_button.visible or menu._start.visible or not menu._workbench.visible:
+		_finish(false, "client airship menu: ready %s start %s workbench %s" % [menu._ready_button.visible, menu._start.visible, menu._workbench.visible])
 		return
+	# Locked rows explain themselves; the affordable one builds through the host.
+	var hook_row: Button = menu._upgrade_buttons["quick_hook"]
+	var plank_row: Button = menu._upgrade_buttons["extra_bridge"]
+	if not hook_row.disabled or plank_row.disabled:
+		_finish(false, "workbench rows: hook %s plank %s" % [hook_row.text, plank_row.text])
+		return
+	plank_row.pressed.emit()
+	if not await _until(func(): return Lobby.airship.get("upgrades", []) == ["extra_bridge"] and Lobby.message == "Upgrade built.", SYNC_WAIT * 2):
+		_finish(false, "upgrade not built: %s / %s" % [Lobby.airship, Lobby.message])
+		return
+	menu._refresh()
+	if not plank_row.disabled or not plank_row.text.ends_with("built"):
+		_finish(false, "built row still offered: %s" % plank_row.text)
+		return
+	_mark("hub-client-on-airship")
 	menu._ready_button.pressed.emit()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.get_instance_id() != first, LOBBY_WAIT):
 		_finish(false, "client raid 2 did not start")
 		return
-	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) == 30, SYNC_WAIT * 2):
+	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) == 10, SYNC_WAIT * 2):
 		_finish(false, "client never saw raid 2 settle")
 		return
 	_mark("hub-client-raid2")

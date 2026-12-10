@@ -15,6 +15,8 @@ func _ready() -> void:
 	_migrate_v0()
 	_future_schema()
 	_snapshot_hides_bookkeeping()
+	_workbench()
+	_tuning()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -117,3 +119,31 @@ func _snapshot_hides_bookkeeping() -> void:
 	_check(not view.has("settled_rounds") and int(view["salvage"]) == 1, "client snapshot omits settlement bookkeeping")
 	view["salvage"] = 999
 	_check(int(s.data["salvage"]) == 1, "editing a snapshot cannot change the host save")
+
+func _workbench() -> void:
+	var s := _store("bench")
+	s.load_save()
+	_check(s.buy("extra_bridge") == "needs 20 salvage", "cannot overspend")
+	s.settle(SketchSave.new_round_id(), 25, {})
+	_check(s.buy("quick_hook").begins_with("needs Spare"), "prerequisite enforced")
+	_check(s.buy("no_such") == "unknown upgrade", "unknown upgrade refused")
+	_check(s.buy("extra_bridge") == "" and int(s.data["salvage"]) == 5, "buying spends the cost")
+	_check(s.buy("extra_bridge") == "already built", "an upgrade is built once")
+	var again := SketchSave.new(s.path)
+	again.load_save()
+	_check(again.data["upgrades"] == ["extra_bridge"] and int(again.data["salvage"]) == 5, "the purchase survives a restart")
+	var future := _store("bench_future")
+	var f := FileAccess.open(future.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"schema": SketchSave.SCHEMA + 1, "salvage": 500}))
+	f.close()
+	future.load_save()
+	_check(not future.buy("extra_bridge").is_empty(), "a newer-version save cannot be spent")
+
+func _tuning() -> void:
+	var base := SketchUpgrades.tuning([])
+	_check(base == SketchUpgrades.BASE, "no upgrades means base tuning")
+	var t := SketchUpgrades.tuning(["extra_bridge", "lantern_oil", "quick_hook", "spare_shield", "from_a_newer_game"])
+	_check(t["max_bridges"] == ChalkSystem.MAX_BRIDGES + 1 and t["max_shields"] == ChalkSystem.MAX_SHIELDS + 1, "caps add up")
+	_check(is_equal_approx(t["lantern_lifetime"], ChalkLantern.LIFETIME + 7.5) and is_equal_approx(t["hook_cooldown"], ChalkSystem.HOOK_COOLDOWN - 1.5), "timers add up; unknown ids ignored")
+	for r: Dictionary in SketchUpgrades.ROWS:
+		_check(int(r["cost"]) > 0 and (String(r["requires"]).is_empty() or not SketchUpgrades.row(r["requires"]).is_empty()), "row %s is valid" % r["id"])

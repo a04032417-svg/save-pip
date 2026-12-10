@@ -7,6 +7,8 @@ var _address: LineEdit
 var _saved: ItemList
 var _port: SpinBox
 var _roster: Label
+var _workbench: VBoxContainer
+var _upgrade_buttons: Dictionary = {}
 var _status: Label
 var _connect_panel: VBoxContainer
 var _room_actions: HBoxContainer
@@ -76,6 +78,11 @@ func _ready() -> void:
 	_ready_button = _button(_room_actions, "Ready", func(): Lobby.set_ready(not Lobby.seats.get(Net.my_id(), false)))
 	_start = _button(_room_actions, "Start round", Lobby.start_round)
 	_leave = _button(_room_actions, "Leave", Lobby.leave)
+	_workbench = VBoxContainer.new()
+	column.add_child(_workbench)
+	for row: Dictionary in SketchUpgrades.ROWS:
+		var id: String = row["id"]
+		_upgrade_buttons[id] = _button(_workbench, row["name"], func(): Lobby.request_upgrade(id))
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_status)
@@ -125,6 +132,16 @@ func _refresh() -> void:
 	_ready_button.text = "Unready" if Lobby.seats.get(Net.my_id(), false) else "Ready"
 	_start.visible = Net.is_server_active() and Lobby.is_gathering()
 	_start.disabled = not Lobby.can_start()
+	# The airship workbench: shared salvage buys upgrades between raids.
+	_workbench.visible = Lobby.state == Lobby.State.HUB
+	var owned: Array = Lobby.airship.get("upgrades", [])
+	var salvage := int(Lobby.airship.get("salvage", 0))
+	for row: Dictionary in SketchUpgrades.ROWS:
+		var button: Button = _upgrade_buttons[row["id"]]
+		var refusal := SketchUpgrades.refusal(row["id"], owned, salvage)
+		var label := "%s · %d salvage" % [row["name"], int(row["cost"])]
+		button.text = label + (" · built" if owned.has(row["id"]) else ("" if refusal.is_empty() else " · " + refusal))
+		button.disabled = not refusal.is_empty()
 	_leave.text = "Cancel" if Lobby.state == Lobby.State.CONNECTING else "Leave"
 	var lines := PackedStringArray()
 	for id: int in Lobby.seats:

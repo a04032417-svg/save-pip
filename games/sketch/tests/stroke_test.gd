@@ -230,6 +230,7 @@ func _host_checks() -> void:
 	await get_tree().process_frame
 	_check(chalk.get_shields().is_empty(), "broken shield is removed")
 	await _ground_gadget_checks(world, chalk, players, drawer)
+	await _upgrade_checks(chalk)
 	world.queue_free()
 	Net.close_session()
 	await get_tree().process_frame
@@ -308,3 +309,23 @@ func _wait_until(predicate: Callable, timeout: float) -> bool:
 	while not predicate.call() and Time.get_ticks_msec() < deadline:
 		await get_tree().physics_frame
 	return predicate.call()
+
+## SS-M4: airship upgrades change the gadget they name on the host.
+func _upgrade_checks(chalk: ChalkSystem) -> void:
+	for s in chalk.get_shields():
+		s.free()
+	for l in chalk.get_lanterns():
+		l.free()
+	chalk.apply_tuning(SketchUpgrades.tuning(["lantern_oil", "spare_shield"]))
+	for x in [-6.0, -9.0, -12.0]:
+		chalk.cooldowns.clear()
+		chalk.validate_and_spawn_stroke(1, _circle(Vector3(x, 0, -3), 1.2, 16))
+	await get_tree().process_frame
+	_check(chalk.get_shields().size() == ChalkSystem.MAX_SHIELDS + 1, "Second shield ring upgrade keeps one more shield")
+	chalk.cooldowns.clear()
+	var lit := chalk.validate_and_spawn_stroke(1, _circle(Vector3(-9, 0, -6), 0.5, 14))
+	await get_tree().process_frame
+	var lanterns := chalk.get_lanterns()
+	_check(lit.get("spawned", false) and lanterns.size() == 1 and lanterns[0].time_left > ChalkLantern.LIFETIME + 7.0, "Lantern oil upgrade lengthens the lantern")
+	chalk.apply_tuning(SketchUpgrades.tuning([]))
+	_check(chalk.max_shields == ChalkSystem.MAX_SHIELDS and is_equal_approx(chalk.lantern_lifetime, ChalkLantern.LIFETIME), "base tuning restores the constants")

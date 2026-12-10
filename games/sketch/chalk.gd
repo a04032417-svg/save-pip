@@ -48,6 +48,11 @@ var _preview_points := PackedVector3Array()
 ## kind -> Time.get_ticks_msec() when this client last asked the host for it (local cooldown hint only).
 var _local_sent: Dictionary = {}
 var cooldowns: Dictionary = {}
+## Host-side gadget tuning for this round (SS-M4 airship upgrades); starts at the base constants.
+var max_bridges := MAX_BRIDGES
+var max_shields := MAX_SHIELDS
+var lantern_lifetime := ChalkLantern.LIFETIME
+var hook_cooldown := HOOK_COOLDOWN
 var island_round: Node3D
 var raft_stroke := PackedVector3Array()
 
@@ -101,6 +106,7 @@ func _custom_spawn(data: Variant) -> Node:
 		var lantern: ChalkLantern = LANTERN_SCRIPT.new()
 		lantern.name = dict.get("name", "Lantern_%d" % Time.get_ticks_usec())
 		lantern.configure(dict["center"])
+		lantern.time_left = float(dict.get("lifetime", ChalkLantern.LIFETIME))
 		return lantern
 	elif kind == "hook":
 		var rope: ChalkHookRope = ROPE_SCRIPT.new()
@@ -399,7 +405,7 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		"decoy":
 			spawned = _validate_and_spawn_decoy(peer_id, result.pos)
 		"shield":
-			spawned = _spawn_capped(peer_id, "shield", SHIELD_COOLDOWN, get_shields(), MAX_SHIELDS,
+			spawned = _spawn_capped(peer_id, "shield", SHIELD_COOLDOWN, get_shields(), max_shields,
 				{"center": result.center, "radius": result.radius})
 		"ramp":
 			spawned = _spawn_capped(peer_id, "ramp", RAMP_COOLDOWN, get_ramps(), MAX_RAMPS,
@@ -410,7 +416,7 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 
 		"lantern":
 			spawned = _spawn_capped(peer_id, "lantern", LANTERN_COOLDOWN, get_lanterns(), MAX_LANTERNS,
-				{"center": result.center})
+				{"center": result.center, "lifetime": lantern_lifetime})
 		"hook":
 			spawned = _fire_hook(peer_id, result.anchor)
 	result["spawned"] = spawned
@@ -437,7 +443,7 @@ func _fire_hook(peer_id: int, anchor_pos: Vector3) -> bool:
 	var drawer := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D if players_root != null else null
 	if drawer == null:
 		return false
-	cooldowns[cd_key] = HOOK_COOLDOWN
+	cooldowns[cd_key] = hook_cooldown
 	if drawer is PlayerCharacter:
 		(drawer as PlayerCharacter).begin_hook(anchor_pos)
 	spawner.spawn({"kind": "hook", "name": "Hook_%d_%d" % [peer_id, Time.get_ticks_usec()],
@@ -513,7 +519,7 @@ func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vecto
 		return false
 
 	var existing: Array[ChalkBridge] = get_bridges()
-	if existing.size() >= MAX_BRIDGES:
+	if existing.size() >= max_bridges:
 		existing[0].queue_free()
 
 	cooldowns[cd_key] = BRIDGE_COOLDOWN
@@ -586,3 +592,10 @@ func get_lanterns() -> Array[ChalkLantern]:
 		if child is ChalkLantern and not child.is_queued_for_deletion():
 			out.append(child)
 	return out
+
+## Host: apply the airship's upgrade tuning before the round starts.
+func apply_tuning(tuning: Dictionary) -> void:
+	max_bridges = int(tuning.get("max_bridges", MAX_BRIDGES))
+	max_shields = int(tuning.get("max_shields", MAX_SHIELDS))
+	lantern_lifetime = float(tuning.get("lantern_lifetime", ChalkLantern.LIFETIME))
+	hook_cooldown = float(tuning.get("hook_cooldown", HOOK_COOLDOWN))
