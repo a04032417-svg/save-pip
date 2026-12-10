@@ -2,6 +2,8 @@
 
 1. Opened with ?smoke=1, the page must NOT run the CI hook: no [WEB_SMOKE] line, no synthetic raid.
 2. A player's path works: clicking the normal "Play" button on the title starts a raid ([RAID] line).
+3. SS-F3a: Playgama Bridge initializes, the game tells the portal "game_ready" before any click and
+   "gameplay_started" when the raid begins.
 Fails on script errors.
 
 usage: python3 tests/web_start.py <build/web dir> <screenshot.png> [chrome executable]
@@ -32,9 +34,10 @@ with sync_playwright() as p:
         page.wait_for_timeout(500)
     page.wait_for_timeout(15000)
     hook_ran = any("[WEB_SMOKE]" in l or "[RAID]" in l for l in lines)
+    ready_before_play = any("[PORTAL] game_ready" in l for l in lines)
     page.mouse.click(*PLAY)
     deadline = time.time() + 60
-    while time.time() < deadline and not any("[RAID]" in l for l in lines):
+    while time.time() < deadline and not any("[PORTAL] gameplay_started" in l for l in lines):
         page.wait_for_timeout(500)
     page.wait_for_timeout(3000)
     page.screenshot(path=shot)
@@ -43,9 +46,12 @@ server.shutdown()
 
 bad = [l for l in lines if "SCRIPT ERROR" in l or "Parse Error" in l or "Failed loading resource" in l] + errors
 raid = next((l for l in lines if "[RAID]" in l), "")
-result = {"smoke_hook_ran": hook_ran, "raid": raid, "bad": bad[:10], "console_lines": len(lines)}
+bridge = any("PlaygamaBridge" in l and "initialized" in l for l in lines)
+started = any("[PORTAL] gameplay_started" in l for l in lines)
+result = {"smoke_hook_ran": hook_ran, "raid": raid, "bridge_initialized": bridge, "game_ready_before_play": ready_before_play,
+          "gameplay_started": started, "bad": bad[:10], "console_lines": len(lines)}
 print(json.dumps(result, indent=2))
 print("\n".join(lines[-12:]))
-ok = not hook_ran and "[RAID] started stage" in raid and not bad
+ok = not hook_ran and "[RAID] started stage" in raid and bridge and ready_before_play and started and not bad
 print(f"[WEB_START] {'PASS' if ok else 'FAIL'}")
 sys.exit(0 if ok else 1)

@@ -47,8 +47,11 @@ static func set_muted(value: bool) -> void:
 	if instance != null:
 		instance.apply_settings()
 
+## SS-F3a: a web portal can silence the game (e.g. during an ad) on top of the player's own switch.
+static var portal_silenced := false
+
 func apply_settings() -> void:
-	AudioServer.set_bus_mute(0, muted())
+	AudioServer.set_bus_mute(0, muted() or portal_silenced)
 
 func _play(sound: String, volume_db: float) -> void:
 	if not _streams.has(sound):
