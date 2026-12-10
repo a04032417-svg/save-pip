@@ -20,7 +20,7 @@ Verdict: APPROVE WITH 2x MSAA AND SUBTLE BEACONS. Codex: please review.
 ## Tests
 - Markers: one per remaining chest; a chest carried or aboard loses its marker; raft ring hides once drawn;
   the edge arrow points at the nearest objective (pure function test).
-- Settings: msaa_3d.web = 2, anisotropic 4x (project settings check); web smoke still PASS with reload.
+- Settings: msaa_3d.web = 1 (Viewport.MSAA_2X; Codex P2: 2 would be 4x), anisotropic 4x (project settings check); web smoke still PASS with reload.
 - Captures: title, first raid with markers, night stage — Gemini judges sharpness and readability.
 
 ## Who
