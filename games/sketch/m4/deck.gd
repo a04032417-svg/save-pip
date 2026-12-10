@@ -91,6 +91,11 @@ func _build_stage() -> void:
 	environment.ambient_light_color = Color("#aab8c8")
 	environment.ambient_light_energy = 0.55
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# WebGL2 renders the toon planks hotter (orange); calm the grading on the web build.
+		environment.adjustment_enabled = true
+		environment.adjustment_saturation = 0.78
+		environment.tonemap_exposure = 0.9
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)

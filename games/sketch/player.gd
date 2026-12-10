@@ -49,6 +49,13 @@ var synchronizer: MultiplayerSynchronizer
 # External override for bot or scripted test steering
 var override_input: Dictionary = {}
 
+## Facing follows the movement direction at this rate (1/s); high enough to feel instant on a tap.
+const TURN_RATE := 16.0
+## SS-M5.1 camera: hold the right mouse button and drag to orbit; the wheel zooms within these limits.
+const ORBIT_SPEED := 0.006
+const PITCH_LIMITS := Vector2(-62.0, -14.0)
+const ZOOM_LIMITS := Vector2(6.5, 15.0)
+
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1 | 8 # World + Bridges
@@ -151,6 +158,19 @@ func _process(_delta: float) -> void:
 
 	_apply_animation_visuals()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if spring_arm == null or not Net.island_mode:
+		return
+	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
+		spring_arm.rotation.y -= event.relative.x * ORBIT_SPEED
+		var pitch := clampf(spring_arm.rotation_degrees.x - event.relative.y * ORBIT_SPEED * 57.3, PITCH_LIMITS.x, PITCH_LIMITS.y)
+		spring_arm.rotation_degrees.x = pitch
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var step := -0.8 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8
+		spring_arm.spring_length = clampf(spring_arm.spring_length + step, ZOOM_LIMITS.x, ZOOM_LIMITS.y)
+		get_viewport().set_input_as_handled()
+
 func _physics_process(delta: float) -> void:
 	if Net.is_server_active():
 		_simulate_host_physics(delta)
@@ -221,7 +241,8 @@ func _simulate_host_physics(delta: float) -> void:
 	_spring_push = _spring_push.move_toward(Vector3.ZERO, 15.0 * delta)
 
 	if dir.length_squared() > 0.01:
-		rotation.y = atan2(-dir.x, -dir.z)
+		# Turn smoothly instead of snapping to the new direction (SS-M5.1 motion pass).
+		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * TURN_RATE))
 
 	move_and_slide()
 
