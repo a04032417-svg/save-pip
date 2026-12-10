@@ -730,6 +730,12 @@ func _solo() -> void:
 	if states != [true, true, false, true, false]:
 		_finish(false, "portal and player pause do not combine: %s" % [states])
 		return
+	# Leaving during a portal pause, then the portal resumes: the title must not stay frozen.
+	portal._on_portal_pause(true)
 	Lobby.leave()
+	portal._on_portal_pause(false)
+	if get_tree().paused:
+		_finish(false, "the title stayed frozen after leaving during a portal pause")
+		return
 	await get_tree().process_frame
 	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null, "solo: raid, settle, airship, raid again, leave")

@@ -78,6 +78,10 @@ func _on_portal_pause(is_paused: bool) -> void:
 	# Only a solo raid can freeze; a shared online raid keeps running for the others. The raid runs
 	# again only when the portal AND the player's own pause menu have both resumed (Codex P2 on #37).
 	if not SketchRaidOverlay.is_solo():
+		# Left the solo raid while the portal had it paused (Codex P2 on #37): release our pause so the
+		# title is not left frozen with nobody owning the pause.
+		if paused_by_portal and not is_paused:
+			get_tree().paused = false
 		paused_by_portal = false
 		return
 	paused_by_portal = is_paused
