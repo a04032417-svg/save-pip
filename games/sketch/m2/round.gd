@@ -214,6 +214,10 @@ func _reset_round() -> void:
 		bridge.queue_free()
 	for decoy in game.chalk.get_decoys():
 		decoy.queue_free()
+	for shield in game.chalk.get_shields():
+		shield.queue_free()
+	for ramp in game.chalk.get_ramps():
+		ramp.queue_free()
 	game.chalk.cooldowns.clear()
 	island.gap_nav_link.enabled = false
 	for child in game.players_root.get_children():

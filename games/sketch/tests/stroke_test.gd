@@ -1,0 +1,190 @@
+extends Node
+## Headless check of host-side stroke recognition and validation (SS-M3 slice 2).
+## Run: godot --headless --path games/sketch res://tests/stroke_test.tscn
+
+var failures: Array[String] = []
+
+func _ready() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, label: String) -> void:
+	print(("PASS " if ok else "FAIL ") + label)
+	if not ok:
+		failures.append(label)
+
+func _line(a: Vector3, b: Vector3, steps: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in steps + 1:
+		out.append(a.lerp(b, float(i) / steps))
+	return out
+
+func _circle(center: Vector3, radius: float, steps: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in steps + 1:
+		var t := TAU * i / steps
+		out.append(center + Vector3(cos(t) * radius, 0, sin(t) * radius))
+	return out
+
+func _run() -> void:
+	_unit_checks()
+	await _host_checks()
+	print("[STROKE] %s (%d failures)" % ["PASS" if failures.is_empty() else "FAIL", failures.size()])
+	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _unit_checks() -> void:
+	var floor_tags := {"start": "floor", "end": "floor", "mid": "floor", "center": "floor"}
+	var gap_tags := {"start": "floor", "end": "floor", "mid": "gap", "center": "gap"}
+	_check(StrokeShape.classify(_line(Vector3(-3, 0, 0), Vector3(3, 0, 0), 8), gap_tags).kind == "bridge", "straight line over a gap is a bridge")
+	_check(StrokeShape.classify(_line(Vector3(-3, 0, 0), Vector3(3, 0, 0), 8), floor_tags).kind == "", "flat line without a gap is rejected")
+	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 1.2, 3), 8), floor_tags).kind == "ramp", "rising line onto a ledge is a ramp")
+	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 3.5, 3), 8), floor_tags).kind == "", "ledge too high for a ramp is rejected")
+	var toward_ledge := PackedVector3Array([Vector3(-8, 0, 9), Vector3(-8, 0, 8), Vector3(-8, 0, 7), Vector3(-8, 0, 6.5),
+		Vector3(-8, 0.6, 6.5), Vector3(-8, 1.2, 6.5), Vector3(-8, 1.2, 6.0), Vector3(-8, 1.2, 5.5)])
+	_check(StrokeShape.classify(toward_ledge, floor_tags).kind == "ramp", "straight drag that traces ground, wall and ledge top is still a ramp")
+	var steep := StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 2.6, 1.5), 8), floor_tags)
+	_check(steep.kind == "" and steep.reason == "ramp is too steep to walk", "ramp steeper than the walkable floor angle is rejected")
+	_check(StrokeShape.classify(_line(Vector3(-6, 0, 0), Vector3(6, 0, 0), 8), gap_tags).kind == "", "bridge longer than the span limit is rejected")
+	_check(StrokeShape.classify(_circle(Vector3.ZERO, 1.2, 16), floor_tags).kind == "shield", "round loop is a shield")
+	var squashed := PackedVector3Array()
+	for p in _circle(Vector3.ZERO, 1.2, 16):
+		squashed.append(Vector3(p.x * 2.2, 0, p.z * 0.4))
+	_check(StrokeShape.classify(squashed, floor_tags).kind == "", "flat oval is not a shield")
+	_check(StrokeShape.classify(PackedVector3Array([Vector3.ZERO, Vector3(0.2, 0, 0)]), floor_tags).kind == "decoy", "tap on ground is a decoy")
+	_check(StrokeShape.classify(PackedVector3Array([Vector3.ZERO, Vector3(0.2, 0, 0)]), {"start": "gap"}).kind == "", "tap over a gap is rejected")
+	var scattered := PackedVector3Array()
+	for i in 17:
+		var t := TAU * float((i * 7) % 16) / 16.0
+		scattered.append(Vector3(cos(t) * 1.2, 0, sin(t) * 1.2))
+	scattered[-1] = scattered[0]
+	_check(StrokeShape.classify(scattered, floor_tags).kind == "", "scattered points around a centre are not a shield")
+	var zig := PackedVector3Array()
+	for i in 8:
+		zig.append(Vector3(i * 0.5, 0, 0.8 if i % 2 else -0.8))
+	_check(StrokeShape.classify(zig, floor_tags).kind == "", "zigzag is rejected")
+	var too_many := PackedVector3Array()
+	too_many.resize(StrokeShape.MAX_POINTS + 1)
+	_check(StrokeShape.classify(too_many, floor_tags).kind == "", "more than 64 points is rejected")
+	_check(StrokeShape.classify(PackedVector3Array([Vector3(NAN, 0, 0), Vector3.ONE]), floor_tags).kind == "", "non-finite points are rejected")
+	var start := Vector3(-2.7, 0, 0)
+	var eye := Vector3(-6, 6, 0)
+	var toward_gap := (Vector3(0, 0, 0) - eye).normalized()
+	var wall_hit := {"position": Vector3(2.5, -3, -3.7)}
+	var over_gap := StrokeShape.drawing_point(wall_hit, start, eye, toward_gap)
+	_check(over_gap.is_equal_approx(Vector3(0, 0, 0)), "a sample that falls into the gap is projected to the start height")
+	_check(StrokeShape.drawing_point({}, start, eye, toward_gap).is_equal_approx(Vector3(0, 0, 0)), "a sample with no hit is projected to the start height")
+	var ledge_hit := {"position": Vector3(-8, 1.2, 4.5)}
+	_check(StrokeShape.drawing_point(ledge_hit, start, eye, toward_gap) == ledge_hit.position, "a sample on higher ground is kept")
+	var ledge_top := Vector3(-8, 1.2, 5)
+	var below := {"position": Vector3(-8, 0, 1.5), "normal": Vector3.UP}
+	_check(StrokeShape.drawing_point(below, ledge_top, eye, toward_gap) == below.position, "ground below a ledge is kept so ramps can be drawn downhill")
+	var deep_floor := {"position": Vector3(0, -11, 0), "normal": Vector3.UP}
+	_check(StrokeShape.drawing_point(deep_floor, start, eye, toward_gap).is_equal_approx(Vector3(0, 0, 0)), "a floor far below the start is still treated as a gap")
+	var wall := {"position": Vector3(2.5, -1, 0), "normal": Vector3.LEFT}
+	_check(StrokeShape.drawing_point(wall, start, eye, toward_gap).is_equal_approx(Vector3(0, 0, 0)), "a wall below the start is projected, not kept")
+	var drawn := PackedVector3Array([start])
+	for x: float in [-1.0, 0.0, 1.0]:
+		var dir := (Vector3(x, 0, 0) - eye).normalized()
+		drawn.append(StrokeShape.drawing_point({"position": Vector3(x, -9, 0)}, start, eye, dir))
+	drawn.append(Vector3(2.7, 0, 0))
+	_check(StrokeShape.classify(StrokeShape.simplify(drawn), {"start": "floor", "end": "floor", "mid": "gap"}).kind == "bridge", "a drag across the gap with deep cursor hits still makes a bridge")
+	var noisy := _line(Vector3(-3, 0, 0), Vector3(3, 0, 0), 40)
+	for i in noisy.size():
+		noisy[i].z += 0.03 * sin(i)
+	var simple := StrokeShape.simplify(noisy)
+	_check(simple.size() <= 4 and simple[0] == noisy[0] and simple[-1] == noisy[-1], "simplify keeps the ends and drops jitter")
+
+func _host_checks() -> void:
+	# Run as a real ENet host so host-only timers (shield and decoy lifetimes) tick.
+	_check(Net.start_host(24611), "test host is listening")
+	var world := Node3D.new()
+	add_child(world)
+	var level := CanyonLevel.new()
+	world.add_child(level)
+	var ledge := StaticBody3D.new()
+	ledge.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3, 1.2, 3)
+	shape.shape = box
+	ledge.add_child(shape)
+	ledge.position = Vector3(-8, 0.6, 5)
+	world.add_child(ledge)
+	var chalk := ChalkSystem.new()
+	world.add_child(chalk)
+	chalk.setup(level)
+	var players := Node3D.new()
+	world.add_child(players)
+	chalk.players_root = players
+	var drawer := Node3D.new()
+	drawer.name = "Player_1"
+	players.add_child(drawer)
+	drawer.position = Vector3(-4, 0.5, 0)
+	for i in 3:
+		await get_tree().physics_frame
+
+	_check(chalk.surface_tag(Vector3(-6, 0, 0)) == "floor", "plateau reads as floor")
+	_check(chalk.surface_tag(Vector3(0, 0, 0)) == "gap", "canyon gap reads as gap")
+	_check(chalk.surface_tag(Vector3(-8, 1.2, 5)) == "floor", "ledge top reads as floor")
+
+	var bridge := chalk.validate_and_spawn_stroke(1, _line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6))
+	_check(bridge.kind == "bridge" and bridge.spawned, "host builds a bridge across the gap")
+	var again := chalk.validate_and_spawn_stroke(1, _line(Vector3(-2.7, 0, 1), Vector3(2.7, 0, 1), 6))
+	_check(again.kind == "bridge" and not again.spawned, "bridge cooldown blocks a second bridge")
+	var far := chalk.validate_and_spawn_stroke(1, _line(Vector3(12, 0, 0), Vector3(15, 0, 0), 4))
+	_check(far.kind == "" and far.reason == "stroke out of reach", "host rejects a stroke far from the drawer")
+	var stranger := chalk.validate_and_spawn_stroke(7, _line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6))
+	_check(stranger.kind == "" and not stranger.spawned, "host rejects a peer without a player")
+	var ramp := chalk.validate_and_spawn_stroke(1, _line(Vector3(-8, 0, 1), Vector3(-8, 1.2, 4.5), 6))
+	_check(ramp.kind == "ramp" and ramp.spawned, "host builds a ramp onto the ledge")
+	_check(absf(float(ramp.high.z) - 3.5) <= 0.11 and is_equal_approx(float(ramp.high.y), 1.2), "ramp top is pulled back to the ledge rim")
+	var rim_slope := rad_to_deg(atan2(float(ramp.high.y - ramp.low.y), Vector2(ramp.high.x - ramp.low.x, ramp.high.z - ramp.low.z).length()))
+	_check(rim_slope <= StrokeShape.RAMP_MAX_SLOPE_DEG, "ramp to the rim stays walkable")
+	var traced := chalk.classify_stroke(PackedVector3Array([Vector3(-3, 0, 5), Vector3(-4.5, 0, 5), Vector3(-6.5, 0, 5),
+		Vector3(-6.5, 1.2, 5), Vector3(-7.5, 1.2, 5)]), drawer.global_position)
+	_check(traced.kind == "ramp" and absf(float(traced.high.x) + 6.5) <= 0.11, "ramp drawn from another side snaps to that rim")
+	var downhill := chalk.classify_stroke(_line(Vector3(-8, 1.2, 5), Vector3(-8, 0, 1), 6), drawer.global_position)
+	_check(downhill.kind == "ramp" and absf(float(downhill.high.z) - 3.5) <= 0.11, "ramp drawn downhill from the ledge is built to the rim")
+	var short_ramp := chalk.classify_stroke(_line(Vector3(-8, 0, 2.6), Vector3(-8, 1.2, 5.5), 6), drawer.global_position)
+	_check(short_ramp.kind == "" and short_ramp.reason == "ramp is too steep to walk", "ramp that would be too steep once pulled to the rim is rejected")
+	var shield := chalk.validate_and_spawn_stroke(1, _circle(Vector3(-6, 0, -3), 1.2, 16))
+	_check(shield.kind == "shield" and shield.spawned, "host builds a shield from a loop")
+	var decoy := chalk.validate_and_spawn_stroke(1, PackedVector3Array([Vector3(-5, 0, -5), Vector3(-5.2, 0, -5)]))
+	_check(decoy.kind == "decoy" and decoy.spawned, "host places a decoy from a tap")
+	var long_tail := chalk.validate_and_spawn_stroke(1, _line(Vector3(-8, 0, -6), Vector3(-17, 0, -6), 6))
+	_check(long_tail.reason == "stroke out of reach", "every point must be within reach, not just the first")
+	var floating := chalk.validate_and_spawn_stroke(1, _line(Vector3(-2.7, 1.8, -2), Vector3(2.7, 1.8, -2), 6))
+	_check(floating.kind == "" and not floating.spawned, "points floating above the ground build nothing")
+	var flat := chalk.validate_and_spawn_stroke(1, _line(Vector3(-12, 0, -4), Vector3(-7, 0, -4), 6))
+	_check(flat.kind == "" and not flat.spawned, "flat line on solid ground builds nothing")
+	await get_tree().process_frame
+
+	_check(chalk.get_bridges().size() == 1, "one bridge in the world")
+	_check(chalk.get_ramps().size() == 1, "one ramp in the world")
+	_check(chalk.get_shields().size() == 1, "one shield in the world")
+	_check(chalk.get_decoys().size() == 1, "one decoy in the world")
+	_check(not chalk.absorb_catch(Vector3(-6, 4.0, -3)), "shield ignores a catch high above it")
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-9, 0, -3), 1.2, 16))
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-12, 0, -3), 1.2, 16))
+	await get_tree().process_frame
+	var centers: Array[Vector3] = []
+	for s in chalk.get_shields():
+		centers.append(s.position)
+	_check(centers.size() == 2 and not centers.has(Vector3(-6, 0, -3)), "third shield replaces the oldest one")
+	var oldest := chalk.get_shields()[0]
+	oldest.time_left = 0.01
+	await get_tree().create_timer(0.1).timeout
+	_check(not is_instance_valid(oldest) or oldest.is_queued_for_deletion(), "shield expires after its lifetime")
+	for s in chalk.get_shields():
+		s.free()
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-6, 0, -3), 1.2, 16))
+	await get_tree().process_frame
+	_check(chalk.absorb_catch(Vector3(-6, 0.5, -3)), "shield absorbs a catch inside it")
+	_check(not chalk.absorb_catch(Vector3(-6, 0.5, -3)), "a broken shield absorbs nothing more")
+	await get_tree().process_frame
+	_check(chalk.get_shields().is_empty(), "broken shield is removed")
+	world.queue_free()
+	Net.close_session()
+	await get_tree().process_frame

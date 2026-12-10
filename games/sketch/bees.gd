@@ -102,6 +102,13 @@ func _physics_process(delta: float) -> void:
 
 	if dist <= CATCH_RADIUS and target_node is PlayerCharacter:
 		var p: PlayerCharacter = target_node as PlayerCharacter
+		if chalk_ref != null and chalk_ref.absorb_catch(p.global_position):
+			# The shield breaks and knocks the swarm back instead of catching the player.
+			var away := global_position - p.global_position
+			away.y = 0.0
+			global_position = p.global_position + (away.normalized() if away.length() > 0.01 else Vector3.BACK) * 4.0 + Vector3.UP * 0.9
+			sync_position = global_position
+			return
 		p.trigger_bee_catch()
 
 func _acquire_target() -> Node3D:
