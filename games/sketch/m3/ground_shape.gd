@@ -71,6 +71,8 @@ static func spring(points: PackedVector3Array, plan: float) -> Dictionary:
 		return {}
 	if minf(a.length(), b.length()) / maxf(a.length(), b.length()) < 0.65:
 		return {}
+	if plan > (a.length() + b.length()) * 1.16:
+		return {}
 	for i in points.size():
 		var tail := start if i <= apex_index else end
 		var p := _flat(points[i])

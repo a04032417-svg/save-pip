@@ -324,6 +324,8 @@ func classify_stroke(points: PackedVector3Array, drawer: Vector3) -> Dictionary:
 
 func _supports_ground_gadget(points: PackedVector3Array, gadget: Dictionary) -> bool:
 	var center: Vector3 = gadget.center
+	if surface_tag(center, SURFACE_SNAP) != "floor":
+		return false
 	var axis: Vector2 = gadget.axis
 	var forward := Vector3(axis.x, 0, axis.y)
 	var side := forward.cross(Vector3.UP)

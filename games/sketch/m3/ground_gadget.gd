@@ -3,7 +3,7 @@ extends Node3D
 
 const LIFETIME := 12.0
 const SPRING_IMPULSE := 8.4
-const SLIP_LAUNCH_SPEED := 8.0
+const SPRING_LAUNCH_SPEED := 8.0
 
 var kind: String
 var radii: Vector2
@@ -58,7 +58,7 @@ func covers_feet(feet: Vector3) -> bool:
 	return absf(p.y) <= 0.32 and Vector2(p.x / radii.x, p.z / radii.y).length_squared() <= 1.0
 
 func forward_impulse() -> Vector3:
-	return global_basis.x.normalized() * SLIP_LAUNCH_SPEED + Vector3.UP * SPRING_IMPULSE
+	return global_basis.x.normalized() * SPRING_LAUNCH_SPEED + Vector3.UP * SPRING_IMPULSE
 
 func _physics_process(delta: float) -> void:
 	if not Net.is_server_active():
