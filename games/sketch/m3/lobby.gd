@@ -255,6 +255,17 @@ func report_upgrade(peer_id: int, refusal: String) -> void:
 func _upgrade_reply(refusal: String) -> void:
 	_set_message("Upgrade built." if refusal.is_empty() else "Cannot build: " + refusal)
 
+## Host: show a short notice to every peer (e.g. whether the loot was saved).
+func announce(text: String) -> void:
+	if not Net.is_server_active():
+		return
+	_set_message(text)
+	_receive_notice.rpc(text)
+
+@rpc("authority", "reliable")
+func _receive_notice(text: String) -> void:
+	_set_message(text)
+
 ## Host: share the airship snapshot with everyone (or one peer that just joined).
 func publish_airship(view: Dictionary, peer: int = 0) -> void:
 	if not Net.is_server_active():

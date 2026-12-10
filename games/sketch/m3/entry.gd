@@ -7,12 +7,18 @@ const SALVAGE_PER_CHEST := 10
 ## After an escape or a flood the host brings everyone back to the airship unless someone
 ## asked to replay the same island first.
 const HUB_DELAY := 6.0
+## How often the host retries a settlement whose save write failed (Codex P2 on #17).
+const SETTLE_RETRY := 2.0
 
 var game: Node
 var menu: Control
 ## Host-owned airship save; clients only ever see Lobby.airship.
 var airship := SketchSave.new()
 var _hub_timer := 0.0
+## round_id -> loot of extractions whose write failed. Kept outside the island scene, so going back
+## to the airship never discards earned loot; retried until the write succeeds.
+var pending_settlements: Dictionary = {}
+var _retry_timer := 0.0
 
 func _ready() -> void:
 	if not Net.lobby_enabled:
@@ -52,7 +58,13 @@ func settle(round_id: String, loot: PackedStringArray) -> bool:
 		trophies[item] = int(trophies.get(item, 0)) + 1
 	var ok := airship.settle(round_id, loot.size() * SALVAGE_PER_CHEST, trophies)
 	if ok:
+		pending_settlements.erase(round_id)
 		Lobby.publish_airship(airship.snapshot())
+		if pending_settlements.is_empty():
+			Lobby.announce("Loot saved to the airship.")
+	elif not airship.is_settled(round_id) and not round_id.is_empty():
+		pending_settlements[round_id] = loot
+		Lobby.announce("Could not save the loot yet; retrying.")
 	return ok
 
 ## Host: the workbench. Shared salvage pays; every seat sees the result.
@@ -62,7 +74,20 @@ func _build_upgrade(peer_id: int, upgrade_id: String) -> void:
 	if refusal.is_empty():
 		Lobby.publish_airship(airship.snapshot())
 
+func _retry_settlements(delta: float) -> void:
+	if pending_settlements.is_empty() or not Net.is_server_active():
+		_retry_timer = 0.0
+		return
+	_retry_timer += delta
+	if _retry_timer < SETTLE_RETRY:
+		return
+	_retry_timer = 0.0
+	for round_id: String in pending_settlements.keys():
+		settle(round_id, pending_settlements[round_id])
+
 func _process(delta: float) -> void:
+	if Net.lobby_enabled:
+		_retry_settlements(delta)
 	if not Net.lobby_enabled or not Net.is_server_active() or Lobby.state != Lobby.State.PLAYING:
 		_hub_timer = 0.0
 		return
