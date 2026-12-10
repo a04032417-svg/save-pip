@@ -108,3 +108,26 @@ M1 = prove the fun: one canyon gap + a chasing bee swarm + 1 human + 1 bot. A ru
 just in time, A draws a decoy so the bees chase the chalk dummy. If that 20-second loop is funny, the game works.
 M2 one full island round; M3 matchmaking + 4 monsters + 8 drawings; M4 airship hub + progression; M5 Steam/Android/web.
 Finding Pip's chalk ideas (context recognition, musical strokes, eraser, ghost strokes) carry over.
+
+## v6 — SS-M4 plan draft (Claude, 2026-12-10; Gemini critique and Codex debate pending, Chrome extension unreachable)
+Goal: make the loop "raid → bring loot home → improve the airship → raid again" last for many sessions without pay-to-win, loot boxes or fake rewards.
+
+1. **Airship hub scene.** The treehouse airship is a small walkable scene between rounds. It uses the same lobby seats: the host's airship is the shared save, and bots stay seated.
+   - Stations: the map table (pick an island and tide length), the workbench (upgrades), the trophy shelf (loot actually extracted), the wardrobe (cosmetics earned in play).
+   - The host starts a round from the map table, through the existing round start.
+2. **Progression is earned and visible.**
+   - Extracted loot becomes shared "salvage". Upgrades cost salvage and change play, never stats alone:
+     - one extra chalk charge;
+     - longer lantern life;
+     - a sturdier shield (one more hit);
+     - the hook anchor shows from farther away;
+     - new island variants with a new monster mix.
+   - Each upgrade is a data row (id, cost, effect, prerequisite), so balance changes need no code.
+   - No currency for sale, no random paid rewards, and no daily-login traps. Sessions end on a natural stop: back at the hub after extraction.
+3. **Save.**
+   - The host owns a versioned JSON save (schema version, salvage, upgrades, trophies, cosmetics), written atomically (temp file + rename), with a migration function for each schema bump.
+   - Clients receive a read-only snapshot on join. If the host leaves, the round's checkpoint save stays with the host.
+4. **Gates.**
+   - Headless tests: save round-trip and migration from v1; spending rules (cannot overspend, prerequisites enforced); each upgrade changes the gadget it names in a real ENet host round; hub join and leave leaves zero orphaned nodes.
+   - CI captures a hub overview and a workbench close-up, judged by the same 8-point visual gate.
+   - Small PRs, in this order: save, hub scene, workbench and upgrades, map table and island variants, cosmetics.
