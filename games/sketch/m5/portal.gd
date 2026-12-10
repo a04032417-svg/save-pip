@@ -23,6 +23,7 @@ var _gadget_counts := {}
 var _tutorial_step := ""
 var _upgrades := -1
 var _cosmetics := -1
+var _last_seconds := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -59,6 +60,8 @@ func _process(_delta: float) -> void:
 		_send("level_started", {"level": str(Lobby.stage + 1)})
 		_gadgets.clear()
 		_gadget_counts.clear()
+		_tutorial_step = ""
+		_last_seconds = 0
 		track("raid_start", {"stage": Lobby.stage + 1})
 	if phase == SketchRound.Phase.ESCAPED:
 		# Cleared means the stage goal was met (a star), not just any treasure (Codex P2 on #37).
@@ -79,8 +82,11 @@ func track(event: String, data: Dictionary) -> void:
 	if _bridge != null and OS.has_feature("web") and _bridge.get("analytics") != null:
 		_bridge.analytics.send(event, data)
 
+## The last known raid time: still right after the round node is freed (left mid-raid, Gemini on #42).
 func _raid_seconds() -> int:
-	return int(_round.elapsed) if is_instance_valid(_round) else 0
+	if is_instance_valid(_round):
+		_last_seconds = int(_round.elapsed)
+	return _last_seconds
 
 func _track_raid_end(result: String) -> void:
 	var stars := 0
@@ -91,6 +97,7 @@ func _track_raid_end(result: String) -> void:
 
 ## Counts each gadget kind drawn this raid (sent once, with raid_end) and the lesson steps reached.
 func _watch_raid() -> void:
+	_last_seconds = int(_round.elapsed)
 	var game: Node = _round.get("game")
 	if game == null or not is_instance_valid(game):
 		return
@@ -114,10 +121,13 @@ func _watch_raid() -> void:
 func _watch_purchases() -> void:
 	var upgrades: Array = Lobby.airship.get("upgrades", [])
 	var cosmetics: Array = Lobby.airship.get("cosmetics", [])
-	if _upgrades >= 0 and upgrades.size() > _upgrades:
-		track("upgrade_bought", {"id": str(upgrades[upgrades.size() - 1])})
-	if _cosmetics >= 0 and cosmetics.size() > _cosmetics:
-		track("trim_bought", {"id": str(cosmetics[cosmetics.size() - 1])})
+	# Every new one is reported, even when several arrive in one snapshot (Gemini on #42).
+	if _upgrades >= 0:
+		for i in range(_upgrades, upgrades.size()):
+			track("upgrade_bought", {"id": str(upgrades[i])})
+	if _cosmetics >= 0:
+		for i in range(_cosmetics, cosmetics.size()):
+			track("trim_bought", {"id": str(cosmetics[i])})
 	if not Lobby.airship.is_empty():
 		_upgrades = upgrades.size()
 		_cosmetics = cosmetics.size()
