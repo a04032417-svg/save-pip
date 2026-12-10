@@ -61,8 +61,13 @@ func _ready() -> void:
 	_connect_panel = VBoxContainer.new()
 	_connect_panel.add_theme_constant_override("separation", 8)
 	column.add_child(_connect_panel)
+	_button(_connect_panel, "Play solo (with 3 bots)", Lobby.play_solo)
+	# Browsers cannot open ENet sockets: the web build offers solo play only (co-op online is v1.1).
+	var online := VBoxContainer.new()
+	online.visible = not OS.has_feature("web")
+	_connect_panel.add_child(online)
 	var host_row := HBoxContainer.new()
-	_connect_panel.add_child(host_row)
+	online.add_child(host_row)
 	_port = SpinBox.new()
 	_port.min_value = 1024
 	_port.max_value = 65535
@@ -73,16 +78,16 @@ func _ready() -> void:
 	_address = LineEdit.new()
 	_address.placeholder_text = "127.0.0.1:24567"
 	_address.text_submitted.connect(func(value): Lobby.join(value))
-	_connect_panel.add_child(_address)
+	online.add_child(_address)
 	var address_row := HBoxContainer.new()
-	_connect_panel.add_child(address_row)
+	online.add_child(address_row)
 	_button(address_row, "Join", func(): Lobby.join(_address.text))
 	_button(address_row, "Save address", _save_address)
 	_button(address_row, "Remove saved", _remove_address)
 	_saved = ItemList.new()
 	_saved.custom_minimum_size.y = 90
 	_saved.item_selected.connect(func(index): _address.text = _saved.get_item_text(index))
-	_connect_panel.add_child(_saved)
+	online.add_child(_saved)
 	_save.load(SAVED_PATH)
 	for endpoint: String in _save.get_value("rooms", "addresses", PackedStringArray()):
 		_saved.add_item(endpoint)

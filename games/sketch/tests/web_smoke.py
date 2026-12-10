@@ -1,0 +1,38 @@
+"""SS-M5 web smoke test: serve the exported web build, open it in headless Chromium (software WebGL2),
+start a solo raid through the page's ?smoke hook and fail on script errors or a missing raid.
+
+usage: python3 tests/web_smoke.py <build/web dir> <screenshot.png> [chrome executable]
+"""
+import functools, http.server, json, socketserver, sys, threading, time
+from playwright.sync_api import sync_playwright
+
+build, shot = sys.argv[1], sys.argv[2]
+chrome = sys.argv[3] if len(sys.argv) > 3 else None
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=build)
+handler.log_message = lambda *a: None
+server = socketserver.TCPServer(("127.0.0.1", 0), handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_address[1]}/index.html?smoke=1"
+
+lines, errors = [], []
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=chrome, headless=True, args=[
+        "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+    page = browser.new_page(viewport={"width": 1280, "height": 720})
+    page.on("console", lambda m: lines.append(f"{m.type}: {m.text}"))
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    deadline = time.time() + 240
+    while time.time() < deadline and not any("[WEB_SMOKE]" in l for l in lines):
+        page.wait_for_timeout(500)
+    page.wait_for_timeout(4000)  # let a few frames of the raid render
+    page.screenshot(path=shot)
+    browser.close()
+server.shutdown()
+
+bad = [l for l in lines if "SCRIPT ERROR" in l or "Parse Error" in l or "Failed loading resource" in l] + errors
+marker = next((l for l in lines if "[WEB_SMOKE]" in l), "")
+result = {"marker": marker, "bad": bad[:10], "console_lines": len(lines)}
+print(json.dumps(result, indent=2))
+print("\n".join(lines[-15:]))
+sys.exit(0 if "[WEB_SMOKE] PASS" in marker and not bad else 1)

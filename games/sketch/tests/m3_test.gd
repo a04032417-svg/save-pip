@@ -43,6 +43,8 @@ func _run() -> void:
 			await _hub_client()
 		"hub-late":
 			await _hub_late()
+		"solo":
+			await _solo()
 		"race-host":
 			await _race_host()
 		"race-client":
@@ -543,3 +545,37 @@ func _race_client() -> void:
 	Lobby.request_upgrade("extra_bridge")
 	Lobby.leave()
 	_finish(Lobby.state == Lobby.State.OFFLINE, "asked for the plank and left in the same frame")
+
+
+## SS-M5: solo play (the web build's only mode) runs the full loop with no network: three bots fill the
+## room, extraction settles to the save, the room returns to the airship deck, and a second raid starts.
+func _solo() -> void:
+	Lobby.play_solo()
+	if Lobby.state != Lobby.State.WAITING or Lobby.seats != {1: true} or not Lobby.can_start():
+		_finish(false, "solo room not ready: state %d seats %s" % [Lobby.state, Lobby.seats])
+		return
+	await get_tree().process_frame
+	if entry.deck == null or entry.deck.summary().get("crew", 0) != 1:
+		_finish(false, "solo lobby has no deck")
+		return
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
+		_finish(false, "solo raid did not start with three bots")
+		return
+	var first: SketchRound = entry.game.island_round
+	first.escape_with(PackedStringArray(["Sun Coin"]))
+	if int(entry.airship.data["salvage"]) != 10:
+		_finish(false, "solo extraction settled %s" % entry.airship.data["salvage"])
+		return
+	Lobby.return_to_hub()
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 1, SYNC_WAIT):
+		_finish(false, "solo room did not reach the airship deck")
+		return
+	Lobby.set_ready(true)
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != first, SYNC_WAIT):
+		_finish(false, "second solo raid did not start")
+		return
+	Lobby.leave()
+	await get_tree().process_frame
+	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null, "solo: raid, settle, airship, raid again, leave")

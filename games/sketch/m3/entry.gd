@@ -31,6 +31,10 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		menu = MENU.new()
 		add_child(menu)
+	# SS-M5 CI smoke test: the web page opened with ?smoke starts a solo raid by itself and reports
+	# in the browser console, so a headless browser can check the real export.
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search", true)).contains("smoke"):
+		_web_smoke.call_deferred()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--m3-test="):
 			var test: Node = load("res://tests/m3_test.gd").new()
@@ -131,6 +135,19 @@ func _drop_game() -> void:
 		remove_child(game)
 		game.queue_free()
 	game = null
+
+func _web_smoke() -> void:
+	Lobby.play_solo()
+	await get_tree().process_frame
+	Lobby.start_round()
+	for i in 600:
+		if is_instance_valid(game) and game.players_root.get_child_count() == 4:
+			break
+		await get_tree().process_frame
+	var ok: bool = Lobby.state == Lobby.State.PLAYING and is_instance_valid(game) and game.players_root.get_child_count() == 4
+	print("[WEB_SMOKE] %s solo raid with %d crew, renderer %s" % ["PASS" if ok else "FAIL",
+		game.players_root.get_child_count() if is_instance_valid(game) else 0,
+		ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method")])
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Net.lobby_enabled and Lobby.state == Lobby.State.PLAYING and event.is_action_pressed("ui_cancel"):
