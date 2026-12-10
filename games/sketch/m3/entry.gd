@@ -17,10 +17,11 @@ var overlay: SketchRaidOverlay
 ## Host-owned airship save; clients only ever see Lobby.airship.
 var airship := SketchSave.new()
 var _hub_timer := 0.0
-## round_id -> loot of extractions whose write failed. Kept outside the island scene, so going back
-## to the airship never discards earned loot; retried until the write succeeds.
+## In-memory fallback for awards whose journal write failed, and durable awards awaiting credit.
 var pending_settlements: Dictionary = {}
 var _retry_timer := 0.0
+var _saving: Dictionary = {}
+var _refreshing := false
 
 func _ready() -> void:
 	if not Net.lobby_enabled:
@@ -30,6 +31,8 @@ func _ready() -> void:
 	Lobby.prepare_round.connect(prepare_round)
 	Lobby.round_ending.connect(_drop_game)
 	Lobby.upgrade_requested.connect(_build_upgrade)
+	Lobby.local_save_loading = OS.has_feature("web")
+	_refresh_progress()
 	sound = SketchSound.new()
 	add_child(sound)
 	overlay = SketchRaidOverlay.new()
@@ -45,14 +48,14 @@ func _ready() -> void:
 	# "Web Smoke" export (custom feature "smoke"); the distributable "Web" export ignores ?smoke.
 	var query := str(JavaScriptBridge.eval("location.search", true)) \
 		if OS.has_feature("web") and OS.has_feature("smoke") else ""
-	if query.contains("smoke=check"):
+	if query.contains("smoke=save"):
+		var test: Node = load("res://tests/web_save.gd").new()
+		test.entry = self
+		add_child(test)
+	elif query.contains("smoke=check"):
 		_web_smoke_check.call_deferred()
 	elif query.contains("smoke"):
 		_web_smoke.call_deferred()
-	# A browser that cannot keep files (e.g. a private window) is told so before anyone plays.
-	if OS.has_feature("web") and not OS.is_userfs_persistent():
-		Lobby.message = "This browser cannot keep your airship save (private window or storage blocked)."
-		Lobby.changed.emit.call_deferred()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--m3-test="):
 			var test: Node = load("res://tests/m3_test.gd").new()
@@ -81,51 +84,92 @@ func prepare_round() -> void:
 		lessons.name = "Tutorial"
 		lessons.game = game
 		game.add_child(lessons)
+	if Net.lobby_enabled and game.island_round != null:
+		# Match the host's receipt to the replicated raid, even after an in-place replay.
+		var sync: MultiplayerSynchronizer = game.island_round.get_node("RoundSync")
+		sync.replication_config.add_property(NodePath(".:round_id"))
 	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
 		game.island_round.extracted.connect(settle)
 		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))
 
-## Host: make an extraction durable exactly once, then share the new airship view.
-## `per_chest` is fixed at extraction time (the island raided), so a later retry pays the same.
-## SS-M5.2: the stage stars are fixed at extraction too and saved in the same atomic write as the loot,
-## so a retried settlement pays the star bonus exactly once with it.
+## Freeze the award at extraction so returning to the title or retrying cannot change its value.
 func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1, stage_id: String = "", stars: int = -1) -> bool:
-	if not Net.is_server_active():
+	if not Net.is_server_active() or round_id.is_empty() or airship.is_settled(round_id):
 		return false
-	if airship.data == SketchSave.defaults() and airship.load_note.is_empty():
-		airship.load_save()
 	var trophies := {}
 	for item in loot:
 		trophies[item] = int(trophies.get(item, 0)) + 1
 	if per_chest < 0:
 		per_chest = int(SketchIslands.resolve(Lobby.island)["salvage_per_chest"])
+	var seconds := -1.0
 	if stars < 0:
 		stars = 0
-		if is_instance_valid(game) and game.island_round != null and Net.lobby_enabled:
+		if is_instance_valid(game) and game.island_round != null:
 			var round: SketchRound = game.island_round
 			stage_id = SketchStages.row(Lobby.stage)["id"]
 			stars = SketchStages.stars(Lobby.stage, loot.size(), round.seconds_left, round.full_duration)
-	var ok := airship.settle(round_id, loot.size() * per_chest, trophies, stage_id, stars)
-	if ok:
-		pending_settlements.erase(round_id)
-		Lobby.publish_airship(airship.snapshot())
-		if pending_settlements.is_empty():
-			Lobby.announce("Loot saved to the airship." if airship.last_bonus <= 0
-				else "Loot saved. New stars: +%d salvage bonus." % airship.last_bonus)
-	elif not airship.is_settled(round_id) and not round_id.is_empty():
-		pending_settlements[round_id] = [loot, per_chest, stage_id, stars]
-		Lobby.announce("Could not save the loot yet; retrying.")
-	return ok
+			seconds = maxf(round.full_duration - round.seconds_left, 0.0)
+	if not pending_settlements.has(round_id):
+		pending_settlements[round_id] = SketchSave.settlement(loot.size() * per_chest, trophies, stage_id, stars, seconds)
+	return await _save_settlement(round_id)
 
-## Host: the workbench. Shared salvage pays; every seat sees the result.
+func _save_settlement(round_id: String) -> bool:
+	if _saving.has(round_id):
+		return false
+	_saving[round_id] = true
+	var result := {}
+	if await airship.queue_settlement(round_id, pending_settlements[round_id]):
+		result = await airship.commit_settlement(round_id)
+	_saving.erase(round_id)
+	if not result.has("receipt"):
+		if Net.is_server_active():
+			Lobby.announce("Could not save the loot yet; retrying.")
+		return false
+	pending_settlements.erase(round_id)
+	_share_progress()
+	if Net.is_server_active() and is_instance_valid(game) and game.island_round.round_id == round_id:
+		Lobby.publish_receipt(round_id, result["receipt"])
+		Lobby.announce("Loot saved to the airship.")
+	return result["credited"]
+
 func _build_upgrade(peer_id: int, upgrade_id: String) -> void:
-	var refusal := airship.buy(upgrade_id)
-	Lobby.report_upgrade(peer_id, refusal)
-	if refusal.is_empty():
-		Lobby.publish_airship(airship.snapshot())
+	var refusal := await airship.purchase(upgrade_id)
+	if _owns_save():
+		_share_progress()
+		Lobby.report_upgrade(peer_id, refusal)
+
+func _owns_save() -> bool:
+	return Lobby.state == Lobby.State.OFFLINE or Net.is_server_active()
+
+func _share_progress() -> void:
+	if not _owns_save():
+		return
+	Lobby.local_airship = airship.snapshot()
+	if Lobby.state == Lobby.State.OFFLINE:
+		Lobby.changed.emit()
+	else:
+		Lobby.publish_airship(Lobby.local_airship)
+
+func _refresh_progress() -> void:
+	if _refreshing or not _owns_save():
+		return
+	_refreshing = true
+	var pending := await airship.refresh()
+	pending_settlements.merge(pending)
+	for round_id: String in pending:
+		await _save_settlement(round_id)
+	_refreshing = false
+	Lobby.local_save_loading = false
+	if not airship.available and Lobby.state == Lobby.State.OFFLINE:
+		Lobby.message = "Browser storage is unavailable. Progress may not be saved."
+	_share_progress()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_node_ready() and Net.lobby_enabled:
+		_refresh_progress()
 
 func _retry_settlements(delta: float) -> void:
-	if pending_settlements.is_empty() or not Net.is_server_active():
+	if pending_settlements.is_empty() or not _owns_save():
 		_retry_timer = 0.0
 		return
 	_retry_timer += delta
@@ -133,8 +177,7 @@ func _retry_settlements(delta: float) -> void:
 		return
 	_retry_timer = 0.0
 	for round_id: String in pending_settlements.keys():
-		var entry_data: Array = pending_settlements[round_id]
-		settle(round_id, entry_data[0], entry_data[1], entry_data[2], entry_data[3])
+		_save_settlement(round_id)
 
 func _process(delta: float) -> void:
 	if Net.lobby_enabled:
@@ -156,7 +199,6 @@ func _process(delta: float) -> void:
 
 func _update_lobby() -> void:
 	if Net.is_server_active() and Lobby.airship.is_empty() and Lobby.is_gathering():
-		airship.load_save()
 		Lobby.publish_airship(airship.snapshot())
 	if Lobby.state == Lobby.State.OFFLINE or Lobby.state == Lobby.State.HUB:
 		_drop_game() # every peer drops its island when the room goes back to the airship
@@ -173,8 +215,6 @@ func _sync_deck() -> void:
 			deck = SketchDeck.new()
 			add_child(deck)
 		if title:
-			if airship.load_note.is_empty() and airship.data == SketchSave.defaults():
-				airship.load_save()
 			var best: Dictionary = airship.data["stages"]
 			var next := SketchStages.next_stage(best, airship.data["upgrades"])
 			deck.refresh(airship.snapshot(), {0: false}, {}, SketchStages.row(next)["island"], 0, {0: SketchSettings.hero()}, next)
@@ -192,6 +232,8 @@ func _drop_game() -> void:
 	game = null
 
 func _web_smoke() -> void:
+	while Lobby.local_save_loading:
+		await get_tree().process_frame
 	Lobby.play_solo()
 	# CI captures can open a given stage (e.g. a night stage) with ?smoke=1&stage=N.
 	var query := str(JavaScriptBridge.eval("location.search", true))
@@ -213,8 +255,12 @@ func _web_smoke() -> void:
 	if ok:
 		round_id = game.island_round.round_id
 		game.island_round.escape_with(PackedStringArray(["Sun Coin", "River Jade"]))
+		for i in 600:
+			if not _saving.has(round_id):
+				break
+			await get_tree().process_frame
 		settled = airship.is_settled(round_id) and int(airship.data["salvage"]) == 30 # 20 loot + 10 for two new stars
-		duplicate = settle(round_id, PackedStringArray(["Sun Coin", "River Jade"]))
+		duplicate = await settle(round_id, PackedStringArray(["Sun Coin", "River Jade"]))
 	ok = ok and settled and not duplicate and OS.is_userfs_persistent()
 	print("[WEB_SMOKE] %s solo raid with %d crew, salvage %d, duplicate paid %s, persistent %s, renderer %s, round %s" % [
 		"PASS" if ok else "FAIL", crew, int(airship.data["salvage"]), duplicate, OS.is_userfs_persistent(),
@@ -222,7 +268,7 @@ func _web_smoke() -> void:
 
 func _web_smoke_check() -> void:
 	var fresh := SketchSave.new()
-	fresh.load_save()
+	await fresh.refresh()
 	var query := str(JavaScriptBridge.eval("location.search", true))
 	var round_id := query.get_slice("round=", 1).get_slice("&", 0)
 	var ok := int(fresh.data["salvage"]) == 30 and not round_id.is_empty() and fresh.is_settled(round_id)

@@ -18,7 +18,7 @@ handler.log_message = lambda *a: None
 server = socketserver.TCPServer(("127.0.0.1", 0), handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html?smoke=1"
-PLAY = (1032, 392)  # "Play · Stage N" on the title panel at 1280x720
+PLAY = (1032, 370)  # "Play · Stage N" on the title panel at 1280x720
 
 lines, errors = [], []
 with sync_playwright() as p:

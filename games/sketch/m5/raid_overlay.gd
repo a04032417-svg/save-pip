@@ -13,7 +13,6 @@ var card_buttons: HBoxContainer
 var card_wait: Label
 var next_button: Button
 var _sound_button: Button
-var _recorded_best := false
 
 func _ready() -> void:
 	layer = 20
@@ -76,7 +75,6 @@ func _process(_delta: float) -> void:
 		if pause_panel.visible:
 			set_paused(false)
 		card.visible = false
-		_recorded_best = false
 		return
 	var over := round.phase >= SketchRound.Phase.ESCAPED
 	# The island HUD's own escape banner would show through the card; the card tells the result.
@@ -84,7 +82,6 @@ func _process(_delta: float) -> void:
 		round.hud.visible = not over
 	if not over:
 		card.visible = false
-		_recorded_best = false
 		return
 	if pause_panel.visible:
 		set_paused(false)
@@ -92,22 +89,22 @@ func _process(_delta: float) -> void:
 	_fill_card(round)
 
 func _fill_card(round: SketchRound) -> void:
-	var row := SketchIslands.resolve(Lobby.island)
-	var best_key := "best_" + String(row["id"])
 	if round.phase == SketchRound.Phase.ESCAPED:
-		if not _recorded_best:
-			_recorded_best = true
-			SketchSettings.set_value(best_key, maxf(float(SketchSettings.get_value(best_key, 0.0)), round.seconds_left))
-		var banked := round.extracted_count * int(row["salvage_per_chest"])
 		var stage_row := SketchStages.row(Lobby.stage)
 		var stars := SketchStages.stars(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration)
 		var best_stars := int((Lobby.airship.get("stages", {}) as Dictionary).get(stage_row["id"], 0))
 		card_title.text = ("Stage %d cleared!" % (Lobby.stage + 1)) if stars > 0 else "Escaped, but short of the goal"
-		card_body.text = "%s\n%s   ·   best %s   (%s)\nBrought home: %s\nSalvage banked: +%d   (airship: %d)\nTide left: %s   ·   Best on %s: %s" % [
+		var receipt := Lobby.raid_receipt if Lobby.receipt_round == round.round_id else {}
+		var progress := "Not saved yet"
+		if not receipt.is_empty():
+			progress = "Saved · Salvage +%d (%d loot + %d star bonus) · Airship %d" % [
+				int(receipt["total"]), int(receipt["loot"]), int(receipt["bonus"]), int(Lobby.airship.get("salvage", 0))]
+		var best_time := float(Lobby.airship.get("best_times", {}).get(stage_row["id"], -1.0))
+		card_body.text = "%s\n%s   ·   best %s   (%s)\nBrought home: %s\n%s\nTide left: %s   ·   Best stage time: %s" % [
 			SketchStages.goal_text(Lobby.stage), SketchStages.star_text(stars), SketchStages.star_text(best_stars),
 			SketchStages.star_reason(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration),
-			round.extracted_loot, banked, int(Lobby.airship.get("salvage", 0)), _clock(round.seconds_left),
-			row["name"], _clock(float(SketchSettings.get_value(best_key, 0.0)))]
+			round.extracted_loot, progress, SketchStages.clock(round.seconds_left),
+			SketchStages.clock(best_time) if best_time >= 0.0 else "—"]
 	else:
 		card_title.text = "Washed out by the tide"
 		card_body.text = "The island went under with the treasure.\nDraw the raft earlier next time: a loop on the water by the dock, then step onto it with the treasure."
@@ -146,10 +143,6 @@ func _toggle_sound() -> void:
 func _refresh_sound() -> void:
 	if _sound_button != null:
 		_sound_button.text = "Sound: off" if SketchSound.muted() else "Sound: on"
-
-static func _clock(seconds: float) -> String:
-	var s := int(ceil(maxf(seconds, 0.0)))
-	return "%d:%02d" % [s / 60, s % 60]
 
 func _panel() -> PanelContainer:
 	var center := CenterContainer.new()

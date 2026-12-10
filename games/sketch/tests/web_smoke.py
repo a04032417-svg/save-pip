@@ -5,6 +5,7 @@ usage: python3 tests/web_smoke.py <build/web dir> <screenshot.png> [chrome execu
 """
 import functools, http.server, json, socketserver, sys, threading, time
 from playwright.sync_api import sync_playwright
+from web_save import verify as verify_concurrent_saves
 
 build, shot = sys.argv[1], sys.argv[2]
 chrome = sys.argv[3] if len(sys.argv) > 3 else None
@@ -25,15 +26,21 @@ with sync_playwright() as p:
     deadline = time.time() + 240
     while time.time() < deadline and not any("[WEB_SMOKE]" in l for l in lines):
         page.wait_for_timeout(500)
-    page.wait_for_timeout(4000)  # let a few frames of the raid render; the save also syncs to IndexedDB
-    page.screenshot(path=shot)
-    # Reload in the same browser profile: the airship must come back from the browser's storage.
     marker = next((l for l in lines if "[WEB_SMOKE]" in l), "")
+    print(marker or "\n".join(lines[-15:]), flush=True)
+    if "[WEB_SMOKE] PASS" not in marker:
+        sys.exit(1)
+    # The marker is emitted only after the IndexedDB transaction completes.
+    page.screenshot(path=shot, timeout=65_000)
+    # Reload in the same browser profile: the airship must come back from the browser's storage.
     round_id = marker.rsplit("round ", 1)[-1].strip() if "round " in marker else ""
     page.goto(url.replace("smoke=1", f"smoke=check&round={round_id}"))
     deadline = time.time() + 240
     while time.time() < deadline and not any("[WEB_CHECK]" in l for l in lines):
         page.wait_for_timeout(500)
+    page.close()
+    if "[WEB_SMOKE] PASS" in marker and any("[WEB_CHECK] PASS" in line for line in lines):
+        verify_concurrent_saves(browser, url)
     browser.close()
 server.shutdown()
 
