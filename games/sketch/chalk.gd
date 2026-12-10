@@ -31,6 +31,11 @@ var _ghost: MeshInstance3D
 var _ghost_label: Label
 var preview_kind := ""
 var _preview_dirty := false
+## The hint depends on time (cooldowns) and on where the drawer stands, so it is also refreshed
+## at a bounded rate while the stroke is held still; the simplified geometry is cached.
+const PREVIEW_REFRESH := 0.2
+var _preview_age := 0.0
+var _preview_points := PackedVector3Array()
 ## kind -> Time.get_ticks_msec() when this client last asked the host for it (local cooldown hint only).
 var _local_sent: Dictionary = {}
 var cooldowns: Dictionary = {}
@@ -126,9 +131,8 @@ func _process(delta: float) -> void:
 				request_stroke(simple)
 			chalk_stroke.clear()
 			preview_kind = ""
-		elif _preview_dirty:
-			preview_kind = preview_stroke(StrokeShape.simplify(chalk_stroke), _drawer_position(Net.my_id()), Time.get_ticks_msec())
-		_preview_dirty = false
+		else:
+			tick_preview(delta, _drawer_position(Net.my_id()), Time.get_ticks_msec())
 		_update_ghost()
 
 	if Input.is_action_just_pressed("deploy_decoy"):
@@ -173,6 +177,17 @@ func _sample_stroke_point(point: Vector3, released: bool = false) -> void:
 		chalk_stroke = reduced
 	chalk_stroke.append(point)
 	_preview_dirty = true
+
+## Recomputes the hint when the stroke changed, or every PREVIEW_REFRESH seconds otherwise.
+func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
+	_preview_age += delta
+	if _preview_dirty:
+		_preview_points = StrokeShape.simplify(chalk_stroke)
+	if _preview_dirty or _preview_age >= PREVIEW_REFRESH:
+		preview_kind = preview_stroke(_preview_points, drawer, now_msec)
+		_preview_age = 0.0
+	_preview_dirty = false
+	return preview_kind
 
 ## Client-side guess of what the host will build, using the same rules on the local copy of the level.
 ## Returns a gadget kind, "cooling" if this client asked for that kind too recently, or "" if invalid.

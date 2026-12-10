@@ -129,6 +129,15 @@ func _host_checks() -> void:
 	chalk._local_sent["bridge"] = 1000
 	_check(chalk.preview_stroke(_line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6), here, 1500) == "cooling", "preview shows recharging inside the bridge cooldown")
 	_check(chalk.preview_stroke(_line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6), here, 2100) == "bridge", "preview clears after the cooldown")
+	# Holding still: the hint must still clear when the cooldown runs out, and follow the drawer's reach.
+	chalk.chalk_stroke = _line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6)
+	chalk._preview_dirty = true
+	chalk._local_sent["bridge"] = 1000
+	_check(chalk.tick_preview(0.016, here, 1500) == "cooling", "held stroke shows recharging during the cooldown")
+	_check(chalk.tick_preview(0.016, here, 2100) == "cooling", "hint is not recomputed every frame")
+	_check(chalk.tick_preview(0.25, here, 2400) == "bridge", "held stroke flips to bridge when the cooldown ends without new points")
+	_check(chalk.tick_preview(0.25, Vector3(-30, 0.5, 0), 2600) == "", "held stroke turns invalid when the drawer walks out of reach")
+	chalk.chalk_stroke.clear()
 	chalk._local_sent.clear()
 	_check(chalk.surface_tag(Vector3(-6, 0, 0)) == "floor", "plateau reads as floor")
 	_check(chalk.surface_tag(Vector3(0, 0, 0)) == "gap", "canyon gap reads as gap")
