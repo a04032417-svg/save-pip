@@ -55,7 +55,6 @@ func _unit_checks() -> void:
 	_check(steep.kind == "" and steep.reason == "ramp is too steep to walk", "ramp steeper than the walkable floor angle is rejected")
 	_check(StrokeShape.classify(_line(Vector3(-6, 0, 0), Vector3(6, 0, 0), 8), gap_tags).kind == "", "bridge longer than the span limit is rejected")
 	_check(StrokeShape.classify(_circle(Vector3.ZERO, 1.2, 16), floor_tags).kind == "shield", "round loop is a shield")
-<<<<<<< HEAD
 	var oval := _oval(Vector3.ZERO, PI * 0.41)
 	var slick := StrokeShape.classify(oval, floor_tags)
 	_check(slick.kind == "slick" and slick.radii.x > slick.radii.y * 2.0, "rotated oval makes an oriented slick")
@@ -63,7 +62,6 @@ func _unit_checks() -> void:
 	var spring := StrokeShape.classify(_chevron(Vector3.ZERO), floor_tags)
 	_check(spring.kind == "spring" and spring.axis.is_equal_approx(Vector2.RIGHT), "V makes a spring aimed at its tip")
 	_check(StrokeShape.classify(_chevron(Vector3.ZERO), gap_tags).kind == "", "spring without a floor is rejected")
-=======
 	_check(StrokeShape.classify(_circle(Vector3.ZERO, 0.5, 14), floor_tags).kind == "lantern", "small round loop is a lantern")
 	var between := StrokeShape.classify(_circle(Vector3.ZERO, 0.8, 16), floor_tags)
 	_check(between.kind == "" and between.reason == "loop size is between a lantern and a shield", "loop between lantern and shield size is rejected, not guessed")
@@ -71,7 +69,6 @@ func _unit_checks() -> void:
 	var hook := StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(6, 0, 0), 6), anchor_tags)
 	_check(hook.kind == "hook" and hook.anchor == Vector3(6, 1.6, 0), "straight line ending on an anchor is a hook to its ring")
 	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(13, 0, 0), 6), anchor_tags).kind == "", "hook longer than its reach is rejected")
->>>>>>> b94cb1b (SS-M3 slice 4: Lantern, Hook and the lantern-shy bog ghost (host-side, headless tested))
 	var squashed := PackedVector3Array()
 	for p in _circle(Vector3.ZERO, 1.2, 16):
 		squashed.append(Vector3(p.x * 2.2, 0, p.z * 0.4))
