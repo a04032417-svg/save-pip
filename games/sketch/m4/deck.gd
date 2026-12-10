@@ -75,9 +75,10 @@ func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: Str
 	_build_map(owned, island)
 	_build_wardrobe(shelf)
 	_build_crew(seats, trims, my_id, heroes)
-	# SS-M5.3 (Gemini): on the title the station labels step back so they do not compete with the title card.
+	# SS-M5.3 (Gemini on #33/#34): on the title the station labels are hidden so the title card reads alone;
+	# the crew labels ("You") stay.
 	for node in _props.find_children("*", "Label3D", true, false):
-		(node as Label3D).modulate.a = 0.55 if my_id == 0 else 1.0
+		(node as Label3D).visible = my_id != 0
 
 # --- stage -------------------------------------------------------------------------------------
 

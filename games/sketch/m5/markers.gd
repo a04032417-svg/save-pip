@@ -11,6 +11,8 @@ const RING_COLORS := {"bees": Color("#ffb347"), "ram": Color("#ff5a4e"), "ghost"
 
 var game: Node3D
 var beacons := {} # chest -> Node3D
+var tags := {} # chest -> Label3D over its beacon
+const TAG_HEIGHT := 1.7
 var raft_ring: MeshInstance3D
 var raft_label: Label3D
 var monster_rings := {} # monster node -> MeshInstance3D
@@ -35,7 +37,7 @@ func _ready() -> void:
 		beacon.add_child(column)
 		var tag := Label3D.new()
 		tag.text = chest.loot_label
-		tag.position = Vector3(0, 1.7, 0)
+		tag.position = Vector3(0, TAG_HEIGHT, 0)
 		tag.pixel_size = 0.011
 		tag.font_size = 48
 		tag.outline_size = 12
@@ -45,10 +47,16 @@ func _ready() -> void:
 		tag.no_depth_test = true
 		beacon.add_child(tag)
 		beacons[chest] = beacon
+		tags[chest] = tag
 	raft_ring = _ring(1.7, Color(0.65, 1.0, 0.95, 0.55))
 	raft_label = Label3D.new()
-	raft_label.pixel_size = 0.011
+	# Read from across the cove (Gemini on #34): larger, and tinted like its ring.
+	# Same size on screen at any distance, so it never shrinks to micro-text across the cove.
+	raft_label.fixed_size = true
+	raft_label.pixel_size = 0.0009
 	raft_label.font_size = 48
+	raft_label.modulate = Color("#c9fff4")
+	raft_label.outline_modulate = Color("#0f2f33")
 	raft_label.outline_size = 12
 	raft_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	raft_label.no_depth_test = true
@@ -99,13 +107,55 @@ func _process(delta: float) -> void:
 	var me := game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	var carrying := me != null and me.is_carrying
 	var raft_spot := SketchIsland.RAFT_CENTER + Vector3(0, -0.76, 0)
-	raft_ring.global_position = raft_spot + (Vector3(0, 0.62, 0) if round.raft_drawn else Vector3.ZERO)
+	# Codex on #34: on the drawn raft the ring sits on the deck (planks top out at RAFT_CENTER.y + 0.30);
+	# before that it floats on the water and rises with the tide instead of going under.
+	var sea_y: float = round.island.ocean.global_position.y if round.island and round.island.ocean else raft_spot.y
+	raft_ring.global_position = Vector3(raft_spot.x, SketchIsland.RAFT_CENTER.y + 0.38 if round.raft_drawn else sea_y + 0.06, raft_spot.z)
 	raft_ring.visible = not over and (not round.raft_drawn or carrying or not aboard.is_empty())
 	raft_label.visible = raft_ring.visible
-	raft_label.global_position = raft_spot + Vector3(0, 2.0, 0)
+	raft_label.global_position = Vector3(raft_spot.x, raft_ring.global_position.y + 2.4, raft_spot.z)
 	raft_label.text = "Draw the raft here" if not round.raft_drawn else "Raft: step aboard"
+	_declutter_tags()
 	_update_rings()
 	_update_arrow(me, carrying, open_positions, raft_spot, over)
+
+## Gemini on #34: neighbouring chests' names touched. Whatever the layout or camera angle, a name whose
+## on-screen box would overlap a name already placed is lifted just above it (eased, so nothing jumps).
+func _declutter_tags() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var boxes := []
+	var order := []
+	for chest: TreasureChest in tags:
+		if (beacons[chest] as Node3D).visible:
+			order.append(chest)
+	order.sort_custom(func(a: TreasureChest, b: TreasureChest) -> bool:
+		return cam.global_position.distance_to(a.global_position) < cam.global_position.distance_to(b.global_position))
+	for chest: TreasureChest in order:
+		var tag: Label3D = tags[chest]
+		var base: Vector3 = chest.global_position + Vector3(0, TAG_HEIGHT, 0)
+		if cam.is_position_behind(base):
+			continue
+		var size := tag.get_aabb().size
+		var center := cam.unproject_position(base)
+		var up_px := center.distance_to(cam.unproject_position(base + cam.global_basis.y * size.y))
+		var half_w := center.distance_to(cam.unproject_position(base + cam.global_basis.x * size.x * 0.5))
+		var box := Rect2(center - Vector2(half_w, up_px * 0.5), Vector2(half_w * 2.0, up_px)).grow(3.0)
+		var lift_px := 0.0
+		for i in boxes.size() * 2:
+			var hit := false
+			for other: Rect2 in boxes:
+				if box.intersects(other):
+					var step: float = box.end.y - other.position.y
+					box.position.y -= step
+					lift_px += step
+					hit = true
+			if not hit:
+				break
+		boxes.append(box)
+		var lift := lift_px * size.y / maxf(up_px, 0.001)
+		tag.position.y = lerpf(tag.position.y, TAG_HEIGHT + lift, 0.25)
 
 func _update_rings() -> void:
 	var monsters := {"bees": [game.bees, game.get("extra_bees")], "ram": [game.get("ram")],
