@@ -23,6 +23,7 @@ func _ready() -> void:
 	_button(column, "Resume", func(): set_paused(false))
 	_sound_button = _button(column, "", _toggle_sound)
 	var how := Label.new()
+	how.name = "HowTo"
 	how.text = SketchSettings.HOW_TO
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.add_theme_font_size_override("font_size", 13)
@@ -53,6 +54,9 @@ static func is_solo() -> bool:
 
 func set_paused(value: bool) -> void:
 	pause_panel.visible = value
+	var how := pause_panel.find_child("HowTo", true, false) as Label
+	if how != null:
+		how.text = SketchSettings.HOW_TO # key names learned during the raid (Codex P2 on #43)
 	if is_solo():
 		# SS-F3a (Codex P2 on #37): a portal pause (an ad, a hidden tab) keeps the raid frozen even
 		# when the player closes the pause menu; it ends only when both have resumed.

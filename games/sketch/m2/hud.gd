@@ -34,11 +34,13 @@ func _ready() -> void:
 	clock = _badge(timer, SEAFOAM, Vector2.ZERO, Vector2(175, 51))
 	clock.rotation = 0.026
 
-	var controls := "WASD  Move     RMB drag / Q R  Camera     Wheel  Zoom     E  Interact     LMB  Chalk     F  Decoy"
-	if Net.lobby_enabled:
-		controls += "     Oval  Slick     V  Spring"
-	var hint := _label(controls, 14, CREAM)
-	keys = _panel(Vector2.ZERO, hint)
+	# SS-F4a (owner #33, #25): five essentials as key caps, named for this player's keyboard; the rest
+	# (zoom, decoy, slick, spring) lives in How to play.
+	_key_row = HBoxContainer.new()
+	_key_row.add_theme_constant_override("separation", 14)
+	_key_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fill_keys()
+	keys = _panel(Vector2.ZERO, _key_row)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 
@@ -140,8 +142,53 @@ func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 func _layout() -> void:
 	var size := get_viewport().get_visible_rect().size
 	clock.position = Vector2(size.x - 204, 29)
-	keys.position = Vector2(26, size.y - 57)
-	keys.visible = size.x >= 640.0
+	# Centred along the bottom; on narrow embeds (from 360 px wide) it scales down instead of hiding.
+	keys.reset_size()
+	var fit := clampf((size.x - 24.0) / maxf(keys.size.x, 1.0), 0.62, 1.0)
+	keys.scale = Vector2.ONE * fit
+	keys.position = Vector2((size.x - keys.size.x * fit) * 0.5, size.y - (keys.size.y + 14.0) * fit)
+
+var _key_row: HBoxContainer
+
+func _fill_keys() -> void:
+	for child in _key_row.get_children():
+		_key_row.remove_child(child) # out of the row now, so the new size is measured right away
+		child.queue_free()
+	var essentials := [[SketchKeys.move_label(), "Move"], ["RMB", "Orbit"], [SketchKeys.label("draw_bridge"), "Draw"],
+		[SketchKeys.label("interact"), "Grab"]]
+	if InputMap.has_action("ping"):
+		essentials.append([SketchKeys.label("ping"), "Ping"])
+	for pair: Array in essentials:
+		_key_row.add_child(_key_cap(str(pair[0]), str(pair[1])))
+
+## On the web the layout is learned from real presses: an AZERTY player's first Z shows "ZQSD" here.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and SketchKeys.learn(event as InputEventKey) and _key_row != null:
+		_fill_keys()
+		_layout.call_deferred()
+
+## A small framed key ("[E]") followed by its one-word action ("Grab").
+func _key_cap(key: String, action: String) -> Control:
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 6)
+	pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#fff3d6")
+	style.border_color = Color("#2a1d14")
+	style.set_border_width_all(2)
+	style.border_width_bottom = 4
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 7
+	style.content_margin_right = 7
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	cap.add_theme_stylebox_override("panel", style)
+	cap.add_child(_label(key, 15, INK, true))
+	pair.add_child(cap)
+	pair.add_child(_label(action, 16, CREAM))
+	return pair
 
 func _label(caption: String, points: int, color: Color, display: bool = false) -> Label:
 	var label := Label.new()
