@@ -55,7 +55,10 @@ static func is_solo() -> bool:
 func set_paused(value: bool) -> void:
 	pause_panel.visible = value
 	if is_solo():
-		get_tree().paused = value
+		# SS-F3a (Codex P2 on #37): a portal pause (an ad, a hidden tab) keeps the raid frozen even
+		# when the player closes the pause menu; it ends only when both have resumed.
+		var portal := get_node_or_null("/root/Portal")
+		get_tree().paused = value or (portal != null and bool(portal.get("paused_by_portal")))
 	_refresh_sound()
 
 func _unhandled_input(event: InputEvent) -> void:
