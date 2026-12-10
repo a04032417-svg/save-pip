@@ -41,6 +41,8 @@ func _run() -> void:
 			await _hub_host()
 		"hub-client":
 			await _hub_client()
+		"hub-late":
+			await _hub_late()
 		"overflow":
 			Lobby.join("127.0.0.1:%d" % port)
 			var rejected := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT)
@@ -223,7 +225,8 @@ func _hub_host() -> void:
 	Lobby.host(port)
 	Lobby.set_ready(true)
 	_mark("hub-listening")
-	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), LOBBY_WAIT):
+	# The client process is only launched after this host listens, so its boot time counts here.
+	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), LOBBY_WAIT * 3):
 		_finish(false, "client never readied for raid 1")
 		return
 	var orphans_before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
@@ -255,6 +258,10 @@ func _hub_host() -> void:
 	Lobby.return_to_hub()
 	if not await _until(func(): return entry.game == null and Lobby.state == Lobby.State.HUB and _marked("hub-client-on-airship"), SYNC_WAIT * 2):
 		_finish(false, "room did not reach the airship")
+		return
+	_mark("hub-airship-open")
+	if not await _until(func(): return _marked("hub-late-done") and Lobby.seats.size() == 2, LOBBY_WAIT * 2):
+		_finish(false, "late joiner did not board and leave the airship (seats %d)" % Lobby.seats.size())
 		return
 	var menu := _airship_menu()
 	await get_tree().process_frame
@@ -377,3 +384,17 @@ func _airship_menu() -> Control:
 	var menu: Control = load("res://m3/lobby_menu.gd").new()
 	add_child(menu)
 	return menu
+
+## SS-M4: a friend can board the airship between raids and sees the shared progress at once.
+func _hub_late() -> void:
+	Lobby.join("127.0.0.1:%d" % port)
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and Lobby.seats.size() == 3, LOBBY_WAIT):
+		_finish(false, "could not board the airship (state %d, message %s)" % [Lobby.state, Lobby.message])
+		return
+	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) >= 0 and Lobby.airship.has("upgrades"), SYNC_WAIT):
+		_finish(false, "late joiner got no airship view")
+		return
+	var ok: bool = entry.game == null and not Lobby.seats.get(Net.my_id(), true)
+	_mark("hub-late-done")
+	Lobby.leave()
+	_finish(ok, "boarded the airship between raids")

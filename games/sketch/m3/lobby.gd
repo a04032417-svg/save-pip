@@ -143,7 +143,8 @@ func _authorize_peer(id: int) -> void:
 	if not Net.is_server_active():
 		return
 	var reply := "OK"
-	if state != State.WAITING:
+	if not is_gathering():
+		# Players can join the first lobby and the airship between raids, never mid-raid.
 		reply = "This round has already started."
 	elif seats.size() + _authenticating.size() >= ROOM_SIZE:
 		reply = "The room is full."

@@ -14,8 +14,8 @@ PROJECT = Path(__file__).resolve().parents[1]
 def run(godot: str, directory: Path, port: int) -> None:
     processes: dict[str, subprocess.Popen] = {}
 
-    def start(role: str) -> subprocess.Popen:
-        env = {**os.environ, "SKETCH_M3_DIR": str(directory), "SKETCH_M3_PORT": str(port),
+    def start(role: str, role_port: int = port) -> subprocess.Popen:
+        env = {**os.environ, "SKETCH_M3_DIR": str(directory), "SKETCH_M3_PORT": str(role_port),
                "XDG_DATA_HOME": str(directory / role)}
         with (directory / f"{role}.log").open("w") as log:
             process = subprocess.Popen(
@@ -69,9 +69,14 @@ def run(godot: str, directory: Path, port: int) -> None:
         passed("stall-host", 5)
 
         # SS-M4: two raids in a row from the airship hub.
-        start("hub-host")
+        # Its own port, so nothing left from the earlier scenarios can touch these sessions.
+        hub_port = port + 2
+        start("hub-host", hub_port)
         marker("hub-listening", 5, "hub-host")
-        start("hub-client")
+        start("hub-client", hub_port)
+        marker("hub-airship-open", 25, "hub-host")
+        start("hub-late", hub_port)
+        passed("hub-late", 8)
         passed("hub-client", 20)
         passed("hub-host", 5)
     finally:
