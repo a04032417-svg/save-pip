@@ -78,10 +78,21 @@ func _process(_delta: float) -> void:
 	timer.text = "TIDE   %d:%02d" % [seconds / 60, seconds % 60]
 	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else "Carry treasure to Tidebreak Dock"
 	var player := round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
+	# SS-F1 (Codex #20): at the dock the stage goal stays on screen, with what is already aboard.
+	var goal := int(SketchStages.row(Lobby.stage)["goal"]) if Net.lobby_enabled else 1
+	var aboard := round._boarded_cargo().size() if round.raft_drawn else 0
 	if player != null and player.global_position.x > 27:
-		objective.text = "Chalk a closed loop in the shallows" if not round.raft_drawn else "Board with your loot"
+		objective.text = ("Chalk a closed loop in the shallows   ·   goal: %d treasure" % goal) if not round.raft_drawn \
+			else ("Board with your loot   ·   on the raft: %d / %d" % [aboard, goal])
+	if round.waiting_for > 0 and round.phase == SketchRound.Phase.SCAVENGE and aboard > 0:
+		objective.text = "Waiting for %d crew with treasure (%d s)   ·   on the raft: %d / %d" % [round.waiting_for,
+			ceili(SketchRound.CREW_WAIT_SECONDS - round.crew_wait), aboard, goal]
 	if round.phase == SketchRound.Phase.BOARDING:
-		objective.text = "Raft departs in %d" % ceili(round.boarding_left)
+		objective.text = "Raft departs in %d   ·   on the raft: %d / %d" % [ceili(round.boarding_left), aboard, goal]
+	# SS-F1: the last minute of tide is shown, not only heard (players who muted the game see it too).
+	var urgent := round.seconds_left <= 60.0 and round.phase < SketchRound.Phase.ESCAPED
+	timer.add_theme_color_override("font_color", Color("#b3261e") if urgent and int(round.seconds_left * 2.0) % 2 == 0 else INK)
+	clock.scale = Vector2.ONE * (1.08 if urgent else 1.0)
 
 	var cam := get_viewport().get_camera_3d()
 	var projected := PackedVector2Array()

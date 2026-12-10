@@ -145,7 +145,12 @@ func _process(delta: float) -> void:
 		var released := Input.is_action_just_released("draw_bridge")
 		_sample_raft_point(_dock_water_cursor(), released)
 		if released:
-			island_round.request_raft(raft_stroke)
+			# The host checks the outline on its reference height; only x/z come from the live water
+			# (the drawn loop keeps the live height so it stays under the cursor, Codex P2 on #36).
+			var outline := PackedVector3Array()
+			for point in raft_stroke:
+				outline.append(Vector3(point.x, -1.1, point.z))
+			island_round.request_raft(outline)
 			raft_stroke.clear()
 
 	if is_dragging_bridge:
@@ -228,6 +233,14 @@ func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
 	_preview_dirty = false
 	return preview_kind
 
+## SS-F1 (Codex #14): every gadget the host can build has a cooldown here, so lantern, hook, slick
+## and spring strokes get the same live recognition and "recharging" feedback as the others.
+func cooldown_for(kind: String) -> float:
+	var cooldowns := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN,
+		"ramp": RAMP_COOLDOWN, "slick": GROUND_GADGET_COOLDOWN, "spring": GROUND_GADGET_COOLDOWN,
+		"lantern": LANTERN_COOLDOWN, "hook": hook_cooldown}
+	return float(cooldowns.get(kind, 0.0))
+
 ## Client-side guess of what the host will build, using the same rules on the local copy of the level.
 ## Returns a gadget kind, "cooling" if this client asked for that kind too recently, or "" if invalid.
 func preview_stroke(points: PackedVector3Array, drawer: Vector3, now_msec: int) -> String:
@@ -235,7 +248,7 @@ func preview_stroke(points: PackedVector3Array, drawer: Vector3, now_msec: int) 
 	var kind: String = result.kind
 	if kind == "":
 		return ""
-	var cooldown := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN, "ramp": RAMP_COOLDOWN}[kind] as float
+	var cooldown := cooldown_for(kind)
 	if _local_sent.has(kind) and now_msec - int(_local_sent[kind]) < int(cooldown * 1000.0):
 		return "cooling"
 	return kind
@@ -295,7 +308,12 @@ func _dock_water_cursor() -> Vector3:
 	var local_player := island_round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	if local_player == null or local_player.global_position.distance_to(SketchIsland.DOCK_CENTER) > 8.0:
 		return Vector3.INF
-	var hit: Variant = Plane(Vector3.UP, -1.1).intersects_ray(cam.project_ray_origin(cursor), cam.project_ray_normal(cursor))
+	# SS-F1 (Codex #8): the water (and the raft guide) rise with the tide, so the loop is traced on the
+	# water as it is now, not on its starting height.
+	var water_y := -1.1
+	if island_round.island != null and island_round.island.ocean != null:
+		water_y = island_round.island.ocean.global_position.y + 0.12
+	var hit: Variant = Plane(Vector3.UP, water_y).intersects_ray(cam.project_ray_origin(cursor), cam.project_ray_normal(cursor))
 	if hit == null or absf(hit.x - SketchIsland.RAFT_CENTER.x) > 3.1 or absf(hit.z) > 2.6:
 		return Vector3.INF
 	return hit

@@ -6,6 +6,7 @@ enum Phase { SCAVENGE, BOARDING, ESCAPED, FLOODED }
 const TIDE_SECONDS := 360.0
 const TEST_TIDE_SECONDS := 45.0
 const DEPARTURE_SECONDS := 5.0
+const CREW_WAIT_SECONDS := 15.0
 const LOOT := ["Sun Coin", "River Jade", "Hive Idol"]
 const LOOT_COLORS := [Color("#ffb932"), Color("#1bbeaa"), Color("#a47be0")]
 const WEIGHTS := [1.0, 0.89, 0.75]
@@ -14,6 +15,9 @@ const RAFT_SIZE := Vector2(4.1, 3.4)
 @export var phase: int = Phase.SCAVENGE
 @export var seconds_left: float = TIDE_SECONDS
 @export var boarding_left: float = 0.0
+## SS-F1: crew members still carrying treasure on the island, and how long the raft has waited for them.
+@export var waiting_for: int = 0
+@export var crew_wait: float = 0.0
 @export var elapsed: float = 0.0
 @export var raft_drawn: bool = false
 @export var extracted_count: int = 0
@@ -61,7 +65,8 @@ func _build_synchronizer() -> void:
 	var sync := MultiplayerSynchronizer.new()
 	sync.name = "RoundSync"
 	var config := SceneReplicationConfig.new()
-	for field in ["phase", "seconds_left", "boarding_left", "elapsed", "raft_drawn", "extracted_count", "extracted_loot"]:
+	for field in ["phase", "seconds_left", "boarding_left", "elapsed", "raft_drawn", "extracted_count", "extracted_loot",
+			"waiting_for", "crew_wait"]:
 		config.add_property(NodePath(".:" + field))
 	sync.replication_config = config
 	add_child(sync)
@@ -112,7 +117,15 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var cargo := _boarded_cargo()
+	waiting_for = _carriers_ashore() if raft_drawn else 0
 	if cargo.is_empty() or not _crew_aboard():
+		phase = Phase.SCAVENGE
+		boarding_left = 0.0
+		crew_wait = 0.0
+	elif waiting_for > 0 and crew_wait < CREW_WAIT_SECONDS:
+		# Hold the departure while teammates still bring treasure (bounded, so a stuck bot cannot
+		# keep the raft in port until the tide floods it).
+		crew_wait += delta
 		phase = Phase.SCAVENGE
 		boarding_left = 0.0
 	elif phase == Phase.SCAVENGE:
@@ -153,6 +166,13 @@ func interact(player: PlayerCharacter) -> void:
 	for chest in chests:
 		if chest.carrier_path == player.get_path():
 			chest.drop()
+			# SS-F1 (Codex #9): set down while standing on the raft, the chest lands on the deck (it used
+			# to drop 0.55 m toward world -Z and could miss the cargo area from the raft's edge).
+			if raft_drawn and _on_raft(player.global_position, 0.65, 1.65):
+				var offset := chest.global_position - raft.global_position
+				chest.global_position = raft.global_position + Vector3(clampf(offset.x, -1.6, 1.6), 0.55,
+					clampf(offset.z, -1.2, 1.2))
+				chest.sync_position = chest.global_position
 			return
 		if not chest.is_extracted and chest.carrier_path.is_empty():
 			var dist := chest.global_position.distance_to(player.global_position)
@@ -167,6 +187,19 @@ func interact(player: PlayerCharacter) -> void:
 func _on_raft(point: Vector3, low: float, high: float) -> bool:
 	var offset := point - raft.global_position
 	return absf(offset.x) < 1.93 and absf(offset.z) < 1.55 and offset.y > low and offset.y < high
+
+## SS-F1 (Codex #15): the raft does not sail while a crew member who is not stunned still carries
+## treasure on the island; one player can no longer end the raid for teammates bringing loot.
+## (The tide still ends the raid, and dropping the chest with E releases the raft.)
+func _carriers_ashore() -> int:
+	var count := 0
+	for chest in chests:
+		if chest.carrier_path.is_empty() or chest.is_extracted:
+			continue
+		var carrier := get_node_or_null(chest.carrier_path) as PlayerCharacter
+		if carrier != null and not carrier.is_stunned and not _on_raft(carrier.global_position, 0.65, 1.65):
+			count += 1
+	return count
 
 func _crew_aboard() -> bool:
 	# A player aboard, or anyone (a bot too) standing aboard with treasure in hand as before.
@@ -272,6 +305,8 @@ func _reset_round() -> void:
 	extracted_count = 0
 	extracted_loot = ""
 	boarding_left = 0.0
+	waiting_for = 0
+	crew_wait = 0.0
 	elapsed = 0.0
 	seconds_left = full_duration
 	phase = Phase.SCAVENGE
