@@ -145,6 +145,16 @@ func _ghost_checks() -> void:
 	_check(rustle_at >= 0, "the ghost rustles before attacking")
 	_check(catch_at >= 0, "an unprotected player is caught")
 	_check(catch_at < 0 or rustle_at < 0 or catch_at - rustle_at >= int(BogGhost.RUSTLE_SECONDS * 1000.0) - 40, "the rustle gives the full warning time before the catch")
+	# SS-F1b (Codex #49): the catch reaches players on the ghost's own level only.
+	var wait_start := Time.get_ticks_msec()
+	while player.is_stunned and Time.get_ticks_msec() - wait_start < 4000:
+		await get_tree().physics_frame
+	ghost.set_physics_process(false)
+	ghost.global_position = Vector3(player.global_position.x + 0.5, player.global_position.y + BogGhost.HOVER, player.global_position.z)
+	var same_level: Variant = ghost._player_within(BogGhost.CATCH_RADIUS)
+	ghost.global_position.y += 2.5
+	var below: Variant = ghost._player_within(BogGhost.CATCH_RADIUS)
+	_check(same_level == player and below == null, "the ghost cannot catch a player on another level (%s / %s)" % [same_level, below])
 	ghost.queue_free()
 	await _frames(0.5)
 
@@ -246,6 +256,25 @@ func _frog_checks() -> void:
 	_check(player.stun_count == stuns, "the tongue pulls but does not catch")
 	var gap := _flat(player.global_position, frog.global_position)
 	_check(gap >= MarshFrog.PULL_STOP - 0.6 and gap <= MarshFrog.PULL_STOP + 0.8, "the pull stops short of the frog (%.2f m)" % gap)
+
+	# SS-F1b (Codex #50): rock between the frog and the player stops the tongue.
+	player.global_position = Vector3(-6, 1.0, 0)
+	var los_wall := StaticBody3D.new()
+	los_wall.collision_layer = 1
+	var los_shape := CollisionShape3D.new()
+	var los_box := BoxShape3D.new()
+	los_box.size = Vector3(0.6, 3.0, 3.0)
+	los_shape.shape = los_box
+	los_wall.add_child(los_shape)
+	world.add_child(los_wall)
+	los_wall.global_position = Vector3(-8.5, 1.0, 0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var blocked := not frog._clear_line(player)
+	los_wall.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_check(blocked and frog._clear_line(player), "a wall between the frog and the player blocks the tongue")
 
 	# A sidestep during the locked last moment dodges the tongue.
 	frog.queue_free()

@@ -48,6 +48,7 @@ func setup(p_game: Node3D) -> void:
 		chest.name = "Loot%d" % i
 		chest.position = chest_positions()[i]
 		chest.sync_position = chest.position
+		chest.home_position = chest.position
 		chest.players_root = game.players_root
 		chest.loot_label = LOOT[i]
 		chest.loot_color = LOOT_COLORS[i]
@@ -122,7 +123,8 @@ func _physics_process(delta: float) -> void:
 		phase = Phase.SCAVENGE
 		boarding_left = 0.0
 		crew_wait = 0.0
-	elif waiting_for > 0 and crew_wait < CREW_WAIT_SECONDS:
+	elif waiting_for > 0 and crew_wait < CREW_WAIT_SECONDS and seconds_left > DEPARTURE_SECONDS + 2.0:
+		# (never so long that the tide would flood the raft before it sails — Codex on #36)
 		# Hold the departure while teammates still bring treasure (bounded, so a stuck bot cannot
 		# keep the raft in port until the tide floods it).
 		crew_wait += delta

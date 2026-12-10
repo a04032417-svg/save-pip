@@ -126,6 +126,10 @@ func _physics_process(delta: float) -> void:
 	if not Net.is_server_active():
 		global_position = global_position.lerp(sync_position, 0.35)
 		return
+	# SS-F1b (Codex #52): nothing hunts behind the result card once the raid is over (as the ram).
+	if chalk_ref != null and chalk_ref.island_round != null \
+			and int(chalk_ref.island_round.phase) >= SketchRound.Phase.ESCAPED:
+		return
 	step(delta)
 	sync_position = global_position
 
@@ -184,6 +188,15 @@ func _aim_at(target: Node3D) -> void:
 	if to.length() > 0.01:
 		aim_dir = to.normalized()
 
+## SS-F1b (Codex #50): solid ground or rock between the frog and a target stops the tongue.
+func _clear_line(node: Node3D) -> bool:
+	if not is_inside_tree():
+		return true
+	var from := global_position + Vector3.UP * 0.6
+	var to := node.global_position + Vector3.UP * 0.8
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1) # world only
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
 func _shoot() -> void:
 	tongues += 1
 	var hit: Node3D = null
@@ -202,10 +215,18 @@ func _shoot() -> void:
 		var along := rel.dot(aim_dir)
 		if along < 0.0 or along > RANGE:
 			continue
-		if (rel - aim_dir * along).length() <= TONGUE_WIDTH and along < hit_along:
+		if (rel - aim_dir * along).length() <= TONGUE_WIDTH and along < hit_along and _clear_line(node):
 			hit = node
 			hit_along = along
 	tongue_reach = hit_along if hit != null else RANGE
+	# The tongue itself stops at the first rock along its path (Gemini on #39), so it never
+	# visibly passes through a wall it cannot hit through.
+	if is_inside_tree():
+		var from := global_position + Vector3.UP * 0.6
+		var query := PhysicsRayQueryParameters3D.create(from, from + aim_dir * tongue_reach, 1)
+		var wall: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if not wall.is_empty():
+			tongue_reach = minf(tongue_reach, Vector2(wall.position.x - from.x, wall.position.z - from.z).length())
 	# A shield anywhere along the tongue's path stops it there.
 	if chalk_ref != null:
 		for shield in chalk_ref.get_shields():
