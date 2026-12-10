@@ -94,6 +94,7 @@ func _process(delta: float) -> void:
 	if island_round != null and island_round.phase >= island_round.Phase.ESCAPED:
 		is_dragging_bridge = false
 		chalk_stroke.clear()
+		reset_preview()
 		raft_stroke.clear()
 		_update_ghost()
 		return
@@ -107,6 +108,7 @@ func _process(delta: float) -> void:
 		if not hit.is_empty():
 			is_dragging_bridge = true
 			chalk_stroke.clear()
+			reset_preview()
 			_sample_stroke_point(hit["position"])
 
 	if not raft_stroke.is_empty():
@@ -130,7 +132,7 @@ func _process(delta: float) -> void:
 					_local_sent[guess] = Time.get_ticks_msec()
 				request_stroke(simple)
 			chalk_stroke.clear()
-			preview_kind = ""
+			reset_preview()
 		else:
 			tick_preview(delta, _drawer_position(Net.my_id()), Time.get_ticks_msec())
 		_update_ghost()
@@ -177,6 +179,13 @@ func _sample_stroke_point(point: Vector3, released: bool = false) -> void:
 		chalk_stroke = reduced
 	chalk_stroke.append(point)
 	_preview_dirty = true
+
+## Clears every cached piece of the hint when a stroke ends, is cancelled or starts over.
+func reset_preview() -> void:
+	preview_kind = ""
+	_preview_age = 0.0
+	_preview_points = PackedVector3Array()
+	_preview_dirty = false
 
 ## Recomputes the hint when the stroke changed, or every PREVIEW_REFRESH seconds otherwise.
 func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
