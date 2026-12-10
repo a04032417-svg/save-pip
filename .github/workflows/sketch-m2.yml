@@ -48,10 +48,14 @@ jobs:
           set -o pipefail
           export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
           test -f "$VK_DRIVER_FILES"
+          capture_mode=--m2-shots
+          if [[ "$GITHUB_REF" == refs/heads/sketch-m3-visual-gate ]]; then
+            capture_mode=--m3-shots
+          fi
           mkdir -p "$RUNNER_TEMP/sketch-m2-shots"
           timeout -k 5 300 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT_BIN" \
             --path games/sketch --audio-driver Dummy --rendering-method forward_plus --rendering-driver vulkan --resolution 1280x720 \
-            -- --m2-shots "$RUNNER_TEMP/sketch-m2-shots" 2>&1 | tee "$RUNNER_TEMP/sketch-render.log"
+            -- "$capture_mode" "$RUNNER_TEMP/sketch-m2-shots" 2>&1 | tee "$RUNNER_TEMP/sketch-render.log"
           if grep -E 'SHADER ERROR|SCRIPT ERROR' "$RUNNER_TEMP/sketch-render.log"; then
             exit 1
           fi
@@ -72,7 +76,7 @@ jobs:
           if-no-files-found: error
 
       - name: Commit screenshots to the branch for the visual gate
-        if: github.event_name == 'push' && github.ref == 'refs/heads/sketch-m2-island-round'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/sketch-m2-island-round' || github.ref == 'refs/heads/sketch-m3-visual-gate')
         run: |
           git fetch --no-tags origin "$GITHUB_REF"
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
@@ -90,5 +94,5 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "ci: m2 screenshots for ${GITHUB_SHA::7} [skip ci]"
+          git commit -m "ci: visual gate screenshots for ${GITHUB_SHA::7} [skip ci]"
           git push origin "HEAD:$GITHUB_REF"

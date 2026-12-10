@@ -40,7 +40,7 @@ func _ready() -> void:
 	bees.chalk_ref = chalk
 	add_child(bees)
 
-	if Net.lobby_enabled:
+	if Net.lobby_enabled or Net.m3_shots:
 		_build_m3_marsh()
 
 	if Net.island_mode:

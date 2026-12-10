@@ -37,6 +37,8 @@ func _capture() -> void:
 	_pose(actors[0] as PlayerCharacter, "carry_run", 0.24)
 	game.bees.set_physics_process(false)
 	game.bees.global_position = Vector3(-3.9, 1.52, -2.65)
+	if Net.m3_shots:
+		_stage_m3_features()
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.make_current()
@@ -60,8 +62,40 @@ func _capture() -> void:
 			push_error("Could not save 1280x720 image at " + target)
 			get_tree().quit(1)
 			return
-		print("[M2_SHOT] ", target)
+		print("[SKETCH_SHOT] ", target)
 	get_tree().quit()
+
+func _stage_m3_features() -> void:
+	# Freeze actors at readable stages of their normal telegraphs.
+	var ram: RollingRam = game.ram
+	var ghost: BogGhost = game.ghost
+	var frog: MarshFrog = game.frog
+	ram.set_physics_process(false)
+	ram.global_position = Vector3(-7.3, 0.05, -2.3)
+	ram.rotation.y = PI
+	ram.state = RollingRam.State.WINDUP
+	ghost.set_physics_process(false)
+	ghost.global_position = Vector3(-8.3, 1.12, -3.2)
+	ghost.state = BogGhost.State.RUSTLE
+	frog.set_physics_process(false)
+	frog.global_position = Vector3(-11.0, 0.05, -1.5)
+	frog.state = MarshFrog.State.INFLATE
+	frog.inflate_left = 0.36
+	frog.aim_dir = Vector3(1.0, 0.0, -0.18).normalized()
+
+	# Use the same spawned nodes and materials as a playable round.
+	var spawner: MultiplayerSpawner = game.chalk.spawner
+	var layouts: Array[Dictionary] = [
+		{"kind": "slick", "name": "CaptureSlick", "center": Vector3(-6.0, 0.02, -1.8), "radii": Vector2(1.32, 0.58), "axis": Vector2.RIGHT},
+		{"kind": "spring", "name": "CaptureSpring", "center": Vector3(-5.6, 0.02, 1.4), "radii": Vector2(0.62, 0.62), "axis": Vector2.RIGHT},
+		{"kind": "lantern", "name": "CaptureLantern", "center": Vector3(-9.5, 0.02, 0.8)},
+		{"kind": "shield", "name": "CaptureShield", "center": Vector3(-4.7, 0.02, 0.1), "radius": 1.35},
+		{"kind": "hook", "name": "CaptureHook", "from": Vector3(-5.7, 0.87, -0.2), "anchor": Vector3(-3.9, 1.0, 0.95)},
+	]
+	for layout in layouts:
+		var gadget := spawner.spawn(layout)
+		gadget.set_physics_process(false)
+		gadget.set_process(false)
 
 func _clear_camera_position(cam: Camera3D, target: Vector3, position: Vector3) -> Vector3:
 	var probe := SphereShape3D.new()
