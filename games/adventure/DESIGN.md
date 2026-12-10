@@ -108,3 +108,33 @@ M1 = prove the fun: one canyon gap + a chasing bee swarm + 1 human + 1 bot. A ru
 just in time, A draws a decoy so the bees chase the chalk dummy. If that 20-second loop is funny, the game works.
 M2 one full island round; M3 matchmaking + 4 monsters + 8 drawings; M4 airship hub + progression; M5 Steam/Android/web.
 Finding Pip's chalk ideas (context recognition, musical strokes, eraser, ghost strokes) carry over.
+
+## v6 — SS-M4 plan draft (Claude, 2026-12-10; Gemini critique and Codex debate pending, Chrome extension unreachable)
+Goal: make the loop "raid → bring loot home → improve the airship → raid again" last for many sessions without pay-to-win, loot boxes or fake rewards.
+
+1. **Airship hub scene.** The treehouse airship is a small walkable scene between rounds. It uses the same lobby seats: the host's airship is the shared save, and bots stay seated.
+   - Stations: the map table (pick an island and tide length), the workbench (upgrades), the trophy shelf (loot actually extracted), the wardrobe (cosmetics earned in play).
+   - **Lifecycle (Codex P2):** add a `HUB` state to `Lobby`, so the flow is `WAITING → PLAYING → HUB → PLAYING …`. The round ends on extraction, wipe or host choice.
+     - On round end, the host settles rewards (point 3), frees the island scene on every peer (or resets it with the replay path when the next island is the same one), and moves all seats to `HUB`.
+     - The map table calls a new `Lobby.start_from_hub()`, which accepts only `HUB` and reuses ready/start. `prepare_round()` must tolerate an existing game by disposing it first.
+     - Acceptance: two raids in a row in one session on a real ENet host and a client, with zero orphaned nodes and the round state fresh on every peer.
+2. **Progression is earned and visible.**
+   - Extracted loot becomes shared "salvage". Upgrades cost salvage and change play, never stats alone:
+     - one extra chalk charge;
+     - longer lantern life;
+     - a sturdier shield (one more hit);
+     - the hook anchor shows from farther away;
+     - new island variants with a new monster mix.
+   - Each upgrade is a data row (id, cost, effect, prerequisite), so balance changes need no code.
+   - No currency for sale, no random paid rewards, and no daily-login traps. Sessions end on a natural stop: back at the hub after extraction.
+3. **Save and settlement (Codex P2).**
+   - The host owns a versioned JSON save (schema version, salvage, upgrades, trophies, cosmetics, `settled_rounds`), written atomically (temp file + fsync + rename), with a migration function for each schema bump.
+   - Every round gets a `round_id` (a UUID) at start.
+   - **Settlement is the only way loot becomes durable.** It happens at the moment of extraction, before any transition to the hub. It credits salvage and trophies and appends the `round_id` to `settled_rounds` in one atomic write.
+   - Settling a `round_id` that is already in `settled_rounds` is a no-op, so retries and crashes can never award a round twice. If the host quits before the write, that round's loot is lost: it was never durable, and the player sees no false reward.
+   - Clients receive a read-only snapshot on join and after each settlement.
+   - Tests: restart before settlement (nothing credited), restart after settlement (credited once), settle twice (credited once), and a corrupt or partial temp file (the previous save is kept).
+4. **Gates.**
+   - Headless tests: save round-trip and migration from v1; spending rules (cannot overspend, prerequisites enforced); each upgrade changes the gadget it names in a real ENet host round; hub join and leave leaves zero orphaned nodes.
+   - CI captures a hub overview and a workbench close-up, judged by the same 8-point visual gate.
+   - Small PRs, in this order: save plus settlement; hub lifecycle (two raids in a row); workbench and upgrades; map table and island variants; cosmetics.
