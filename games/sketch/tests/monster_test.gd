@@ -286,6 +286,66 @@ func _frog_checks() -> void:
 	frog.queue_free()
 	await _frames(0.2)
 
+	# A shield placed between the frog and the player blocks the tongue on its way.
+	player.global_position = Vector3(-6, 1.0, 0)
+	await _frames(0.3)
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, _circle(Vector3(-8.5, 0, 0), 1.0, 16))
+	await get_tree().physics_frame
+	frog = _make_frog(Vector3(-11, 0.3, 0))
+	var flashes := frog.tongue_flash
+	await _wait_tongue(frog, 3.0)
+	_check(frog.blocked == 1 and frog.pulls == 0 and frog.tongue_flash == flashes + 1, "a shield between frog and player stops the tongue on its path")
+	frog.queue_free()
+	await _frames(0.2)
+
+	# Out of range or behind the frog: no tongue hit.
+	player.global_position = Vector3(-3, 1.0, 0)
+	await _frames(0.3)
+	frog = _make_frog(Vector3(-11, 0.3, 0))
+	await _frames(1.5)
+	_check(frog.tongues == 0 and frog.pulls == 0, "a player beyond the tongue's range is ignored")
+	frog.queue_free()
+	await _frames(0.2)
+
+	# A decoy that vanishes mid-inflate hands the aim on with the full warning again.
+	player.global_position = Vector3(-6, 1.0, 0)
+	await _frames(0.3)
+	chalk.cooldowns.clear()
+	chalk.validate_and_spawn_stroke(1, PackedVector3Array([Vector3(-11, 0, 4), Vector3(-11.2, 0, 4)]))
+	await get_tree().physics_frame
+	frog = _make_frog(Vector3(-11, 0.3, 0))
+	await _frames(0.4)
+	for d in chalk.get_decoys():
+		d.queue_free()
+	var swapped := Time.get_ticks_msec()
+	await _wait_tongue(frog, 3.0)
+	_check(Time.get_ticks_msec() - swapped >= int(MarshFrog.INFLATE_SECONDS * 1000.0) - 60, "when the lure vanishes the player still gets the full warning")
+	frog.queue_free()
+	await _frames(2.2)
+
+	# A wall between the player and the stop point ends the pull safely.
+	player.global_position = Vector3(-5, 1.0, 0)
+	await _frames(0.3)
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.4, 4, 3)
+	shape.shape = box
+	wall.add_child(shape)
+	world.add_child(wall)
+	wall.global_position = Vector3(-8, 2, 0)
+	await get_tree().physics_frame
+	frog = _make_frog(Vector3(-11, 0.3, 0))
+	await _wait_tongue(frog, 3.0)
+	await _frames(1.0)
+	_check(not player.is_hooking() and player.global_position.x > -8.0, "a wall ends the tongue pull without passing through")
+	wall.queue_free()
+	frog.queue_free()
+	player.global_position = Vector3(-6, 1.0, 0)
+	await _frames(0.4)
+
 	# A carried prize is dropped where the player stood, then the player is pulled.
 	for d in chalk.get_decoys():
 		d.free()

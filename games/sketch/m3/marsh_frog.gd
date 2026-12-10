@@ -19,6 +19,9 @@ const PULL_STOP := 1.5
 @export var state: int = State.IDLE
 @export var aim_dir := Vector3.FORWARD
 @export var inflate_left := 0.0
+## Bumped on every tongue so all peers flash the tongue along aim_dir for tongue_reach metres.
+@export var tongue_flash := 0
+@export var tongue_reach := RANGE
 
 var players_root: Node3D
 var chalk_ref: ChalkSystem
@@ -30,13 +33,17 @@ var blocked := 0
 var decoy_hits := 0
 var _sac: MeshInstance3D
 var _aim_line: MeshInstance3D
+var _tongue: MeshInstance3D
+var _seen_flash := 0
+var _tongue_left := 0.0
+var _target: Node3D
 
 func _ready() -> void:
 	_build_visuals()
 	var sync := MultiplayerSynchronizer.new()
 	sync.name = "FrogSync"
 	var config := SceneReplicationConfig.new()
-	for field in ["sync_position", "state", "aim_dir", "inflate_left"]:
+	for field in ["sync_position", "state", "aim_dir", "inflate_left", "tongue_flash", "tongue_reach"]:
 		config.add_property(NodePath(".:" + field))
 	sync.replication_config = config
 	sync.set_multiplayer_authority(1)
@@ -75,8 +82,26 @@ func _build_visuals() -> void:
 	_aim_line.material_override = warn
 	_aim_line.visible = false
 	add_child(_aim_line)
+	_tongue = MeshInstance3D.new()
+	var tongue := BoxMesh.new()
+	tongue.size = Vector3(0.16, 0.16, 1.0)
+	_tongue.mesh = tongue
+	var pink := StandardMaterial3D.new()
+	pink.albedo_color = Color("#ff7f9e")
+	_tongue.material_override = pink
+	_tongue.visible = false
+	add_child(_tongue)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if tongue_flash != _seen_flash:
+		_seen_flash = tongue_flash
+		_tongue_left = 0.25
+	_tongue_left -= delta
+	_tongue.visible = _tongue_left > 0.0 and aim_dir.length_squared() > 0.0001
+	if _tongue.visible:
+		_tongue.scale = Vector3(1, 1, maxf(tongue_reach, 0.1))
+		_tongue.global_position = global_position + aim_dir * tongue_reach * 0.5 + Vector3.UP * 0.5
+		_tongue.look_at(_tongue.global_position + aim_dir, Vector3.UP)
 	# Readable telegraph on every peer: the throat swells and the aim line shows where it will hit.
 	var swelling := state == State.INFLATE
 	_sac.scale = Vector3.ONE * (1.0 + 1.4 * (1.0 - inflate_left / INFLATE_SECONDS) if swelling else 1.0)
@@ -100,12 +125,17 @@ func step(delta: float) -> void:
 				return
 			state = State.INFLATE
 			inflate_left = INFLATE_SECONDS
+			_target = target
 			_aim_at(target)
 		State.INFLATE:
 			inflate_left -= delta
-			if inflate_left > AIM_LOCK_SECONDS:
+			if inflate_left > AIM_LOCK_SECONDS or not is_instance_valid(_target):
 				var target := _pick_target()
 				if target != null:
+					# A lure that vanished hands the aim to someone new: give them the full warning.
+					if not is_instance_valid(_target) or (_target is ChalkDecoy and not target is ChalkDecoy and _target.is_queued_for_deletion()):
+						inflate_left = INFLATE_SECONDS
+					_target = target
 					_aim_at(target)
 			if inflate_left <= 0.0:
 				_shoot()
@@ -163,6 +193,20 @@ func _shoot() -> void:
 		if (rel - aim_dir * along).length() <= TONGUE_WIDTH and along < hit_along:
 			hit = node
 			hit_along = along
+	tongue_reach = hit_along if hit != null else RANGE
+	# A shield anywhere along the tongue's path stops it there.
+	if chalk_ref != null:
+		for shield in chalk_ref.get_shields():
+			var rel := shield.position - global_position
+			rel.y = 0.0
+			var along := clampf(rel.dot(aim_dir), 0.0, tongue_reach)
+			if (rel - aim_dir * along).length() <= shield.radius + 0.2:
+				blocked += 1
+				tongue_reach = along
+				tongue_flash += 1
+				shield.queue_free()
+				return
+	tongue_flash += 1
 	if hit == null:
 		return
 	if hit is ChalkDecoy:
