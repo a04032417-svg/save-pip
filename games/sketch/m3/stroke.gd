@@ -3,6 +3,8 @@ extends RefCounted
 ## Host-side recognition of a simplified chalk stroke.
 ## The client only sends points; the host reads the surfaces under them and decides the gadget.
 
+const GROUND_SHAPE := preload("res://m3/ground_shape.gd")
+
 const MAX_POINTS := 64
 const SIMPLIFY_EPSILON := 0.12
 const DECOY_MAX_LENGTH := 0.6
@@ -120,8 +122,16 @@ static func classify(points: PackedVector3Array, tags: Dictionary) -> Dictionary
 	if plan <= 0.0:
 		return _reject("stroke has no ground extent")
 	if chord / plan < CLOSURE and clean.size() >= 4:
+		if _flat_floor(tags, start, end):
+			var slick := GROUND_SHAPE.slick(clean, plan)
+			if not slick.is_empty():
+				return slick
 		return _classify_loop(clean, length, tags)
 	if chord / plan < STRAIGHTNESS:
+		if _flat_floor(tags, start, end):
+			var spring := GROUND_SHAPE.spring(clean, plan)
+			if not spring.is_empty():
+				return spring
 		return _reject("stroke is neither straight nor closed")
 	if tags.get("start") != "floor" or tags.get("end") != "floor":
 		return _reject("both ends need ground")
@@ -140,6 +150,10 @@ static func classify(points: PackedVector3Array, tags: Dictionary) -> Dictionary
 		var high := end if start.y < end.y else start
 		return {"kind": "ramp", "low": low, "high": high}
 	return _reject("line needs a gap below or a ledge to climb")
+
+static func _flat_floor(tags: Dictionary, start: Vector3, end: Vector3) -> bool:
+	return tags.get("start") == "floor" and tags.get("end") == "floor" \
+		and tags.get("center") == "floor" and absf(start.y - end.y) <= 0.25
 
 static func _classify_loop(points: PackedVector3Array, length: float, tags: Dictionary) -> Dictionary:
 	if length < SHIELD_LENGTH.x or length > SHIELD_LENGTH.y:

@@ -5,6 +5,7 @@ var chalk: ChalkSystem
 var players_root: Node3D
 var player_spawner: MultiplayerSpawner
 var bees: BeeSwarm
+var ram: RollingRam
 var treasure: TreasureChest
 var bot_controller: CompanionBot
 var m1_test_runner: Node
@@ -45,6 +46,13 @@ func _ready() -> void:
 		add_child(island_round)
 		island_round.setup(self)
 		chalk.island_round = island_round
+		if not Net.island_test:
+			ram = RollingRam.new()
+			ram.name = "RollingRam"
+			ram.position = SketchIsland.RAM_SPAWN
+			ram.chalk = chalk
+			ram.players_root = players_root
+			add_child(ram)
 	else:
 		treasure = TreasureChest.new()
 		treasure.name = "TreasureChest"

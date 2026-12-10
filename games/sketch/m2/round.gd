@@ -218,12 +218,16 @@ func _reset_round() -> void:
 		shield.queue_free()
 	for ramp in game.chalk.get_ramps():
 		ramp.queue_free()
+	for gadget in game.chalk.get_ground_gadgets():
+		gadget.queue_free()
 	game.chalk.cooldowns.clear()
 	island.gap_nav_link.enabled = false
 	for child in game.players_root.get_children():
 		var player := child as PlayerCharacter
 		player.respawn_at_checkpoint()
 	game.bees.reset_swarm(island.bee_spawn)
+	if game.ram != null:
+		game.ram.reset_ram(SketchIsland.RAM_SPAWN)
 	raft_drawn = false
 	extracted_count = 0
 	extracted_loot = ""

@@ -25,6 +25,16 @@ func _circle(center: Vector3, radius: float, steps: int) -> PackedVector3Array:
 		out.append(center + Vector3(cos(t) * radius, 0, sin(t) * radius))
 	return out
 
+func _oval(center: Vector3, yaw: float = 0.0) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for i in 25:
+		var angle := TAU * i / 24.0
+		points.append(center + Vector3(cos(angle) * 1.65, 0, sin(angle) * 0.53).rotated(Vector3.UP, yaw))
+	return StrokeShape.simplify(points)
+
+func _chevron(center: Vector3) -> PackedVector3Array:
+	return PackedVector3Array([center + Vector3(-1.05, 0, -0.82), center, center + Vector3(-1.05, 0, 0.82)])
+
 func _run() -> void:
 	_unit_checks()
 	await _host_checks()
@@ -45,6 +55,13 @@ func _unit_checks() -> void:
 	_check(steep.kind == "" and steep.reason == "ramp is too steep to walk", "ramp steeper than the walkable floor angle is rejected")
 	_check(StrokeShape.classify(_line(Vector3(-6, 0, 0), Vector3(6, 0, 0), 8), gap_tags).kind == "", "bridge longer than the span limit is rejected")
 	_check(StrokeShape.classify(_circle(Vector3.ZERO, 1.2, 16), floor_tags).kind == "shield", "round loop is a shield")
+	var oval := _oval(Vector3.ZERO, PI * 0.41)
+	var slick := StrokeShape.classify(oval, floor_tags)
+	_check(slick.kind == "slick" and slick.radii.x > slick.radii.y * 2.0, "rotated oval makes an oriented slick")
+	_check(StrokeShape.classify(oval, gap_tags).kind == "", "slick without a floor is rejected")
+	var spring := StrokeShape.classify(_chevron(Vector3.ZERO), floor_tags)
+	_check(spring.kind == "spring" and spring.axis.is_equal_approx(Vector2.RIGHT), "V makes a spring aimed at its tip")
+	_check(StrokeShape.classify(_chevron(Vector3.ZERO), gap_tags).kind == "", "spring without a floor is rejected")
 	var squashed := PackedVector3Array()
 	for p in _circle(Vector3.ZERO, 1.2, 16):
 		squashed.append(Vector3(p.x * 2.2, 0, p.z * 0.4))
@@ -205,6 +222,60 @@ func _host_checks() -> void:
 	_check(not chalk.absorb_catch(Vector3(-6, 0.5, -3)), "a broken shield absorbs nothing more")
 	await get_tree().process_frame
 	_check(chalk.get_shields().is_empty(), "broken shield is removed")
+	await _ground_gadget_checks(world, chalk, players, drawer)
 	world.queue_free()
 	Net.close_session()
 	await get_tree().process_frame
+
+
+func _ground_gadget_checks(world: Node3D, chalk: ChalkSystem, players: Node3D, drawer: Node3D) -> void:
+	drawer.position = Vector3(-8, 0.85, -4)
+	var across_edge := chalk.validate_and_spawn_stroke(1, _oval(Vector3(-2.85, 0, -4), PI * 0.5))
+	_check(not across_edge.spawned, "host rejects an oval with part of its footprint over the gap")
+	var on_slick := Vector3(-8.4, 0, -4)
+	var slick := chalk.validate_and_spawn_stroke(1, _oval(on_slick))
+	_check(slick.kind == "slick" and slick.spawned, "host places a valid slick")
+	_check(not chalk.validate_and_spawn_stroke(1, _oval(on_slick + Vector3.BACK)).spawned, "slick cooldown is authoritative")
+	var on_spring := Vector3(-8.4, 0, -1)
+	var spring := chalk.validate_and_spawn_stroke(1, _chevron(on_spring))
+	_check(spring.kind == "spring" and spring.spawned, "host places a valid spring")
+	var raised := _chevron(Vector3(-6.5, 1.0, 1))
+	_check(not chalk.validate_and_spawn_stroke(1, raised).spawned, "host rejects a floating spring")
+	await get_tree().physics_frame
+	_check(chalk.get_ground_gadgets().size() == 2, "only the two approved gadgets spawned")
+
+	var target := PlayerCharacter.new()
+	target.is_bot = true
+	target.peer_id = 501
+	target.position = Vector3(-5, 0.85, -4)
+	players.add_child(target)
+	var ram := RollingRam.new()
+	ram.chalk = chalk
+	ram.players_root = players
+	ram.position = Vector3(-12, 0, -4)
+	world.add_child(ram)
+	_check(await _wait_until(func(): return ram.state == RollingRam.State.WINDUP, 0.4), "ram telegraphs before rolling")
+	_check(ram.global_position.is_equal_approx(Vector3(-12, 0, -4)), "ram does not move during windup")
+	_check(await _wait_until(func(): return ram.state == RollingRam.State.SKIDDING, 2.0), "rolling ram skids on slick")
+	_check(target.stun_count == 0, "slick prevents a direct catch")
+
+	target.position = Vector3(-5, 0.85, -1)
+	ram.reset_ram(Vector3(-12, 0, -1))
+	_check(await _wait_until(func(): return ram.state == RollingRam.State.BOUNCING, 2.0), "rolling ram bounces on spring")
+	_check(await _wait_until(func(): return ram.global_position.y > 0.4, 0.35), "ram visibly leaves the ground")
+	_check(await _wait_until(func(): return ram.state == RollingRam.State.RECOVERING, 1.3), "ram recovers after landing")
+	_check(target.stun_count == 0, "bouncing ram does not catch the target")
+
+	ram.set_physics_process(false)
+	target.position = on_spring + Vector3.UP * 1.02
+	_check(await _wait_until(func(): return target.global_position.y > 1.40 and target.velocity.x > 1.0, 1.0),
+		"spring launches the grounded player toward the tip")
+	var gadget := chalk.get_ground_gadgets("slick")[0]
+	gadget.time_left = 0.0
+	_check(await _wait_until(func(): return chalk.get_ground_gadgets("slick").is_empty(), 0.4), "slick expires on the host")
+
+func _wait_until(predicate: Callable, timeout: float) -> bool:
+	var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while not predicate.call() and Time.get_ticks_msec() < deadline:
+		await get_tree().physics_frame
+	return predicate.call()

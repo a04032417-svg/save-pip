@@ -32,7 +32,10 @@ func _ready() -> void:
 	clock = _badge(timer, SEAFOAM, Vector2.ZERO, Vector2(175, 51))
 	clock.rotation = 0.026
 
-	var hint := _label("WASD  Move     Q / R  Orbit     E  Interact     LMB  Chalk     RMB  Decoy", 14, CREAM)
+	var controls := "WASD  Move     Q / R  Orbit     E  Interact     LMB  Chalk     RMB  Decoy"
+	if Net.lobby_enabled:
+		controls += "     Oval  Slick     V  Spring"
+	var hint := _label(controls, 14, CREAM)
 	keys = _panel(Vector2.ZERO, hint)
 	_layout()
 	get_viewport().size_changed.connect(_layout)

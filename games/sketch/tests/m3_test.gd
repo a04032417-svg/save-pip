@@ -143,6 +143,24 @@ func _client() -> void:
 	if not await _until(func(): return is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
 		_finish(false, "round seats did not replicate")
 		return
+	var chalk: ChalkSystem = entry.game.chalk
+	if role == "drop":
+		var oval := PackedVector3Array()
+		for i in 17:
+			var a := TAU * i / 16.0
+			oval.append(Vector3(-13.0 + cos(a) * 1.6, 0, 3.4 + sin(a) * 0.52))
+		chalk.request_stroke(oval)
+		chalk.request_stroke(PackedVector3Array([Vector3(-19, 0, -2.9), Vector3(-18, 0, -2.0), Vector3(-19, 0, -1.1)]))
+		chalk.request_stroke(PackedVector3Array([Vector3(29, 0, -1.0), Vector3(30, 0, 0), Vector3(29, 0, 1.0)]))
+	if not await _until(func(): return chalk.get_ground_gadgets("slick").size() == 1 and chalk.get_ground_gadgets("spring").size() == 1, SYNC_WAIT):
+		_finish(false, "valid client gadgets were not replicated")
+		return
+	# The valid and invalid requests share the reliable channel; give the host
+	# time to process the last request and check that it spawned nothing.
+	await get_tree().create_timer(0.4).timeout
+	if chalk.get_ground_gadgets().size() != 2:
+		_finish(false, "host replicated an invalid gadget")
+		return
 	_mark(role + "-playing")
 	if role == "drop":
 		if not await _until(func(): return _marked("survivor-playing"), SYNC_WAIT):

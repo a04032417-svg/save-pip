@@ -1,6 +1,7 @@
 class_name SketchIsland
 extends CanyonLevel
 
+const RAM_SPAWN := Vector3(8.4, 0, 2.0)
 const GAPS := [
 	[Vector3(-2.68, 0, 0), Vector3(2.68, 0, 0)],
 	[Vector3(12.82, 0, 0), Vector3(17.18, 0, 0)]
