@@ -97,7 +97,7 @@ func _fill_card(round: SketchRound) -> void:
 		var receipt := Lobby.raid_receipt if Lobby.receipt_round == round.round_id else {}
 		var progress := "Not saved yet"
 		if not receipt.is_empty():
-			progress = "Saved · Salvage +%d (%d loot + %d star bonus) · Airship %d" % [
+			progress = "Saved · Salvage +%d (%d loot + %d star bonus)\nAirship salvage %d" % [
 				int(receipt["total"]), int(receipt["loot"]), int(receipt["bonus"]), int(Lobby.airship.get("salvage", 0))]
 		var best_time := float(Lobby.airship.get("best_times", {}).get(stage_row["id"], -1.0))
 		card_body.text = "%s\n%s   ·   best %s   (%s)\nBrought home: %s\n%s\nTide left: %s   ·   Best stage time: %s" % [
