@@ -88,7 +88,9 @@ jobs:
           wasm=$(stat -c %s build/web/index.wasm); pck=$(stat -c %s build/web/index.pck)
           gz=$(( $(gzip -9 -c build/web/index.wasm | wc -c) + $(gzip -9 -c build/web/index.pck | wc -c) ))
           echo "index.wasm $((wasm/1048576)).$(( (wasm%1048576)*10/1048576 )) MiB raw · index.pck $((pck/1048576)) MiB · wasm+pck gzip $((gz/1048576)).$(( (gz%1048576)*10/1048576 )) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$wasm" -ge $((30*1048576)) ]; then echo "::warning::index.wasm is still above YouTube's 30 MiB per-file limit"; fi
+          # Hard gates (YouTube Playables): every file < 30 MiB; initial download < 30 MiB (advised 15).
+          if [ "$wasm" -ge $((30*1048576)) ]; then echo "::error::index.wasm is above YouTube's 30 MiB per-file limit"; exit 1; fi
+          if [ "$gz" -ge $((15*1048576)) ]; then echo "::warning::the compressed initial download is above the advised 15 MiB"; fi
       - name: Smoke build - solo raid, settlement and save reload in headless Chromium (software WebGL2)
         run: |
           pip install --quiet playwright==1.*
