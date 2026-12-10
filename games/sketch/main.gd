@@ -58,7 +58,10 @@ func _ready() -> void:
 
 	if Net.is_server_active():
 		if Net.island_mode:
-			if not Net.island_test:
+			if Net.lobby_enabled:
+				for id: int in Lobby.seats:
+					_spawn_player_entity(id, false)
+			elif not Net.island_test:
 				_spawn_player_entity(1, false)
 			_fill_island_bots()
 			island_bots = load("res://m2/bots.gd").new()
@@ -146,7 +149,8 @@ func _available_visual_slot() -> int:
 	return 0
 
 func _fill_island_bots() -> void:
-	for id in [9001, 9002]:
+	var bot_ids := [9001, 9002, 9003] if Net.lobby_enabled else [9001, 9002]
+	for id in bot_ids:
 		if players_root.get_child_count() < 4 and not players_root.has_node("Bot_%d" % id):
 			_spawn_player_entity(id, true)
 

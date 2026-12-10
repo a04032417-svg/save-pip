@@ -4,6 +4,7 @@ signal peer_joined(id: int)
 signal peer_left(id: int)
 signal connected_ok
 signal connection_failed
+signal host_disconnected
 
 const DEFAULT_PORT: int = 24567
 const MAX_CLIENTS: int = 4
@@ -18,16 +19,18 @@ var is_test_mode: bool = false
 var island_mode: bool = true
 var island_test: bool = false
 var shot_path: String = ""
+var lobby_enabled: bool = false
 
 # Client input buffer stored on host: peer_id -> Dictionary
 var client_inputs: Dictionary = {}
 
 func _ready() -> void:
-	_parse_args()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(func(): host_disconnected.emit())
+	_parse_args()
 
 func _parse_args() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
@@ -71,18 +74,20 @@ func _parse_args() -> void:
 		is_host = true
 	elif wants_join:
 		start_client(join_address, DEFAULT_PORT)
-	elif wants_host:
+	elif wants_host or is_test_mode or not island_mode or spawn_bot:
+		if not wants_host and not is_test_mode:
+			spawn_bot = true
 		start_host(DEFAULT_PORT)
 	else:
-		# Default interactive fallback: host solo with bot
-		spawn_bot = true
-		start_host(DEFAULT_PORT)
+		lobby_enabled = true
 
 func create_transport_peer(host_mode: bool, address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> MultiplayerPeer:
 	match active_transport:
 		TransportType.ENET:
 			var peer := ENetMultiplayerPeer.new()
-			var err: Error = peer.create_server(port, MAX_CLIENTS - 1 if island_mode else MAX_CLIENTS) if host_mode else peer.create_client(address, port)
+			# Lobby authentication reserves four seats and can explain a full room before admitting a peer.
+			var capacity := 6 if lobby_enabled else (MAX_CLIENTS - 1 if island_mode else MAX_CLIENTS)
+			var err := peer.create_server(port, capacity) if host_mode else peer.create_client(address, port)
 			if err != OK:
 				push_error("ENet transport failed: %s" % error_string(err))
 				return null
@@ -93,14 +98,15 @@ func create_transport_peer(host_mode: bool, address: String = "127.0.0.1", port:
 			return create_transport_peer(host_mode, address, port)
 	return null
 
-func start_host(port: int = DEFAULT_PORT) -> void:
+func start_host(port: int = DEFAULT_PORT) -> bool:
 	var peer: MultiplayerPeer = create_transport_peer(true, "", port)
 	if peer == null:
-		return
-	multiplayer.multiplayer_peer = peer
+		return false
 	is_host = true
+	multiplayer.multiplayer_peer = peer
 	print("[NET] host listening on %d" % port)
 	client_inputs[1] = _default_input()
+	return true
 
 var _client_addr: String = "127.0.0.1"
 var _client_port: int = DEFAULT_PORT
@@ -116,15 +122,23 @@ func is_server_active() -> bool:
 func my_id() -> int:
 	return multiplayer.get_unique_id() if peer_active() else 0
 
-func start_client(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> void:
+func start_client(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> bool:
 	_client_addr = address
 	_client_port = port
 	var peer: MultiplayerPeer = create_transport_peer(false, address, port)
 	if peer == null:
-		return
-	multiplayer.multiplayer_peer = peer
+		return false
 	is_host = false
+	multiplayer.multiplayer_peer = peer
 	print("[NET] client connecting to %s:%d" % [address, port])
+	return true
+
+func close_session() -> void:
+	is_host = false
+	client_inputs.clear()
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = null
 
 func _default_input() -> Dictionary:
 	return {
@@ -174,7 +188,7 @@ func _on_connected_to_server() -> void:
 
 func _on_connection_failed() -> void:
 	# retry only after a confirmed failure (e.g. the host was not listening yet)
-	if not is_host and _client_retries < CLIENT_MAX_RETRIES:
+	if not lobby_enabled and not is_host and _client_retries < CLIENT_MAX_RETRIES:
 		_client_retries += 1
 		print("[NET] connection failed, retry %d" % _client_retries)
 		multiplayer.multiplayer_peer = null
