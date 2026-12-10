@@ -20,6 +20,10 @@ var seats: Dictionary = {}
 ## Read-only view of the host airship save (salvage, trophies, upgrades), refreshed on join and after
 ## every settlement.
 var airship: Dictionary = {}
+var local_airship: Dictionary = {}
+var local_save_loading := false
+var receipt_round := ""
+var raid_receipt: Dictionary = {}
 ## Island variant chosen at the airship map table (SS-M4); every peer builds the same one.
 var island := SketchIslands.DEFAULT
 ## peer id -> wardrobe trim id, validated by the host against the shared trophy shelf.
@@ -122,6 +126,7 @@ func _return_to_lobby(reason: String) -> void:
 	state = State.OFFLINE
 	seats.clear()
 	airship.clear()
+	_clear_receipt()
 	island = SketchIslands.DEFAULT
 	stage = 0
 	trims.clear()
@@ -256,6 +261,7 @@ func return_to_hub() -> void:
 	for id in seats:
 		seats[id] = false
 	state = State.HUB
+	_clear_receipt()
 	# SS-M5.2: after clearing a stage the map table moves on to the next uncleared open stage.
 	var best: Dictionary = airship.get("stages", {})
 	if int(best.get(SketchStages.row(stage)["id"], 0)) > 0:
@@ -265,6 +271,9 @@ func return_to_hub() -> void:
 
 ## Ask the host to build a workbench upgrade. Only on the airship, between raids.
 func request_upgrade(upgrade_id: String) -> void:
+	if state == State.OFFLINE and not local_save_loading:
+		upgrade_requested.emit(1, upgrade_id)
+		return
 	if state != State.HUB:
 		return
 	if Net.is_server_active():
@@ -316,6 +325,21 @@ func _receive_airship(view: Dictionary) -> void:
 	airship = view
 	changed.emit()
 
+## A committed settlement belongs to the raid ID, including when the same stage is replayed.
+func publish_receipt(round_id: String, receipt: Dictionary) -> void:
+	_receive_receipt(round_id, receipt)
+	_receive_receipt.rpc(round_id, receipt)
+
+@rpc("authority", "reliable")
+func _receive_receipt(round_id: String, receipt: Dictionary) -> void:
+	if state == State.PLAYING:
+		receipt_round = round_id
+		raid_receipt = receipt
+
+func _clear_receipt() -> void:
+	receipt_round = ""
+	raid_receipt = {}
+
 ## Host: pick the next island at the map table. Only while gathering, and only unlocked variants.
 func choose_island(id: String) -> bool:
 	if not Net.is_server_active() or not is_gathering():
@@ -365,6 +389,8 @@ func _free_hero() -> int:
 ## SS-M5.1 title screen: one click from the title into the next stage with three bots (SS-M5.2: the host's
 ## own save decides which stage that is).
 func start_solo_raid(hero: int, next_stage: int = 0) -> void:
+	if state != State.OFFLINE or local_save_loading:
+		return
 	play_solo()
 	if state != State.WAITING:
 		return
@@ -425,6 +451,8 @@ func _receive_room(roster: Dictionary, room_state: State, room_island: String, r
 	heroes = room_heroes
 	stage = room_stage
 	state = room_state
+	if state != State.PLAYING:
+		_clear_receipt()
 	_renew_deadline()
 	if state == State.WAITING:
 		message = "Connected to the room."
