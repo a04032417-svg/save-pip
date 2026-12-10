@@ -18,6 +18,7 @@ static func learn(event: InputEventKey) -> bool:
 	if printed.length() != 1 or learned.get(event.physical_keycode, "") == printed.to_upper():
 		return false
 	learned[event.physical_keycode] = printed.to_upper()
+	SketchSettings.HOW_TO = SketchSettings._how_to() # menus opened from now on use the new names
 	return true
 
 ## The first key (or mouse button) bound to an action, as the player sees it.

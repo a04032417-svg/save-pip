@@ -9,11 +9,13 @@ extends Node3D
 
 const STEPS := ["bridge", "shield", "raft"]
 ## SS-F4a (owner #33): short enough for two lines in the pill; keys named for this keyboard (#25).
-static var TEXT := {
-	"bridge": "Hold the left mouse button and draw a line across the gap: it becomes a bridge.",
-	"shield": "Bees! Draw a ring around yourself: it becomes a shield.",
-	"raft": "At the dock, draw a loop on the water: a raft. Step on with treasure to sail (%s sets a chest down)." % SketchKeys.label("interact"),
-}
+## Built when shown, so a key learned mid-session (web, AZERTY) is named right (Gemini on #43).
+static func text_for(step: String) -> String:
+	return {
+		"bridge": "Hold the left mouse button and draw a line across the gap: it becomes a bridge.",
+		"shield": "Bees! Draw a ring around yourself: it becomes a shield.",
+		"raft": "At the dock, draw a loop on the water: a raft. Step on with treasure to sail (%s sets a chest down)." % SketchKeys.label("interact"),
+	}.get(step, "")
 const SHIELD_AFTER := 25.0 # seconds after the bridge, if the bees have not come close yet
 const BEE_NEAR := 9.0
 
@@ -64,7 +66,7 @@ func _ready() -> void:
 	banner_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	banner_text.add_theme_color_override("font_color", Color("#3a2a17"))
 	banner_text.add_theme_font_size_override("font_size", 16)
-	banner_text.max_lines_visible = 2
+	# Two lines at normal widths; narrow embeds wrap to more lines instead of cutting the lesson off.
 	row.add_child(banner_text)
 	var skip := Button.new()
 	skip.text = "Skip"
@@ -95,7 +97,7 @@ func _set_step(next: String) -> void:
 	step = next
 	holding_first_gap = step == "bridge"
 	banner.visible = not step.is_empty() and step != "flooded"
-	banner_text.text = TEXT.get(step, "")
+	banner_text.text = text_for(step)
 	_ghost_line.visible = step == "bridge"
 	_ghost_ring.visible = step == "raft"
 	if step.is_empty():

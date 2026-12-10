@@ -152,6 +152,7 @@ var _key_row: HBoxContainer
 
 func _fill_keys() -> void:
 	for child in _key_row.get_children():
+		_key_row.remove_child(child) # out of the row now, so the new size is measured right away
 		child.queue_free()
 	var essentials := [[SketchKeys.move_label(), "Move"], ["RMB", "Orbit"], [SketchKeys.label("draw_bridge"), "Draw"],
 		[SketchKeys.label("interact"), "Grab"]]

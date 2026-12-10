@@ -131,8 +131,10 @@ func _key_names() -> void:
 	q.key_label = KEY_Q
 	_check(SketchKeys.learn(z) and SketchKeys.learn(q) and not SketchKeys.learn(z), "a pressed key teaches its printed name once")
 	_check(SketchKeys.move_label() == "ZQSD", "an AZERTY player sees ZQSD (%s)" % SketchKeys.move_label())
-	_check(SketchSettings._how_to().begins_with("Move: ZQSD"), "How to play uses the learned names too")
+	_check(SketchSettings.HOW_TO.begins_with("Move: ZQSD") and SketchTutorial.text_for("raft").contains("(E sets"),
+		"How to play (and the lessons) follow the learned names")
 	SketchKeys.learned.clear()
+	SketchSettings.HOW_TO = SketchSettings._how_to()
 
 func _migrate_v0() -> void:
 	var s := _store("v0")
