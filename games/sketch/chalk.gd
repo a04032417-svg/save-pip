@@ -18,6 +18,9 @@ const DRAW_RANGE: float = 14.0
 const SURFACE_SNAP: float = 0.35
 const SHIELD_SCRIPT := preload("res://m3/shield.gd")
 const RAMP_SCRIPT := preload("res://m3/ramp.gd")
+const GROUND_GADGET := preload("res://m3/ground_gadget.gd")
+const GROUND_GADGET_CAP := 2
+const GROUND_GADGET_COOLDOWN := 2.0
 
 var spawner: MultiplayerSpawner
 var bridge_container: Node3D
@@ -83,6 +86,11 @@ func _custom_spawn(data: Variant) -> Node:
 		ramp.name = dict.get("name", "Ramp_%d" % Time.get_ticks_usec())
 		ramp.configure(dict["low"], dict["high"])
 		return ramp
+	elif kind == "slick" or kind == "spring":
+		var gadget: ChalkGroundGadget = GROUND_GADGET.new()
+		gadget.name = dict["name"]
+		gadget.configure(dict, players_root)
+		return gadget
 	return Node3D.new()
 
 func _process(delta: float) -> void:
@@ -309,7 +317,28 @@ func classify_stroke(points: PackedVector3Array, drawer: Vector3) -> Dictionary:
 		if run < StrokeShape.RAMP_RUN.x or rad_to_deg(atan2(rise, run)) > StrokeShape.RAMP_MAX_SLOPE_DEG:
 			return {"kind": "", "reason": "ramp is too steep to walk"}
 		result.high = high
+	elif result.kind == "slick" or result.kind == "spring":
+		if not _supports_ground_gadget(clean, result):
+			return {"kind": "", "reason": "gadget needs level ground"}
 	return result
+
+func _supports_ground_gadget(points: PackedVector3Array, gadget: Dictionary) -> bool:
+	var center: Vector3 = gadget.center
+	if surface_tag(center, SURFACE_SNAP) != "floor":
+		return false
+	var axis: Vector2 = gadget.axis
+	var forward := Vector3(axis.x, 0, axis.y)
+	var side := forward.cross(Vector3.UP)
+	var radii: Vector2 = gadget.radii
+	for point in points:
+		if absf(point.y - center.y) > SURFACE_SNAP or surface_tag(point, SURFACE_SNAP) != "floor":
+			return false
+	for i in 8:
+		var angle := i * TAU / 8.0
+		var edge := center + forward * cos(angle) * radii.x + side * sin(angle) * radii.y
+		if surface_tag(edge, SURFACE_SNAP) != "floor":
+			return false
+	return true
 
 ## Walks from the ramp's top point back toward its foot and returns the last point still on the ledge top.
 func _ledge_rim(low: Vector3, high: Vector3) -> Vector3:
@@ -329,6 +358,8 @@ func _ledge_rim(low: Vector3, high: Vector3) -> Vector3:
 
 ## Host only. Recomputes the gadget from the points and the surfaces under them; the client's guess is never trusted.
 func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dictionary:
+	if not Net.is_server_active():
+		return {"kind": "", "reason": "host required", "spawned": false}
 	var result := classify_stroke(points, _drawer_position(peer_id))
 	var spawned := false
 	match result.kind:
@@ -342,6 +373,9 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		"ramp":
 			spawned = _spawn_capped(peer_id, "ramp", RAMP_COOLDOWN, get_ramps(), MAX_RAMPS,
 				{"low": result.low, "high": result.high})
+		"slick", "spring":
+			spawned = _spawn_capped(peer_id, result.kind, GROUND_GADGET_COOLDOWN,
+				get_ground_gadgets(result.kind), GROUND_GADGET_CAP, result)
 	result["spawned"] = spawned
 	return result
 
@@ -465,3 +499,11 @@ func get_ramps() -> Array[ChalkRamp]:
 		if child is ChalkRamp and not child.is_queued_for_deletion():
 			out.append(child)
 	return out
+
+
+func get_ground_gadgets(kind: String = "") -> Array[ChalkGroundGadget]:
+	var gadgets: Array[ChalkGroundGadget] = []
+	for child in get_children():
+		if child is ChalkGroundGadget and not child.is_queued_for_deletion() and (kind.is_empty() or child.kind == kind):
+			gadgets.append(child)
+	return gadgets

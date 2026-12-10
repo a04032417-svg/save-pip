@@ -143,6 +143,27 @@ func _client() -> void:
 	if not await _until(func(): return is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
 		_finish(false, "round seats did not replicate")
 		return
+	var chalk: ChalkSystem = entry.game.chalk
+	if role == "drop":
+		var oval := PackedVector3Array()
+		for i in 17:
+			var a := TAU * i / 16.0
+			oval.append(Vector3(-13.0 + cos(a) * 1.6, 0, 3.4 + sin(a) * 0.52))
+		if chalk.validate_and_spawn_stroke(Net.my_id(), oval).spawned:
+			_finish(false, "client placed a gadget locally")
+			return
+		# Submit the bad spring first so a valid placement's cooldown cannot
+		# account for the rejection.
+		chalk.request_stroke(PackedVector3Array([Vector3(29, 0, -1.0), Vector3(30, 0, 0), Vector3(29, 0, 1.0)]))
+		chalk.request_stroke(oval)
+		chalk.request_stroke(PackedVector3Array([Vector3(-19, 0, -2.9), Vector3(-18, 0, -2.0), Vector3(-19, 0, -1.1)]))
+	if not await _until(func(): return chalk.get_ground_gadgets("slick").size() == 1 and chalk.get_ground_gadgets("spring").size() == 1, SYNC_WAIT):
+		_finish(false, "valid client gadgets were not replicated")
+		return
+	var pad: ChalkGroundGadget = chalk.get_ground_gadgets("spring")[0]
+	if not pad.global_position.is_equal_approx(Vector3(-18, 0, -2.0)):
+		_finish(false, "host accepted the out-of-range spring")
+		return
 	_mark(role + "-playing")
 	if role == "drop":
 		if not await _until(func(): return _marked("survivor-playing"), SYNC_WAIT):

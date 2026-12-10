@@ -10,6 +10,7 @@ const BASE_SPEED: float = 6.5
 const CARRY_SLOWDOWN: float = 0.65 # 35% slower when carrying treasure
 const JUMP_VELOCITY: float = 6.8
 const GRAVITY: float = 18.0
+const FEET_OFFSET := 0.85
 const COYOTE_TIME: float = 0.12
 const JUMP_BUFFER_TIME: float = 0.14
 
@@ -23,6 +24,8 @@ const JUMP_BUFFER_TIME: float = 0.14
 
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
+var _spring_launch := Vector3.ZERO
+var _spring_push := Vector3.ZERO
 var spawn_point: Vector3 = Vector3(-9.0, 1.2, 0.0)
 
 var spring_arm: SpringArm3D
@@ -48,14 +51,14 @@ func _build_visuals() -> void:
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.4
-	cap.height = 1.7
+	cap.height = FEET_OFFSET * 2.0
 	col.shape = cap
 	add_child(col)
 
 	if Net.island_mode:
 		if DisplayServer.get_name() != "headless":
 			avatar = load("res://m2/avatar.gd").new()
-			avatar.position.y = -0.85
+			avatar.position.y = -FEET_OFFSET
 			add_child(avatar)
 			avatar.setup(visual_slot)
 		return
@@ -153,6 +156,8 @@ func _simulate_host_physics(delta: float) -> void:
 		return
 
 	if is_stunned:
+		_spring_launch = Vector3.ZERO
+		_spring_push = Vector3.ZERO
 		velocity = Vector3.ZERO
 		anim_state = "cover_head"
 		return
@@ -190,8 +195,15 @@ func _simulate_host_physics(delta: float) -> void:
 		dir = dir.normalized()
 
 	var speed: float = BASE_SPEED * (CARRY_SLOWDOWN * carry_speed_factor if is_carrying else 1.0)
-	velocity.x = dir.x * speed
-	velocity.z = dir.z * speed
+	if _spring_launch != Vector3.ZERO:
+		velocity.y = _spring_launch.y
+		_spring_push = Vector3(_spring_launch.x, 0, _spring_launch.z)
+		_spring_launch = Vector3.ZERO
+		coyote_timer = 0.0
+		jump_buffer_timer = 0.0
+	velocity.x = dir.x * speed + _spring_push.x
+	velocity.z = dir.z * speed + _spring_push.z
+	_spring_push = _spring_push.move_toward(Vector3.ZERO, 15.0 * delta)
 
 	if dir.length_squared() > 0.01:
 		rotation.y = atan2(-dir.x, -dir.z)
@@ -204,6 +216,12 @@ func _simulate_host_physics(delta: float) -> void:
 		anim_state = "carry_run" if is_carrying else "run"
 	else:
 		anim_state = "carry_idle" if is_carrying else "idle"
+
+func queue_spring_launch(impulse: Vector3) -> bool:
+	if not Net.is_server_active() or is_stunned or not is_on_floor() or _spring_launch != Vector3.ZERO:
+		return false
+	_spring_launch = impulse
+	return true
 
 func _apply_animation_visuals() -> void:
 	if avatar != null:
@@ -223,6 +241,9 @@ func _apply_animation_visuals() -> void:
 			hands_mesh.scale = Vector3.ONE
 
 func trigger_bee_catch() -> void:
+	trigger_monster_catch()
+
+func trigger_monster_catch() -> void:
 	if not Net.is_server_active() or is_stunned:
 		return
 	is_stunned = true
@@ -244,4 +265,6 @@ func _rpc_fade_and_respawn() -> void:
 func respawn_at_checkpoint() -> void:
 	global_position = spawn_point
 	sync_position = spawn_point
+	_spring_launch = Vector3.ZERO
+	_spring_push = Vector3.ZERO
 	velocity = Vector3.ZERO
