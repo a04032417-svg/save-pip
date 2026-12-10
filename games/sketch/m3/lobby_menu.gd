@@ -8,6 +8,8 @@ var _saved: ItemList
 var _port: SpinBox
 var _roster: Label
 var _workbench: VBoxContainer
+var _map_table: VBoxContainer
+var _island_buttons: Dictionary = {}
 var _upgrade_buttons: Dictionary = {}
 var _status: Label
 var _connect_panel: VBoxContainer
@@ -78,6 +80,11 @@ func _ready() -> void:
 	_ready_button = _button(_room_actions, "Ready", func(): Lobby.set_ready(not Lobby.seats.get(Net.my_id(), false)))
 	_start = _button(_room_actions, "Start round", Lobby.start_round)
 	_leave = _button(_room_actions, "Leave", Lobby.leave)
+	_map_table = VBoxContainer.new()
+	column.add_child(_map_table)
+	for row: Dictionary in SketchIslands.ROWS:
+		var island_id: String = row["id"]
+		_island_buttons[island_id] = _button(_map_table, row["name"], func(): Lobby.choose_island(island_id))
 	_workbench = VBoxContainer.new()
 	column.add_child(_workbench)
 	for row: Dictionary in SketchUpgrades.ROWS:
@@ -132,6 +139,15 @@ func _refresh() -> void:
 	_ready_button.text = "Unready" if Lobby.seats.get(Net.my_id(), false) else "Ready"
 	_start.visible = Net.is_server_active() and Lobby.is_gathering()
 	_start.disabled = not Lobby.can_start()
+	# The map table: the host picks the next island; everyone sees the choice.
+	_map_table.visible = Lobby.is_gathering()
+	var unlocked_with: Array = Lobby.airship.get("upgrades", [])
+	for row: Dictionary in SketchIslands.ROWS:
+		var island_button: Button = _island_buttons[row["id"]]
+		var open := SketchIslands.is_unlocked(row["id"], unlocked_with)
+		var detail := "chosen" if Lobby.island == row["id"] else ("" if open else "needs " + String(SketchUpgrades.row(row["requires"]).get("name", row["requires"])))
+		island_button.text = "%s · %d salvage per chest%s" % [row["name"], int(row["salvage_per_chest"]), "" if detail.is_empty() else " · " + detail]
+		island_button.disabled = not open or not Net.is_server_active() or Lobby.island == row["id"]
 	# The airship workbench: shared salvage buys upgrades between raids.
 	_workbench.visible = Lobby.state == Lobby.State.HUB
 	var owned: Array = Lobby.airship.get("upgrades", [])

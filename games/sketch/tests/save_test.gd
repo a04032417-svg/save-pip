@@ -17,6 +17,7 @@ func _ready() -> void:
 	_snapshot_hides_bookkeeping()
 	_workbench()
 	_tuning()
+	_islands()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -147,3 +148,16 @@ func _tuning() -> void:
 	_check(is_equal_approx(t["lantern_lifetime"], ChalkLantern.LIFETIME + 7.5) and is_equal_approx(t["hook_cooldown"], ChalkSystem.HOOK_COOLDOWN - 1.5), "timers add up; unknown ids ignored")
 	for r: Dictionary in SketchUpgrades.ROWS:
 		_check(int(r["cost"]) > 0 and (String(r["requires"]).is_empty() or not SketchUpgrades.row(r["requires"]).is_empty()), "row %s is valid" % r["id"])
+
+func _islands() -> void:
+	_check(SketchIslands.resolve("nowhere")["id"] == SketchIslands.DEFAULT, "an unknown island falls back to the default")
+	_check(SketchIslands.is_unlocked(SketchIslands.DEFAULT, []), "the default island is always open")
+	_check(not SketchIslands.is_unlocked("ram_ridge", []) and SketchIslands.is_unlocked("ram_ridge", ["extra_bridge"]), "Ram Ridge unlocks with the spare plank")
+	_check(not SketchIslands.has_monster("ram_ridge", "ghost") and SketchIslands.has_monster("lantern_marsh", "ghost"), "variants change the monster mix")
+	var known := ["bees", "ram", "ghost", "frog"]
+	for r: Dictionary in SketchIslands.ROWS:
+		var ok := float(r["tide"]) > 0.0 and int(r["salvage_per_chest"]) > 0 \
+			and (String(r["requires"]).is_empty() or not SketchUpgrades.row(r["requires"]).is_empty())
+		for m in r["monsters"]:
+			ok = ok and known.has(m)
+		_check(ok, "island row %s is valid" % r["id"])

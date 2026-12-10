@@ -262,6 +262,16 @@ func _hub_host() -> void:
 	if not (menu._ready_button.visible and menu._start.visible and menu._roster.visible):
 		_finish(false, "airship menu hides ready/start/roster")
 		return
+	# Map table: the new plank unlocks Ram Ridge; the marsh stays locked without lantern oil.
+	menu._refresh()
+	var ridge: Button = menu._island_buttons["ram_ridge"]
+	if ridge.disabled or not menu._island_buttons["lantern_marsh"].disabled or Lobby.choose_island("lantern_marsh"):
+		_finish(false, "map table rows: %s / %s" % [ridge.text, menu._island_buttons["lantern_marsh"].text])
+		return
+	ridge.pressed.emit()
+	if Lobby.island != "ram_ridge" or not await _until(func(): return _marked("hub-client-sees-ridge"), SYNC_WAIT * 2):
+		_finish(false, "the client never saw the chosen island")
+		return
 	menu._ready_button.pressed.emit()
 	if not await _until(func(): return Lobby.can_start(), LOBBY_WAIT):
 		_finish(false, "client never readied for raid 2")
@@ -279,11 +289,14 @@ func _hub_host() -> void:
 	if second == first or second.round_id == first_id or second.phase != SketchRound.Phase.SCAVENGE or second.extracted_count != 0:
 		_finish(false, "raid 2 reused raid 1 state")
 		return
+	if entry.game.ghost != null or entry.game.frog != null or entry.game.ram == null or not is_equal_approx(second.full_duration, 300.0):
+		_finish(false, "Ram Ridge built the wrong island (ghost %s frog %s ram %s tide %s)" % [entry.game.ghost, entry.game.frog, entry.game.ram, second.full_duration])
+		return
 	if entry.game.chalk.max_bridges != ChalkSystem.MAX_BRIDGES + 1:
 		_finish(false, "the bought upgrade did not reach raid 2 (max_bridges %d)" % entry.game.chalk.max_bridges)
 		return
 	second.escape_with(PackedStringArray(["Crown"]))
-	if int(entry.airship.data["salvage"]) != 10:
+	if int(entry.airship.data["salvage"]) != 15:
 		_finish(false, "raid 2 settled to %s" % entry.airship.data["salvage"])
 		return
 	if not await _until(func(): return _marked("hub-client-raid2"), SYNC_WAIT * 2):
@@ -296,8 +309,8 @@ func _hub_host() -> void:
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
-	_finish(int(reloaded.data["salvage"]) == 10 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Gold Idol"]) == 1 and orphans <= 0,
-		"two raids + one upgrade, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
+	_finish(int(reloaded.data["salvage"]) == 15 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Gold Idol"]) == 1 and orphans <= 0,
+		"two raids, one upgrade, Ram Ridge, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
 
 func _hub_client() -> void:
 	Lobby.join("127.0.0.1:%d" % port)
@@ -337,11 +350,22 @@ func _hub_client() -> void:
 		_finish(false, "built row still offered: %s" % plank_row.text)
 		return
 	_mark("hub-client-on-airship")
+	if not await _until(func(): return Lobby.island == "ram_ridge", SYNC_WAIT * 2):
+		_finish(false, "client never saw Ram Ridge chosen")
+		return
+	menu._refresh()
+	if not menu._island_buttons["ram_ridge"].disabled or not menu._island_buttons["ram_ridge"].text.ends_with("chosen"):
+		_finish(false, "client map row: %s" % menu._island_buttons["ram_ridge"].text)
+		return
+	_mark("hub-client-sees-ridge")
 	menu._ready_button.pressed.emit()
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.get_instance_id() != first, LOBBY_WAIT):
 		_finish(false, "client raid 2 did not start")
 		return
-	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) == 10, SYNC_WAIT * 2):
+	if entry.game.ghost != null or entry.game.frog != null or entry.game.ram == null:
+		_finish(false, "client built the wrong island for Ram Ridge")
+		return
+	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) == 15, SYNC_WAIT * 2):
 		_finish(false, "client never saw raid 2 settle")
 		return
 	_mark("hub-client-raid2")

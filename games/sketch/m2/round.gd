@@ -35,6 +35,8 @@ func setup(p_game: Node3D) -> void:
 	game = p_game
 	island = game.level
 	full_duration = TEST_TIDE_SECONDS if Net.island_test else TIDE_SECONDS
+	if Net.lobby_enabled and not Net.island_test:
+		full_duration = float(SketchIslands.resolve(Lobby.island)["tide"])
 	seconds_left = full_duration
 	round_id = SketchSave.new_round_id()
 	for i in LOOT.size():
