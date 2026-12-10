@@ -100,8 +100,9 @@ func _fill_card(round: SketchRound) -> void:
 		var stars := SketchStages.stars(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration)
 		var best_stars := int((Lobby.airship.get("stages", {}) as Dictionary).get(stage_row["id"], 0))
 		card_title.text = ("Stage %d cleared!" % (Lobby.stage + 1)) if stars > 0 else "Escaped, but short of the goal"
-		card_body.text = "%s\n%s   ·   best %s\nBrought home: %s\nSalvage banked: +%d   (airship: %d)\nTide left: %s   ·   Best on %s: %s" % [
+		card_body.text = "%s\n%s   ·   best %s   (%s)\nBrought home: %s\nSalvage banked: +%d   (airship: %d)\nTide left: %s   ·   Best on %s: %s" % [
 			SketchStages.goal_text(Lobby.stage), SketchStages.star_text(stars), SketchStages.star_text(best_stars),
+			SketchStages.star_reason(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration),
 			round.extracted_loot, banked, int(Lobby.airship.get("salvage", 0)), _clock(round.seconds_left),
 			row["name"], _clock(float(SketchSettings.get_value(best_key, 0.0)))]
 	else:

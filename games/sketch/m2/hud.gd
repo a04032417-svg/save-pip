@@ -22,11 +22,13 @@ func _ready() -> void:
 	title_font.base_font = ThemeDB.fallback_font
 	title_font.variation_embolden = 1.0
 	title_font.variation_transform = Transform2D(Vector2(0.96, 0), Vector2(-0.16, 1), Vector2.ZERO)
-	var crest := _label("✦  SUNBREAK COVE", 25, INK, true)
-	var title := _badge(crest, GOLD, Vector2(26, 25), Vector2(286, 45))
+	# SS-M5.3: the crest names the island actually raided (and no glyph the web font lacks).
+	var island_name := String(SketchIslands.resolve(Lobby.island)["name"]).to_upper() if Net.lobby_enabled else "SUNBREAK COVE"
+	var crest := _label(island_name, 25, INK, true)
+	var title := _badge(crest, GOLD, Vector2(26, 25), Vector2(maxf(286.0, 40.0 + island_name.length() * 17.0), 45))
 	title.rotation = -0.025
 
-	objective = _label("", 18, CREAM)
+	objective = _label("", 20, CREAM)
 	_panel(Vector2(26, 79), objective)
 	timer = _label("", 28, INK, true)
 	clock = _badge(timer, SEAFOAM, Vector2.ZERO, Vector2(175, 51))
