@@ -103,10 +103,16 @@ static func star_reason(index: int, extracted: int, seconds_left: float, tide: f
 		0:
 			return "the goal is %d treasure%s" % [goal, "" if goal == 1 else "s"]
 		1:
-			return "next star: escape with %d%% of the tide left, or one treasure more" % int(FAST_SHARE * 100)
+			var fast := "escape with %d%% of the tide left" % int(FAST_SHARE * 100)
+			return "next star: " + fast + (", or bring one more treasure" if goal < chests(index).size() else "")
 		2:
 			return "third star: all three treasures with %d%% of the tide left" % int(FAST_SHARE * 100)
 	return "perfect run"
 
 static func star_text(count_stars: int) -> String:
 	return "%d/3 stars" % count_stars
+
+
+static func clock(seconds: float) -> String:
+	var rounded := int(ceil(maxf(seconds, 0.0)))
+	return "%d:%02d" % [rounded / 60, rounded % 60]
