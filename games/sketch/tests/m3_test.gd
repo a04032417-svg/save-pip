@@ -334,6 +334,9 @@ func _hub_host() -> void:
 	await _until(func(): return entry.game == null, SYNC_WAIT)
 	for i in 3:
 		await get_tree().process_frame
+	# Stay up until the client has seen the airship: quitting first would turn its last check into a
+	# host-loss under packet loss, where the reliable return-to-hub notice can still be in flight.
+	await _until(func(): return _marked("hub-client-back"), LOBBY_WAIT)
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
@@ -415,6 +418,8 @@ func _hub_client() -> void:
 		return
 	_mark("hub-client-raid2")
 	var back := await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2)
+	if back:
+		_mark("hub-client-back")
 	_finish(back, "two raids from one airship")
 
 ## The real lobby menu, driven through its buttons (headless runs do not create it on their own).
