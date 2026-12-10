@@ -76,7 +76,7 @@ func finish() -> void:
 func _set_step(next: String) -> void:
 	step = next
 	holding_first_gap = step == "bridge"
-	banner.visible = not step.is_empty()
+	banner.visible = not step.is_empty() and step != "flooded"
 	banner_text.text = TEXT.get(step, "")
 	_ghost_line.visible = step == "bridge"
 	_ghost_ring.visible = step == "raft"
@@ -91,10 +91,12 @@ func _process(delta: float) -> void:
 		finish() # sailing home needs the raft, so the basics are known
 		return
 	if round.phase == SketchRound.Phase.FLOODED:
-		# SS-F1 (Codex #17): running out of tide is not learning; hide the tips for this raid only,
-		# they come back next raid.
-		_set_step("")
+		# SS-F1 (Codex #17): running out of tide is not learning; hide the tips for this raid only.
+		if step != "flooded":
+			_set_step("flooded")
 		return
+	if step == "flooded":
+		_set_step("bridge") # the same island raided again (Retry): the tips start over (Codex P2 on #36)
 	_pulse += delta
 	var glow := 0.55 + 0.45 * sin(_pulse * 4.0)
 	for ghost: MeshInstance3D in [_ghost_line, _ghost_ring]:

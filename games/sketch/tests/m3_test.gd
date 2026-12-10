@@ -704,11 +704,12 @@ func _solo() -> void:
 	if raid2.phase != SketchRound.Phase.SCAVENGE or raid2.waiting_for != 1 or raid2.crew_wait <= 0.0:
 		_finish(false, "the raft did not wait for a carrying teammate: phase %d waiting %d wait %.2f" % [raid2.phase, raid2.waiting_for, raid2.crew_wait])
 		return
-	raid2.chests[2].drop() # the teammate puts it down: the raft may go
+	# The wait is bounded: a teammate stuck with treasure cannot keep the raft in port (Gemini on #36).
+	raid2.crew_wait = SketchRound.CREW_WAIT_SECONDS - 0.05
 	if not await _until(func(): return raid2.phase == SketchRound.Phase.ESCAPED, SketchRound.DEPARTURE_SECONDS + 3.0):
 		_finish(false, "the raft never left with the crew aboard (phase %d)" % raid2.phase)
 		return
-	if raid2.extracted_count != 2 or int((entry.airship.data["stages"] as Dictionary).get("s2", 0)) < 1:
+	if raid2.extracted_count < 2 or int((entry.airship.data["stages"] as Dictionary).get("s2", 0)) < 1:
 		_finish(false, "two-treasure clear: extracted %d, stages %s" % [raid2.extracted_count, entry.airship.data["stages"]])
 		return
 	if spots != SketchStages.chests(1) or not is_equal_approx(entry.game.island_round.full_duration, float(SketchStages.row(1)["tide"])):

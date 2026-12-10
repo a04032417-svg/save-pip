@@ -145,7 +145,12 @@ func _process(delta: float) -> void:
 		var released := Input.is_action_just_released("draw_bridge")
 		_sample_raft_point(_dock_water_cursor(), released)
 		if released:
-			island_round.request_raft(raft_stroke)
+			# The host checks the outline on its reference height; only x/z come from the live water
+			# (the drawn loop keeps the live height so it stays under the cursor, Codex P2 on #36).
+			var outline := PackedVector3Array()
+			for point in raft_stroke:
+				outline.append(Vector3(point.x, -1.1, point.z))
+			island_round.request_raft(outline)
 			raft_stroke.clear()
 
 	if is_dragging_bridge:
@@ -311,8 +316,7 @@ func _dock_water_cursor() -> Vector3:
 	var hit: Variant = Plane(Vector3.UP, water_y).intersects_ray(cam.project_ray_origin(cursor), cam.project_ray_normal(cursor))
 	if hit == null or absf(hit.x - SketchIsland.RAFT_CENTER.x) > 3.1 or absf(hit.z) > 2.6:
 		return Vector3.INF
-	# The host checks the loop's outline on its reference height; only x/z come from the live water.
-	return Vector3(hit.x, -1.1, hit.z)
+	return hit
 
 func _raycast_mouse() -> Dictionary:
 	var cam: Camera3D = get_viewport().get_camera_3d()
