@@ -19,6 +19,7 @@ var is_test_mode: bool = false
 var island_mode: bool = true
 var island_test: bool = false
 var shot_path: String = ""
+var m3_shots := false
 var lobby_enabled: bool = false
 
 # Client input buffer stored on host: peer_id -> Dictionary
@@ -54,7 +55,8 @@ func _parse_args() -> void:
 			"--m2-test":
 				island_test = true
 				wants_host = true
-			"--m2-shots":
+			"--m2-shots", "--m3-shots":
+				m3_shots = args[i] == "--m3-shots"
 				wants_host = true
 				if i + 1 < args.size():
 					i += 1
