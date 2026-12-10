@@ -42,7 +42,7 @@ func _ready() -> void:
 	torus.ring_segments = 4
 	ring.mesh = torus
 	ring.scale = Vector3(1, 0.05, 1)
-	ring.position.y = 0.04
+	ring.position.y = 0.1
 	var ring_mat := StandardMaterial3D.new()
 	ring_mat.albedo_color = Color(1.0, 0.9, 0.55, 0.55)
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

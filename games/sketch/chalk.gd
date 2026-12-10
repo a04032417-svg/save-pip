@@ -269,8 +269,8 @@ func _update_ghost() -> void:
 	# A flat chalk ribbon (one-pixel lines vanish at play distance).
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(1, chalk_stroke.size()):
-		var a := chalk_stroke[i - 1] + Vector3.UP * 0.06
-		var b := chalk_stroke[i] + Vector3.UP * 0.06
+		var a := chalk_stroke[i - 1] + Vector3.UP * 0.1
+		var b := chalk_stroke[i] + Vector3.UP * 0.1
 		var along := b - a
 		along.y = 0.0
 		if along.length_squared() < 0.0001:

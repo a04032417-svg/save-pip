@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back;
+render_mode blend_mix, depth_draw_never, cull_back;
 // Translucent chalk-spirit look for the bog ghost and the shield: soft body tint with a strong
 // Fresnel rim so the silhouette separates from foliage and water (M3 visual gate: rim light).
 

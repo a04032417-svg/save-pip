@@ -51,8 +51,9 @@ func _ready() -> void:
 	sync_position = global_position
 
 func _build_visuals() -> void:
-	var skin := M3Look.toon(Color("#6fae4a"))
-	var belly := M3Look.toon(Color("#e9d98a"))
+	# Orange skin so the frog stands apart from the marsh grass (M3 visual gate).
+	var skin := M3Look.toon(Color("#ef7f2a"))
+	var belly := M3Look.toon(Color("#ffe38a"))
 	var body := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.7
@@ -73,25 +74,14 @@ func _build_visuals() -> void:
 	var line := BoxMesh.new()
 	line.size = Vector3(TONGUE_WIDTH * 0.7, 0.02, RANGE)
 	_aim_line.mesh = line
-	var warn := StandardMaterial3D.new()
-	warn.albedo_color = Color(1.0, 0.33, 0.28, 0.55)
-	warn.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	warn.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_aim_line.material_override = warn
-	# Chevrons along the band point where the tongue will go.
-	var chevron_mat := StandardMaterial3D.new()
-	chevron_mat.albedo_color = Color(1.0, 0.92, 0.6)
-	chevron_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for i in 4:
-		for side: float in [-1.0, 1.0]:
-			var stroke := MeshInstance3D.new()
-			var bar := BoxMesh.new()
-			bar.size = Vector3(0.06, 0.03, 0.34)
-			stroke.mesh = bar
-			stroke.material_override = chevron_mat
-			stroke.position = Vector3(side * 0.1, 0.02, -RANGE * 0.5 + 1.0 + i * 1.5)
-			stroke.rotation.y = side * 0.6
-			_aim_line.add_child(stroke)
+	# Floats 0.15 m above the ground so terrain bumps cannot bury it, but keeps the depth test
+	# so it still passes behind players instead of painting over them.
+	_aim_line.material_override = _overlay_material(Color(1.0, 0.33, 0.28, 0.55), 1)
+	# Chevrons along the band point where the tongue will go: one mesh, one draw call.
+	var chevrons := MeshInstance3D.new()
+	chevrons.mesh = _chevron_mesh()
+	chevrons.material_override = _overlay_material(Color(1.0, 0.92, 0.6), 2)
+	_aim_line.add_child(chevrons)
 	_aim_line.visible = false
 	add_child(_aim_line)
 	_tongue = MeshInstance3D.new()
@@ -119,7 +109,7 @@ func _process(delta: float) -> void:
 	_sac.scale = Vector3.ONE * (1.0 + 1.4 * (1.0 - inflate_left / INFLATE_SECONDS) if swelling else 1.0)
 	_aim_line.visible = swelling
 	if swelling and aim_dir.length_squared() > 0.0001:
-		_aim_line.global_position = global_position + aim_dir * RANGE * 0.5 + Vector3.UP * 0.05
+		_aim_line.global_position = global_position + aim_dir * RANGE * 0.5 + Vector3.UP * 0.15
 		_aim_line.look_at(_aim_line.global_position + aim_dir, Vector3.UP)
 
 func _physics_process(delta: float) -> void:
@@ -256,3 +246,26 @@ func _chests(node: Node) -> Array[TreasureChest]:
 
 func _flat(point: Vector3) -> float:
 	return Vector2(point.x - global_position.x, point.z - global_position.z).length()
+
+
+static func _overlay_material(color: Color, priority: int) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.render_priority = priority
+	return mat
+
+static func _chevron_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4:
+		var tip := Vector3(0, 0.02, -RANGE * 0.5 + 0.8 + i * 1.5)
+		for side: float in [-1.0, 1.0]:
+			# One arm of the chevron: a flat bar from the tip back and out to the side.
+			var back := tip + Vector3(side * 0.22, 0, 0.3)
+			var across := (back - tip).normalized().cross(Vector3.UP) * 0.04
+			var quad := [tip - across, tip + across, back + across, back - across]
+			for idx in [0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3]:
+				st.add_vertex(quad[idx])
+	return st.commit()
