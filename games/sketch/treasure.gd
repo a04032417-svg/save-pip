@@ -122,13 +122,14 @@ func _physics_process(_delta: float) -> void:
 
 	if not carrier_path.is_empty():
 		var carrier: PlayerCharacter = get_node_or_null(carrier_path) as PlayerCharacter
-		if carrier == null or carrier.is_stunned:
-			drop()
-		elif carrier.global_position.y < -7.0:
+		if carrier != null and carrier.global_position.y < -7.0:
+			# Checked first: a carrier stunned while falling must not leave the chest below the map.
 			drop()
 			if home_position.is_finite():
 				global_position = home_position
 				sync_position = home_position
+		elif carrier == null or carrier.is_stunned:
+			drop()
 		else:
 			global_position = carrier.global_position + Vector3(0.0, 0.65, -0.55)
 			sync_position = global_position

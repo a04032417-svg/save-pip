@@ -349,6 +349,15 @@ func _bridge_cap_checks(chalk: ChalkSystem, players: Node3D) -> void:
 	_check(ChalkSystem.stroke_note({"kind": "bridge"}) == "Recharging...", "a recharging gadget says so")
 	_check(ChalkSystem.stroke_note({"kind": "bridge"}, "someone is on every bridge").begins_with("Can't remove it"), "a refused bridge says why")
 	_check(ChalkSystem.stroke_note({"kind": "", "reason": "host required"}) == "", "no note for a client-side miss")
+	# Ramps follow the same rule (the ramp cap goes through _spawn_capped).
+	var ramp := ChalkRamp.new()
+	ramp.low = Vector3(-30, 0, 0)
+	ramp.high = Vector3(-30, 1.2, 3)
+	(crossers[0] as Node3D).global_position = Vector3(-30.2, 0.7, 1.5)
+	var on_ramp := chalk._someone_on_ramp(ramp)
+	(crossers[0] as Node3D).global_position = Vector3(-24, 0.7, 1.5)
+	_check(on_ramp and not chalk._someone_on_ramp(ramp), "a ramp somebody is on counts as in use")
+	ramp.free()
 	for c in crossers:
 		(c as Node).queue_free()
 
