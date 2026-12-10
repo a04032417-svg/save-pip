@@ -22,6 +22,8 @@ var seats: Dictionary = {}
 var airship: Dictionary = {}
 ## Island variant chosen at the airship map table (SS-M4); every peer builds the same one.
 var island := SketchIslands.DEFAULT
+## peer id -> wardrobe trim id, validated by the host against the shared trophy shelf.
+var trims: Dictionary = {}
 var message := ""
 var _authenticating: Dictionary = {}
 var _loading: Dictionary = {}
@@ -106,6 +108,7 @@ func _return_to_lobby(reason: String) -> void:
 	seats.clear()
 	airship.clear()
 	island = SketchIslands.DEFAULT
+	trims.clear()
 	_authenticating.clear()
 	_loading.clear()
 	_deadline = 0
@@ -184,6 +187,7 @@ func _peer_joined(id: int) -> void:
 
 func _peer_left(id: int) -> void:
 	if Net.is_server_active() and seats.erase(id):
+		trims.erase(id)
 		_loading.erase(id)
 		_publish_room()
 		_finish_start_if_loaded()
@@ -296,17 +300,43 @@ func choose_island(id: String) -> bool:
 	_publish_room()
 	return true
 
+## Wear an earned trim on the next raid ("" for none). Only while gathering.
+func choose_trim(trim: String) -> void:
+	if not is_gathering():
+		return
+	if Net.is_server_active():
+		_record_trim(1, trim)
+	else:
+		_ask_trim.rpc_id(1, trim)
+
+@rpc("any_peer", "reliable")
+func _ask_trim(trim: String) -> void:
+	if Net.is_server_active():
+		_record_trim(multiplayer.get_remote_sender_id(), trim)
+
+func _record_trim(id: int, trim: String) -> void:
+	if not is_gathering() or not seats.has(id):
+		return
+	if not trim.is_empty() and not SketchWardrobe.is_unlocked(trim, airship.get("trophies", {})):
+		return
+	if trim.is_empty():
+		trims.erase(id)
+	else:
+		trims[id] = trim
+	_publish_room()
+
 func _publish_room() -> void:
-	_receive_room.rpc(seats, state, island)
+	_receive_room.rpc(seats, state, island, trims)
 	changed.emit()
 
 @rpc("authority", "reliable")
-func _receive_room(roster: Dictionary, room_state: State, room_island: String) -> void:
+func _receive_room(roster: Dictionary, room_state: State, room_island: String, room_trims: Dictionary) -> void:
 	if state == State.OFFLINE:
 		return
 	var previous := state
 	seats = roster
 	island = room_island
+	trims = room_trims
 	state = room_state
 	_renew_deadline()
 	if state == State.WAITING:

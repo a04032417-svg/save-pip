@@ -3,6 +3,8 @@ extends CharacterBody3D
 
 var stun_count: int = 0
 var visual_slot: int = 0
+## Earned airship wardrobe trim for this player ("" for none); chosen on the airship.
+var trim: String = ""
 var carry_speed_factor: float = 1.0
 var avatar: Node3D
 
@@ -68,7 +70,7 @@ func _build_visuals() -> void:
 			avatar = load("res://m2/avatar.gd").new()
 			avatar.position.y = -FEET_OFFSET
 			add_child(avatar)
-			avatar.setup(visual_slot)
+			avatar.setup(visual_slot, trim)
 		return
 
 	body_mesh = MeshInstance3D.new()

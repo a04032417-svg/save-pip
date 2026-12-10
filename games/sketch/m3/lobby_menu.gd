@@ -9,6 +9,8 @@ var _port: SpinBox
 var _roster: Label
 var _workbench: VBoxContainer
 var _map_table: VBoxContainer
+var _wardrobe: VBoxContainer
+var _trim_buttons: Dictionary = {}
 var _island_buttons: Dictionary = {}
 var _upgrade_buttons: Dictionary = {}
 var _status: Label
@@ -85,6 +87,12 @@ func _ready() -> void:
 	for row: Dictionary in SketchIslands.ROWS:
 		var island_id: String = row["id"]
 		_island_buttons[island_id] = _button(_map_table, row["name"], func(): Lobby.choose_island(island_id))
+	_wardrobe = VBoxContainer.new()
+	column.add_child(_wardrobe)
+	_trim_buttons[""] = _button(_wardrobe, "No trim", func(): Lobby.choose_trim(""))
+	for row: Dictionary in SketchWardrobe.ROWS:
+		var trim_id: String = row["id"]
+		_trim_buttons[trim_id] = _button(_wardrobe, row["name"], func(): Lobby.choose_trim(trim_id))
 	_workbench = VBoxContainer.new()
 	column.add_child(_workbench)
 	for row: Dictionary in SketchUpgrades.ROWS:
@@ -148,6 +156,19 @@ func _refresh() -> void:
 		var detail := "chosen" if Lobby.island == row["id"] else ("" if open else "needs " + String(SketchUpgrades.row(row["requires"]).get("name", row["requires"])))
 		island_button.text = "%s · %d salvage per chest%s" % [row["name"], int(row["salvage_per_chest"]), "" if detail.is_empty() else " · " + detail]
 		island_button.disabled = not open or not Net.is_server_active() or Lobby.island == row["id"]
+	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
+	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
+	_wardrobe.visible = Lobby.is_gathering()
+	var shelf: Dictionary = Lobby.airship.get("trophies", {})
+	var wearing: String = Lobby.trims.get(Net.my_id(), "")
+	_trim_buttons[""].text = "No trim" + (" · wearing" if wearing.is_empty() else "")
+	_trim_buttons[""].disabled = wearing.is_empty()
+	for row: Dictionary in SketchWardrobe.ROWS:
+		var trim_button: Button = _trim_buttons[row["id"]]
+		var earned := SketchWardrobe.is_unlocked(row["id"], shelf)
+		var note := "wearing" if wearing == row["id"] else ("" if earned else SketchWardrobe.missing(row["id"], shelf))
+		trim_button.text = row["name"] + ("" if note.is_empty() else " · " + note)
+		trim_button.disabled = not earned or wearing == row["id"]
 	# The airship workbench: shared salvage buys upgrades between raids.
 	_workbench.visible = Lobby.state == Lobby.State.HUB
 	var owned: Array = Lobby.airship.get("upgrades", [])
