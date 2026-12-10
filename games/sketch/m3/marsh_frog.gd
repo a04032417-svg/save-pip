@@ -51,10 +51,8 @@ func _ready() -> void:
 	sync_position = global_position
 
 func _build_visuals() -> void:
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color("#6fae4a")
-	var belly := StandardMaterial3D.new()
-	belly.albedo_color = Color("#e9d98a")
+	var skin := M3Look.toon(Color("#6fae4a"))
+	var belly := M3Look.toon(Color("#e9d98a"))
 	var body := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.7
@@ -73,13 +71,27 @@ func _build_visuals() -> void:
 	add_child(_sac)
 	_aim_line = MeshInstance3D.new()
 	var line := BoxMesh.new()
-	line.size = Vector3(0.12, 0.02, RANGE)
+	line.size = Vector3(TONGUE_WIDTH * 0.7, 0.02, RANGE)
 	_aim_line.mesh = line
 	var warn := StandardMaterial3D.new()
-	warn.albedo_color = Color(1.0, 0.35, 0.35, 0.65)
+	warn.albedo_color = Color(1.0, 0.33, 0.28, 0.55)
 	warn.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	warn.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_aim_line.material_override = warn
+	# Chevrons along the band point where the tongue will go.
+	var chevron_mat := StandardMaterial3D.new()
+	chevron_mat.albedo_color = Color(1.0, 0.92, 0.6)
+	chevron_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 4:
+		for side: float in [-1.0, 1.0]:
+			var stroke := MeshInstance3D.new()
+			var bar := BoxMesh.new()
+			bar.size = Vector3(0.06, 0.03, 0.34)
+			stroke.mesh = bar
+			stroke.material_override = chevron_mat
+			stroke.position = Vector3(side * 0.1, 0.02, -RANGE * 0.5 + 1.0 + i * 1.5)
+			stroke.rotation.y = side * 0.6
+			_aim_line.add_child(stroke)
 	_aim_line.visible = false
 	add_child(_aim_line)
 	_tongue = MeshInstance3D.new()

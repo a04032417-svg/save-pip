@@ -31,13 +31,29 @@ func _ready() -> void:
 	stick.height = 0.8
 	post.mesh = stick
 	post.position.y = 0.4
-	post.material_override = glow
+	post.material_override = M3Look.toon(Color("#9b5750"))
 	add_child(post)
+	# Faint ring on the ground showing the safe radius, so players can read the ghost's limit.
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = LIGHT_RADIUS - 0.08
+	torus.outer_radius = LIGHT_RADIUS
+	torus.rings = 48
+	torus.ring_segments = 4
+	ring.mesh = torus
+	ring.scale = Vector3(1, 0.05, 1)
+	ring.position.y = 0.04
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(1.0, 0.9, 0.55, 0.55)
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = ring_mat
+	add_child(ring)
 	if DisplayServer.get_name() != "headless":
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.85, 0.55)
 		light.omni_range = LIGHT_RADIUS
-		light.light_energy = 1.6
+		light.light_energy = 2.4
 		light.position.y = 1.0
 		add_child(light)
 
