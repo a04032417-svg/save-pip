@@ -711,6 +711,25 @@ func _solo() -> void:
 	if portal_log.count("gameplay_started") < 3 or portal_log.count("gameplay_started") != portal_log.count("gameplay_stopped"):
 		_finish(false, "portal raid starts/stops do not pair up: %s" % [portal_log])
 		return
+	# A portal pause (ad) and the player's pause menu combine: the raid runs only when both resumed.
+	var portal := get_node("/root/Portal")
+	var states := []
+	portal._on_portal_pause(true)
+	states.append(get_tree().paused)
+	entry.overlay.set_paused(true)
+	portal._on_portal_pause(false)
+	states.append(get_tree().paused)
+	entry.overlay.set_paused(false)
+	states.append(get_tree().paused)
+	portal._on_portal_pause(true)
+	entry.overlay.set_paused(true)
+	entry.overlay.set_paused(false)
+	states.append(get_tree().paused)
+	portal._on_portal_pause(false)
+	states.append(get_tree().paused)
+	if states != [true, true, false, true, false]:
+		_finish(false, "portal and player pause do not combine: %s" % [states])
+		return
 	Lobby.leave()
 	await get_tree().process_frame
 	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null, "solo: raid, settle, airship, raid again, leave")

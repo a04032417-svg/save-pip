@@ -12,5 +12,6 @@
 	},
 	"payments": [],
 	"leaderboards": [],
-	"sendAnalyticsEvents": true
+	"sendAnalyticsEvents": true,
+	"disableLoadingLogo": true
 }

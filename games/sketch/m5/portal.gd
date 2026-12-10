@@ -13,7 +13,7 @@ var _bridge: Node
 var _ready_sent := false
 var _round: SketchRound
 var _round_phase := -1
-var _paused_by_portal := false
+var paused_by_portal := false
 var sent: Array[String] = [] # the messages sent, newest last (tests read it)
 
 func _ready() -> void:
@@ -46,7 +46,11 @@ func _process(_delta: float) -> void:
 		_send("gameplay_started")
 		_send("level_started", {"level": str(Lobby.stage + 1)})
 	if phase == SketchRound.Phase.ESCAPED:
-		_send("level_completed" if _round.extracted_count > 0 else "level_failed", {"level": str(Lobby.stage + 1)})
+		# Cleared means the stage goal was met (a star), not just any treasure (Codex P2 on #37).
+		var cleared := _round.extracted_count > 0
+		if Net.lobby_enabled:
+			cleared = SketchStages.stars(Lobby.stage, _round.extracted_count, _round.seconds_left, _round.full_duration) > 0
+		_send("level_completed" if cleared else "level_failed", {"level": str(Lobby.stage + 1)})
 		_send("gameplay_stopped")
 	elif phase == SketchRound.Phase.FLOODED:
 		_send("level_failed", {"level": str(Lobby.stage + 1)})
@@ -71,13 +75,18 @@ func _send(message: String, options: Variant = null) -> void:
 		print("[PORTAL] ", message) # the CI start test on the distributable checks these
 
 func _on_portal_pause(is_paused: bool) -> void:
-	# Only a solo raid can freeze; a shared online raid keeps running for the others.
-	if is_paused and SketchRaidOverlay.is_solo() and not get_tree().paused:
-		_paused_by_portal = true
-		get_tree().paused = true
-	elif not is_paused and _paused_by_portal:
-		_paused_by_portal = false
-		get_tree().paused = false
+	# Only a solo raid can freeze; a shared online raid keeps running for the others. The raid runs
+	# again only when the portal AND the player's own pause menu have both resumed (Codex P2 on #37).
+	if not SketchRaidOverlay.is_solo():
+		paused_by_portal = false
+		return
+	paused_by_portal = is_paused
+	get_tree().paused = is_paused or _player_paused()
+
+func _player_paused() -> bool:
+	var entry := get_tree().current_scene
+	var overlay: Variant = entry.get("overlay") if entry != null else null
+	return overlay != null and is_instance_valid(overlay) and (overlay as SketchRaidOverlay).pause_panel.visible
 
 func _on_portal_audio(is_enabled: bool) -> void:
 	SketchSound.portal_silenced = not is_enabled
