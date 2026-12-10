@@ -246,6 +246,7 @@ func _update_ghost() -> void:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = Color(1, 1, 1, 0.8)
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED # ramp strokes are also seen from the side
 		_ghost.material_override = mat
 		add_child(_ghost)
 		var layer := CanvasLayer.new()
@@ -275,7 +276,8 @@ func _update_ghost() -> void:
 		if along.length_squared() < 0.0001:
 			continue
 		var side := along.normalized().cross(Vector3.UP) * 0.09
-		for v in [a - side, a + side, b + side, a - side, b + side, b - side]:
+		# Clockwise seen from above, which Godot treats as the front face.
+		for v in [a - side, b + side, a + side, a - side, b - side, b + side]:
 			mesh.surface_add_vertex(v)
 	mesh.surface_end()
 
