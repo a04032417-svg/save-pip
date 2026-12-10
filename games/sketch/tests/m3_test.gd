@@ -225,7 +225,8 @@ func _hub_host() -> void:
 	Lobby.host(port)
 	Lobby.set_ready(true)
 	_mark("hub-listening")
-	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), LOBBY_WAIT):
+	# The client process is only launched after this host listens, so its boot time counts here.
+	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), LOBBY_WAIT * 3):
 		_finish(false, "client never readied for raid 1")
 		return
 	var orphans_before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
