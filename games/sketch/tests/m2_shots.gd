@@ -70,6 +70,10 @@ func _capture() -> void:
 			get_tree().quit(1)
 			return
 		print("[SKETCH_SHOT] ", target)
+	# Let async pipeline compiles for the M3 materials drain before quitting: quitting while they are
+	# queued deadlocks lavapipe teardown (main thread waits on idle WorkerThreadPool workers).
+	for i in 60:
+		await RenderingServer.frame_post_draw
 	get_tree().quit()
 
 func _stage_m3_features() -> void:
