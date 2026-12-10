@@ -19,13 +19,17 @@ const RAMP_RUN := Vector2(1.5, 6.0)
 const RAMP_MAX_SLOPE_DEG := 40.0
 const BELOW_START := 0.6
 
-## Where a cursor sample lands while drawing. Hits that fall into a gap (walls or the canyon floor
-## far below the stroke start) are replaced by the cursor ray's crossing with the start's height,
-## so a straight gesture over a gap stays straight. Hits on higher ground (ledges) are kept.
+## Where a cursor sample lands while drawing. Hits that fall into a gap (walls or a floor far
+## below the stroke start) are replaced by the cursor ray's crossing with the start's height, so a
+## straight gesture over a gap stays straight. Hits on higher ground (ledges) are kept, and so is
+## upward-facing ground within ramp reach below the start, so ramps can be drawn downhill.
 static func drawing_point(hit: Dictionary, start: Vector3, ray_origin: Vector3, ray_normal: Vector3) -> Vector3:
 	if not hit.is_empty():
 		var p: Vector3 = hit["position"]
 		if p.y >= start.y - BELOW_START:
+			return p
+		var facing: Vector3 = hit.get("normal", Vector3.ZERO)
+		if facing.y > 0.7 and p.y >= start.y - RAMP_RISE.y:
 			return p
 	var crossing: Variant = Plane(Vector3.UP, start.y).intersects_ray(ray_origin, ray_normal)
 	return crossing if crossing != null else Vector3.INF

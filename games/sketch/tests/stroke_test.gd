@@ -74,6 +74,13 @@ func _unit_checks() -> void:
 	_check(StrokeShape.drawing_point({}, start, eye, toward_gap).is_equal_approx(Vector3(0, 0, 0)), "a sample with no hit is projected to the start height")
 	var ledge_hit := {"position": Vector3(-8, 1.2, 4.5)}
 	_check(StrokeShape.drawing_point(ledge_hit, start, eye, toward_gap) == ledge_hit.position, "a sample on higher ground is kept")
+	var ledge_top := Vector3(-8, 1.2, 5)
+	var below := {"position": Vector3(-8, 0, 1.5), "normal": Vector3.UP}
+	_check(StrokeShape.drawing_point(below, ledge_top, eye, toward_gap) == below.position, "ground below a ledge is kept so ramps can be drawn downhill")
+	var deep_floor := {"position": Vector3(0, -11, 0), "normal": Vector3.UP}
+	_check(StrokeShape.drawing_point(deep_floor, start, eye, toward_gap).is_equal_approx(Vector3(0, 0, 0)), "a floor far below the start is still treated as a gap")
+	var wall := {"position": Vector3(2.5, -1, 0), "normal": Vector3.LEFT}
+	_check(StrokeShape.drawing_point(wall, start, eye, toward_gap).is_equal_approx(Vector3(0, 0, 0)), "a wall below the start is projected, not kept")
 	var drawn := PackedVector3Array([start])
 	for x: float in [-1.0, 0.0, 1.0]:
 		var dir := (Vector3(x, 0, 0) - eye).normalized()
@@ -135,6 +142,8 @@ func _host_checks() -> void:
 	var traced := chalk.classify_stroke(PackedVector3Array([Vector3(-3, 0, 5), Vector3(-4.5, 0, 5), Vector3(-6.5, 0, 5),
 		Vector3(-6.5, 1.2, 5), Vector3(-7.5, 1.2, 5)]), drawer.global_position)
 	_check(traced.kind == "ramp" and absf(float(traced.high.x) + 6.5) <= 0.11, "ramp drawn from another side snaps to that rim")
+	var downhill := chalk.classify_stroke(_line(Vector3(-8, 1.2, 5), Vector3(-8, 0, 1), 6), drawer.global_position)
+	_check(downhill.kind == "ramp" and absf(float(downhill.high.z) - 3.5) <= 0.11, "ramp drawn downhill from the ledge is built to the rim")
 	var short_ramp := chalk.classify_stroke(_line(Vector3(-8, 0, 2.6), Vector3(-8, 1.2, 5.5), 6), drawer.global_position)
 	_check(short_ramp.kind == "" and short_ramp.reason == "ramp is too steep to walk", "ramp that would be too steep once pulled to the rim is rejected")
 	var shield := chalk.validate_and_spawn_stroke(1, _circle(Vector3(-6, 0, -3), 1.2, 16))
