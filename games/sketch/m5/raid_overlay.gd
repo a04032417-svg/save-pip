@@ -13,6 +13,13 @@ var card_buttons: HBoxContainer
 var card_wait: Label
 var next_button: Button
 var _sound_button: Button
+var _restart_button: Button
+var _leave_confirm: VBoxContainer
+var _settings: SketchSettingsPanel
+## SS-F4b (owner #19): true while the pause menu or the settings panel is open, in any mode; local
+## play input (move, draw, grab, ping) reads it, so an online raid keeps running for others but the
+## player's own keys do nothing behind the menu.
+static var menu_open := false
 
 func _ready() -> void:
 	layer = 20
@@ -21,6 +28,9 @@ func _ready() -> void:
 	var column := pause_panel.get_child(0) as VBoxContainer
 	_heading(column, "Paused")
 	_button(column, "Resume", func(): set_paused(false))
+	# SS-F4b (owner #40): restart the stage from the pause menu (solo, or the host of an online room).
+	_restart_button = _button(column, "Restart stage", _restart)
+	_button(column, "Settings", _open_settings)
 	_sound_button = _button(column, "", _toggle_sound)
 	var how := Label.new()
 	how.name = "HowTo"
@@ -28,9 +38,24 @@ func _ready() -> void:
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.add_theme_font_size_override("font_size", 13)
 	column.add_child(how)
-	_button(column, "Leave the raid", func():
+	# SS-F4b (owner #55): leaving loses this raid's loot, so it asks first.
+	var leave := _button(column, "Leave the raid", func():
+		_leave_confirm.visible = true)
+	_leave_confirm = VBoxContainer.new()
+	_leave_confirm.visible = false
+	var warning := Label.new()
+	warning.text = "Leave? Treasure from this raid is lost."
+	warning.add_theme_color_override("font_color", Color("#ffcf8a"))
+	_leave_confirm.add_child(warning)
+	var answers := HBoxContainer.new()
+	_button(answers, "Leave", func():
+		_leave_confirm.visible = false
 		set_paused(false)
-		Lobby.leave())
+		Lobby.leave()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(answers, "Stay", func(): _leave_confirm.visible = false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_leave_confirm.add_child(answers)
+	column.add_child(_leave_confirm)
+	leave.name = "Leave"
 	card = _panel()
 	var card_column := card.get_child(0) as VBoxContainer
 	card_title = _heading(card_column, "")
@@ -54,6 +79,11 @@ static func is_solo() -> bool:
 
 func set_paused(value: bool) -> void:
 	pause_panel.visible = value
+	menu_open = value or is_instance_valid(_settings)
+	if not value and _leave_confirm != null:
+		_leave_confirm.visible = false
+	if _restart_button != null:
+		_restart_button.visible = Net.is_server_active()
 	var how := pause_panel.find_child("HowTo", true, false) as Label
 	if how != null:
 		how.text = SketchSettings.HOW_TO # key names learned during the raid (Codex P2 on #43)
@@ -69,7 +99,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pause_key: bool = event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_P
 	if event.is_action_pressed("ui_cancel") or pause_key:
-		set_paused(not pause_panel.visible)
+		if is_instance_valid(_settings):
+			_settings.close() # Esc closes the settings first, then the pause menu
+		else:
+			set_paused(not pause_panel.visible)
 		get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
@@ -134,6 +167,22 @@ func _next_stage() -> void:
 	if is_solo():
 		Lobby.set_ready(true)
 		Lobby.start_round()
+
+func _restart() -> void:
+	var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null
+	if game != null and game.island_round != null:
+		game.island_round.restart()
+	set_paused(false)
+
+func _open_settings() -> void:
+	if is_instance_valid(_settings):
+		return
+	_settings = SketchSettingsPanel.new()
+	_settings.closed.connect(func():
+		_settings = null
+		menu_open = pause_panel.visible)
+	add_child(_settings)
+	menu_open = true
 
 func _raid_again() -> void:
 	var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null

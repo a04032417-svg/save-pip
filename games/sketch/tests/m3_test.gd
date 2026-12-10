@@ -706,6 +706,17 @@ func _solo() -> void:
 	# A real two-treasure clear with no help (Codex P1 on #32): stow one chest on the raft, fetch another,
 	# step aboard; the raft must not leave while nobody is aboard.
 	var raid2: SketchRound = entry.game.island_round
+	# SS-F4b (owner #40, #55, #19): Restart stage from the pause menu starts a fresh raid (new id);
+	# Leave asks first; the menu flag is up only while the menu is open.
+	var before_restart := raid2.round_id
+	entry.overlay.set_paused(true)
+	var flag_open := SketchRaidOverlay.menu_open
+	(entry.overlay.pause_panel.find_child("Leave", true, false) as Button).pressed.emit()
+	var asks: bool = entry.overlay._leave_confirm.visible and Lobby.state == Lobby.State.PLAYING
+	entry.overlay._restart()
+	if not flag_open or not asks or SketchRaidOverlay.menu_open or raid2.round_id == before_restart or raid2.phase != SketchRound.Phase.SCAVENGE:
+		_finish(false, "pause menu: flag %s, leave asks %s, flag after %s, new id %s" % [flag_open, asks, SketchRaidOverlay.menu_open, raid2.round_id != before_restart])
+		return
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true

@@ -109,6 +109,12 @@ func _ready() -> void:
 		SketchSound.set_muted(not SketchSound.muted())
 		_refresh())
 	_sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# SS-F4b (owner #24, #38): volume, picture quality, fullscreen and keys.
+	_button(extras, "Settings", func():
+		if get_node_or_null("Settings") == null:
+			var settings := SketchSettingsPanel.new()
+			settings.name = "Settings"
+			add_child(settings)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("web"):
 		_button(extras, "Play with friends", func(): _online.visible = not _online.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_how_to = Label.new()

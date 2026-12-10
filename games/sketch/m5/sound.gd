@@ -27,9 +27,11 @@ func _ready() -> void:
 	surf.loop_end = surf.data.size() / 2 # 16-bit mono frames
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
+		voice.bus = "Effects" # SS-F4b: the Effects volume slider (SketchPrefs makes the bus)
 		add_child(voice)
 		_voices.append(voice)
 	_ambience = AudioStreamPlayer.new()
+	_ambience.bus = "Effects"
 	_ambience.stream = surf
 	_ambience.volume_db = -14.0
 	add_child(_ambience)

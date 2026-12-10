@@ -273,6 +273,12 @@ func escape_with(names: PackedStringArray) -> void:
 static func chest_positions() -> Array:
 	return SketchStages.chests(Lobby.stage) if Net.lobby_enabled else SketchIsland.CHEST_POSITIONS
 
+## SS-F4b (owner #40): the host restarts the stage mid-raid from the pause menu (a new round id, so
+## nothing from the abandoned attempt can ever be settled).
+func restart() -> void:
+	if Net.is_server_active() and phase < Phase.ESCAPED:
+		_reset_round()
+
 func request_replay() -> void:
 	if Net.is_server_active() and phase >= Phase.ESCAPED:
 		_reset_round()
