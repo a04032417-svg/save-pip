@@ -2,8 +2,6 @@ extends Node
 
 const GAME := preload("res://main.tscn")
 const MENU := preload("res://m3/lobby_menu.gd")
-## Salvage credited for each chest the raft carries home (SS-M4 balance lives in data later).
-const SALVAGE_PER_CHEST := 10
 ## After an escape or a flood the host brings everyone back to the airship unless someone
 ## asked to replay the same island first.
 const HUB_DELAY := 6.0
@@ -48,7 +46,8 @@ func prepare_round() -> void:
 		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))
 
 ## Host: make an extraction durable exactly once, then share the new airship view.
-func settle(round_id: String, loot: PackedStringArray) -> bool:
+## `per_chest` is fixed at extraction time (the island raided), so a later retry pays the same.
+func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1) -> bool:
 	if not Net.is_server_active():
 		return false
 	if airship.data == SketchSave.defaults() and airship.load_note.is_empty():
@@ -56,14 +55,16 @@ func settle(round_id: String, loot: PackedStringArray) -> bool:
 	var trophies := {}
 	for item in loot:
 		trophies[item] = int(trophies.get(item, 0)) + 1
-	var ok := airship.settle(round_id, loot.size() * SALVAGE_PER_CHEST, trophies)
+	if per_chest < 0:
+		per_chest = int(SketchIslands.resolve(Lobby.island)["salvage_per_chest"])
+	var ok := airship.settle(round_id, loot.size() * per_chest, trophies)
 	if ok:
 		pending_settlements.erase(round_id)
 		Lobby.publish_airship(airship.snapshot())
 		if pending_settlements.is_empty():
 			Lobby.announce("Loot saved to the airship.")
 	elif not airship.is_settled(round_id) and not round_id.is_empty():
-		pending_settlements[round_id] = loot
+		pending_settlements[round_id] = [loot, per_chest]
 		Lobby.announce("Could not save the loot yet; retrying.")
 	return ok
 
@@ -83,7 +84,8 @@ func _retry_settlements(delta: float) -> void:
 		return
 	_retry_timer = 0.0
 	for round_id: String in pending_settlements.keys():
-		settle(round_id, pending_settlements[round_id])
+		var entry_data: Array = pending_settlements[round_id]
+		settle(round_id, entry_data[0], entry_data[1])
 
 func _process(delta: float) -> void:
 	if Net.lobby_enabled:

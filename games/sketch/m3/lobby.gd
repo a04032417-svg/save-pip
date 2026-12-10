@@ -20,6 +20,8 @@ var seats: Dictionary = {}
 ## Read-only view of the host airship save (salvage, trophies, upgrades), refreshed on join and after
 ## every settlement.
 var airship: Dictionary = {}
+## Island variant chosen at the airship map table (SS-M4); every peer builds the same one.
+var island := SketchIslands.DEFAULT
 var message := ""
 var _authenticating: Dictionary = {}
 var _loading: Dictionary = {}
@@ -103,6 +105,7 @@ func _return_to_lobby(reason: String) -> void:
 	state = State.OFFLINE
 	seats.clear()
 	airship.clear()
+	island = SketchIslands.DEFAULT
 	_authenticating.clear()
 	_loading.clear()
 	_deadline = 0
@@ -282,16 +285,27 @@ func _receive_airship(view: Dictionary) -> void:
 	airship = view
 	changed.emit()
 
+## Host: pick the next island at the map table. Only while gathering, and only unlocked variants.
+func choose_island(id: String) -> bool:
+	if not Net.is_server_active() or not is_gathering():
+		return false
+	if not SketchIslands.is_unlocked(id, airship.get("upgrades", [])):
+		return false
+	island = id
+	_publish_room()
+	return true
+
 func _publish_room() -> void:
-	_receive_room.rpc(seats, state)
+	_receive_room.rpc(seats, state, island)
 	changed.emit()
 
 @rpc("authority", "reliable")
-func _receive_room(roster: Dictionary, room_state: State) -> void:
+func _receive_room(roster: Dictionary, room_state: State, room_island: String) -> void:
 	if state == State.OFFLINE:
 		return
 	var previous := state
 	seats = roster
+	island = room_island
 	state = room_state
 	_renew_deadline()
 	if state == State.WAITING:

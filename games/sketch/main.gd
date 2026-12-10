@@ -41,7 +41,7 @@ func _ready() -> void:
 	add_child(bees)
 
 	if Net.lobby_enabled:
-		_build_m3_marsh()
+		_build_m3_marsh(Lobby.island)
 
 	if Net.island_mode:
 		island_round = SketchRound.new()
@@ -49,7 +49,7 @@ func _ready() -> void:
 		add_child(island_round)
 		island_round.setup(self)
 		chalk.island_round = island_round
-		if not Net.island_test:
+		if not Net.island_test and (not Net.lobby_enabled or SketchIslands.has_monster(Lobby.island, "ram")):
 			ram = RollingRam.new()
 			ram.name = "RollingRam"
 			ram.position = SketchIsland.RAM_SPAWN
@@ -182,18 +182,27 @@ func reset_m3_monsters() -> void:
 	if frog != null:
 		frog.reset_for_replay(M3_FROG_START)
 
-func _build_m3_marsh() -> void:
+func _build_m3_marsh(variant: String) -> void:
 	for i in M3_ANCHORS.size():
 		var anchor: HookAnchor = load("res://m3/hook_anchor.gd").new()
 		anchor.name = "HookAnchor%d" % i
 		anchor.position = M3_ANCHORS[i]
 		level.add_child(anchor)
+	# The map table's island variant decides which marsh monsters are out tonight.
+	if SketchIslands.has_monster(variant, "ghost"):
+		_add_ghost()
+	if SketchIslands.has_monster(variant, "frog"):
+		_add_frog()
+
+func _add_ghost() -> void:
 	ghost = load("res://m3/bog_ghost.gd").new()
 	ghost.name = "BogGhost"
 	ghost.position = M3_GHOST_START
 	ghost.players_root = players_root
 	ghost.chalk_ref = chalk
 	add_child(ghost)
+
+func _add_frog() -> void:
 	frog = load("res://m3/marsh_frog.gd").new()
 	frog.name = "MarshFrog"
 	frog.position = M3_FROG_START
