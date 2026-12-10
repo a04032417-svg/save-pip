@@ -38,6 +38,9 @@ func _unit_checks() -> void:
 	_check(StrokeShape.classify(_line(Vector3(-3, 0, 0), Vector3(3, 0, 0), 8), floor_tags).kind == "", "flat line without a gap is rejected")
 	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 1.2, 3), 8), floor_tags).kind == "ramp", "rising line onto a ledge is a ramp")
 	_check(StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 3.5, 3), 8), floor_tags).kind == "", "ledge too high for a ramp is rejected")
+	var toward_ledge := PackedVector3Array([Vector3(-8, 0, 9), Vector3(-8, 0, 8), Vector3(-8, 0, 7), Vector3(-8, 0, 6.5),
+		Vector3(-8, 0.6, 6.5), Vector3(-8, 1.2, 6.5), Vector3(-8, 1.2, 6.0), Vector3(-8, 1.2, 5.5)])
+	_check(StrokeShape.classify(toward_ledge, floor_tags).kind == "ramp", "straight drag that traces ground, wall and ledge top is still a ramp")
 	var steep := StrokeShape.classify(_line(Vector3(0, 0, 0), Vector3(0, 2.6, 1.5), 8), floor_tags)
 	_check(steep.kind == "" and steep.reason == "ramp is too steep to walk", "ramp steeper than the walkable floor angle is rejected")
 	_check(StrokeShape.classify(_line(Vector3(-6, 0, 0), Vector3(6, 0, 0), 8), gap_tags).kind == "", "bridge longer than the span limit is rejected")
@@ -129,6 +132,9 @@ func _host_checks() -> void:
 	_check(absf(float(ramp.high.z) - 3.5) <= 0.11 and is_equal_approx(float(ramp.high.y), 1.2), "ramp top is pulled back to the ledge rim")
 	var rim_slope := rad_to_deg(atan2(float(ramp.high.y - ramp.low.y), Vector2(ramp.high.x - ramp.low.x, ramp.high.z - ramp.low.z).length()))
 	_check(rim_slope <= StrokeShape.RAMP_MAX_SLOPE_DEG, "ramp to the rim stays walkable")
+	var traced := chalk.classify_stroke(PackedVector3Array([Vector3(-3, 0, 5), Vector3(-4.5, 0, 5), Vector3(-6.5, 0, 5),
+		Vector3(-6.5, 1.2, 5), Vector3(-7.5, 1.2, 5)]), drawer.global_position)
+	_check(traced.kind == "ramp" and absf(float(traced.high.x) + 6.5) <= 0.11, "ramp drawn from another side snaps to that rim")
 	var short_ramp := chalk.classify_stroke(_line(Vector3(-8, 0, 2.6), Vector3(-8, 1.2, 5.5), 6), drawer.global_position)
 	_check(short_ramp.kind == "" and short_ramp.reason == "ramp is too steep to walk", "ramp that would be too steep once pulled to the rim is rejected")
 	var shield := chalk.validate_and_spawn_stroke(1, _circle(Vector3(-6, 0, -3), 1.2, 16))

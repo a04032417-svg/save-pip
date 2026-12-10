@@ -68,6 +68,14 @@ static func simplify(points: PackedVector3Array, epsilon: float = SIMPLIFY_EPSIL
 			out.append(points[i])
 	return out
 
+## Length along the ground plan (XZ). Climbing a ledge wall adds no plan length, so a straight
+## gesture toward a ledge stays straight even though the cursor traces ground, wall and top.
+static func plan_length(points: PackedVector3Array) -> float:
+	var total := 0.0
+	for i in range(1, points.size()):
+		total += Vector2(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z).length()
+	return total
+
 static func path_length(points: PackedVector3Array) -> float:
 	var total := 0.0
 	for i in range(1, points.size()):
@@ -93,10 +101,13 @@ static func classify(points: PackedVector3Array, tags: Dictionary) -> Dictionary
 		if tags.get("start") == "floor":
 			return {"kind": "decoy", "pos": start}
 		return _reject("tap needs ground")
-	var chord := start.distance_to(end)
-	if chord / length < CLOSURE and clean.size() >= 4:
+	var plan := plan_length(clean)
+	var chord := Vector2(end.x - start.x, end.z - start.z).length()
+	if plan <= 0.0:
+		return _reject("stroke has no ground extent")
+	if chord / plan < CLOSURE and clean.size() >= 4:
 		return _classify_loop(clean, length, tags)
-	if chord / length < STRAIGHTNESS:
+	if chord / plan < STRAIGHTNESS:
 		return _reject("stroke is neither straight nor closed")
 	if tags.get("start") != "floor" or tags.get("end") != "floor":
 		return _reject("both ends need ground")
