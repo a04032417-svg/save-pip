@@ -219,17 +219,16 @@ func _rpc_request_stroke(points: PackedVector3Array) -> void:
 		return
 	validate_and_spawn_stroke(multiplayer.get_remote_sender_id(), points)
 
-## Host only. Recomputes the gadget from the points and the surfaces under them; the client's guess is never trusted.
-func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dictionary:
+## Shared by the host check and the client preview: reach, surface tags, then shape.
+func classify_stroke(points: PackedVector3Array, drawer: Vector3) -> Dictionary:
 	var clean := StrokeShape.sanitize(points)
 	if clean.is_empty():
-		return {"kind": "", "reason": "invalid points", "spawned": false}
-	var drawer := _drawer_position(peer_id)
+		return {"kind": "", "reason": "invalid points"}
 	if not drawer.is_finite():
-		return {"kind": "", "reason": "stroke out of reach", "spawned": false}
+		return {"kind": "", "reason": "stroke out of reach"}
 	for p in clean:
 		if drawer.distance_to(p) > DRAW_RANGE:
-			return {"kind": "", "reason": "stroke out of reach", "spawned": false}
+			return {"kind": "", "reason": "stroke out of reach"}
 	# Ends and loop centre must sit on a surface; the midpoint only asks whether a gap lies below.
 	var tags := {
 		"start": surface_tag(clean[0], SURFACE_SNAP),
@@ -238,6 +237,36 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		"center": surface_tag(StrokeShape.centroid(clean), SURFACE_SNAP),
 	}
 	var result := StrokeShape.classify(clean, tags)
+	if result.kind == "ramp":
+		# Pull the top of the ramp back to the ledge rim so the slope lands on the ledge
+		# instead of running into the ledge's front face.
+		var high: Vector3 = _ledge_rim(result.low, result.high)
+		var run := Vector2(high.x - result.low.x, high.z - result.low.z).length()
+		var rise := high.y - float(result.low.y)
+		if run < StrokeShape.RAMP_RUN.x or rad_to_deg(atan2(rise, run)) > StrokeShape.RAMP_MAX_SLOPE_DEG:
+			return {"kind": "", "reason": "ramp is too steep to walk"}
+		result.high = high
+	return result
+
+## Walks from the ramp's top point back toward its foot and returns the last point still on the ledge top.
+func _ledge_rim(low: Vector3, high: Vector3) -> Vector3:
+	var flat := Vector3(low.x - high.x, 0.0, low.z - high.z)
+	var length := flat.length()
+	if length < 0.01:
+		return high
+	var step := flat / length * 0.1
+	var rim := high
+	var probe := high
+	for i in int(length / 0.1):
+		probe += step
+		if surface_tag(probe, SURFACE_SNAP) != "floor":
+			break
+		rim = probe
+	return rim
+
+## Host only. Recomputes the gadget from the points and the surfaces under them; the client's guess is never trusted.
+func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dictionary:
+	var result := classify_stroke(points, _drawer_position(peer_id))
 	var spawned := false
 	match result.kind:
 		"bridge":
