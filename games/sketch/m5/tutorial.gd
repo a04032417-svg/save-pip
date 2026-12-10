@@ -11,7 +11,7 @@ const STEPS := ["bridge", "shield", "raft"]
 const TEXT := {
 	"bridge": "Hold the left mouse button and draw a line across the gap: it becomes a bridge.",
 	"shield": "Bees! Draw a ring around yourself to make a shield.",
-	"raft": "Carry the treasure to the dock and draw a loop on the water by it: that is your raft. Then press E on the raft to sail.",
+	"raft": "Carry the treasure to the dock and draw a loop on the water by it: that is your raft. Step onto it with the treasure and it sails by itself.",
 }
 const SHIELD_AFTER := 25.0 # seconds after the bridge, if the bees have not come close yet
 const BEE_NEAR := 9.0
@@ -24,6 +24,10 @@ var _ghost_line: MeshInstance3D
 var _ghost_ring: MeshInstance3D
 var _since_bridge := 0.0
 var _pulse := 0.0
+
+## While the bridge lesson is up, the bots leave the first gap to the player (Codex P2 on #30):
+## otherwise a bot builds it and the lesson ends without the player ever drawing.
+static var holding_first_gap := false
 
 static func lessons_done() -> bool:
 	return bool(SketchSettings.get_value("lessons_done", false))
@@ -71,6 +75,7 @@ func finish() -> void:
 
 func _set_step(next: String) -> void:
 	step = next
+	holding_first_gap = step == "bridge"
 	banner.visible = not step.is_empty()
 	banner_text.text = TEXT.get(step, "")
 	_ghost_line.visible = step == "bridge"
@@ -112,6 +117,9 @@ func _process(delta: float) -> void:
 	# "waiting" steps have no banner but keep watching.
 	if step == "waiting" or step == "waiting_raft":
 		banner.visible = false
+
+func _exit_tree() -> void:
+	holding_first_gap = false
 
 func _ghost_mesh(mesh: Mesh) -> MeshInstance3D:
 	var node := MeshInstance3D.new()

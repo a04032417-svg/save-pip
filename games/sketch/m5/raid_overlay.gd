@@ -99,7 +99,7 @@ func _fill_card(round: SketchRound) -> void:
 			row["name"], _clock(float(SketchSettings.get_value(best_key, 0.0)))]
 	else:
 		card_title.text = "Washed out by the tide"
-		card_body.text = "The island went under with the treasure.\nDraw the raft earlier next time: a long loop on the shore, then press E on it."
+		card_body.text = "The island went under with the treasure.\nDraw the raft earlier next time: a loop on the water by the dock, then step onto it with the treasure."
 	var host := Net.is_server_active()
 	card_buttons.visible = host
 	card_wait.visible = not host

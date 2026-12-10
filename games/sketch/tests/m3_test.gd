@@ -579,6 +579,13 @@ func _solo() -> void:
 	if lessons == null or lessons.step != "bridge" or not lessons.banner.visible:
 		_finish(false, "no bridge lesson at the start of the first raid")
 		return
+	# The bots leave the first gap to the player while the lesson is up (Codex P2 on #30).
+	me.global_position = SketchIsland.GAPS[0][0] + Vector3(-1.2, 0.9, 0)
+	for i in 40:
+		await get_tree().physics_frame
+	if entry.game.chalk.get_bridges().size() != 0:
+		_finish(false, "a bot built the lesson bridge")
+		return
 	entry.game.chalk.request_bridge(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
 	if not await _until(func(): return lessons.step == "waiting" and not lessons.banner.visible, SYNC_WAIT):
 		_finish(false, "the bridge lesson did not end after a bridge (step %s)" % lessons.step)

@@ -82,6 +82,14 @@ func _ready() -> void:
 	var play := _button(_connect_panel, "Play", func(): Lobby.start_solo_raid(SketchSettings.hero()))
 	play.add_theme_font_size_override("font_size", 22)
 	play.custom_minimum_size.y = 46
+	# The one action that matters on the title gets the accent color (Gemini on #30).
+	for state_name in ["normal", "hover", "pressed", "focus"]:
+		var accent := StyleBoxFlat.new()
+		accent.bg_color = Color("#f2a93b") if state_name != "hover" else Color("#ffbd55")
+		accent.set_corner_radius_all(10)
+		play.add_theme_stylebox_override(state_name, accent)
+	play.add_theme_color_override("font_color", Color("#2a1d14"))
+	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
 	var extras := HBoxContainer.new()
 	_connect_panel.add_child(extras)
 	_button(extras, "How to play", func(): _how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
