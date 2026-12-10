@@ -5,6 +5,8 @@ var entry: Node
 var _command: JavaScriptObject
 
 func _ready() -> void:
+	# The concurrency fixture reads controls and storage without drawing two 3D scenes at once.
+	RenderingServer.render_loop_enabled = false
 	while Lobby.local_save_loading:
 		await get_tree().process_frame
 	_command = JavaScriptBridge.create_callback(func(args: Array):

@@ -40,7 +40,7 @@ with sync_playwright() as p:
     while time.time() < deadline and not any("[PORTAL] gameplay_started" in l for l in lines):
         page.wait_for_timeout(500)
     page.wait_for_timeout(3000)
-    page.screenshot(path=shot)
+    page.screenshot(path=shot, timeout=65_000)
     browser.close()
 server.shutdown()
 

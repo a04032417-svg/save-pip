@@ -6,7 +6,7 @@ from time import monotonic
 
 def verify(browser, smoke_url):
     url = smoke_url.replace("smoke=1", "smoke=save")
-    context = browser.new_context(viewport={"width": 1280, "height": 720})
+    context = browser.new_context(viewport={"width": 800, "height": 450})
     context.add_init_script("""
         window.sketchSaveResults = {};
         window.sketchSaveReply = (token, result) => {
@@ -34,7 +34,12 @@ def verify(browser, smoke_url):
     def open_tab():
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.on("console", lambda msg: errors.append(msg.text) if "SCRIPT ERROR" in msg.text else None)
+        def record_script_error(msg):
+            if "SCRIPT ERROR" in msg.text:
+                errors.append(msg.text)
+                print(msg.text, flush=True)
+
+        page.on("console", record_script_error)
         page.goto(url, wait_until="domcontentloaded")
         return page
 
