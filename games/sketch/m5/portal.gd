@@ -108,8 +108,10 @@ func _watch_raid() -> void:
 		var lists := {"bridge": chalk.get_bridges(), "ramp": chalk.get_ramps(), "shield": chalk.get_shields(),
 			"ground": chalk.get_ground_gadgets(), "lantern": chalk.get_lanterns(), "decoy": chalk.get_decoys()}
 		for kind: String in lists:
-			for thing: Node in lists[kind]:
-				var id := thing.get_instance_id()
+			for thing in lists[kind]:
+				if not is_instance_valid(thing):
+					continue
+				var id: int = thing.get_instance_id()
 				if not _seen_gadgets.has(id):
 					_seen_gadgets[id] = true
 					_gadgets[kind] = int(_gadgets.get(kind, 0)) + 1

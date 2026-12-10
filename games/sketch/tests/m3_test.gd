@@ -357,6 +357,11 @@ func _hub_host() -> void:
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
+	# SS-F12 (Gemini on #42): the upgrade bought between raids is reported once, by its fixed id.
+	var bought: Array = get_node("/root/Portal").tracked.filter(func(t): return t["event"] == "upgrade_bought")
+	if bought.size() != 1 or bought[0]["data"]["id"] != "extra_bridge":
+		_finish(false, "analytics upgrade_bought: %s" % [bought])
+		return
 	_finish(int(reloaded.data["salvage"]) == 35 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Sun Coin"]) == 1 and orphans <= 0,
 		"two raids, one upgrade, Ram Ridge, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
 
