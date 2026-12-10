@@ -18,6 +18,16 @@ const RAMP_RUN := Vector2(1.5, 6.0)
 ## Stay under the player's default 45 degree floor_max_angle so the ramp is walkable, not a wall.
 const RAMP_MAX_SLOPE_DEG := 40.0
 const BELOW_START := 0.6
+## Ghost-line tint while drawing. The host still decides; this is only a hint.
+const PREVIEW_COLORS := {
+	"bridge": Color(0.85, 0.93, 1.0, 0.9),
+	"ramp": Color(0.55, 0.95, 0.55, 0.9),
+	"shield": Color(0.45, 0.95, 1.0, 0.9),
+	"decoy": Color(1.0, 0.88, 0.3, 0.9),
+	"cooling": Color(0.75, 0.75, 0.8, 0.55),
+	"": Color(0.6, 0.6, 0.65, 0.45),
+}
+const PREVIEW_NAMES := {"bridge": "Bridge", "ramp": "Ramp", "shield": "Shield", "decoy": "Decoy", "cooling": "Recharging", "": ""}
 
 ## Where a cursor sample lands while drawing. Hits that fall into a gap (walls or a floor far
 ## below the stroke start) are replaced by the cursor ray's crossing with the start's height, so a

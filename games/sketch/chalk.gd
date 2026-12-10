@@ -28,6 +28,11 @@ var players_root: Node3D
 var is_dragging_bridge: bool = false
 var chalk_stroke := PackedVector3Array()
 var _ghost: MeshInstance3D
+var _ghost_label: Label
+var preview_kind := ""
+var _preview_dirty := false
+## kind -> Time.get_ticks_msec() when this client last asked the host for it (local cooldown hint only).
+var _local_sent: Dictionary = {}
 var cooldowns: Dictionary = {}
 var island_round: Node3D
 var raft_stroke := PackedVector3Array()
@@ -114,8 +119,16 @@ func _process(delta: float) -> void:
 		if released_stroke:
 			is_dragging_bridge = false
 			if not chalk_stroke.is_empty():
-				request_stroke(StrokeShape.simplify(chalk_stroke))
+				var simple := StrokeShape.simplify(chalk_stroke)
+				var guess := preview_stroke(simple, _drawer_position(Net.my_id()), Time.get_ticks_msec())
+				if guess != "" and guess != "cooling":
+					_local_sent[guess] = Time.get_ticks_msec()
+				request_stroke(simple)
 			chalk_stroke.clear()
+			preview_kind = ""
+		elif _preview_dirty:
+			preview_kind = preview_stroke(StrokeShape.simplify(chalk_stroke), _drawer_position(Net.my_id()), Time.get_ticks_msec())
+		_preview_dirty = false
 		_update_ghost()
 
 	if Input.is_action_just_pressed("deploy_decoy"):
@@ -159,8 +172,21 @@ func _sample_stroke_point(point: Vector3, released: bool = false) -> void:
 		reduced.append(chalk_stroke[-1])
 		chalk_stroke = reduced
 	chalk_stroke.append(point)
+	_preview_dirty = true
 
-## Local ghost line only. The host decides what the stroke becomes.
+## Client-side guess of what the host will build, using the same rules on the local copy of the level.
+## Returns a gadget kind, "cooling" if this client asked for that kind too recently, or "" if invalid.
+func preview_stroke(points: PackedVector3Array, drawer: Vector3, now_msec: int) -> String:
+	var result := classify_stroke(points, drawer)
+	var kind: String = result.kind
+	if kind == "":
+		return ""
+	var cooldown := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN, "ramp": RAMP_COOLDOWN}[kind] as float
+	if _local_sent.has(kind) and now_msec - int(_local_sent[kind]) < int(cooldown * 1000.0):
+		return "cooling"
+	return kind
+
+## Local ghost line and gadget name only. The host decides what the stroke becomes.
 func _update_ghost() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -174,6 +200,19 @@ func _update_ghost() -> void:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_ghost.material_override = mat
 		add_child(_ghost)
+		var layer := CanvasLayer.new()
+		layer.name = "StrokeHint"
+		add_child(layer)
+		_ghost_label = Label.new()
+		_ghost_label.add_theme_font_size_override("font_size", 18)
+		_ghost_label.add_theme_constant_override("outline_size", 6)
+		_ghost_label.add_theme_color_override("font_outline_color", Color(0.09, 0.19, 0.25))
+		layer.add_child(_ghost_label)
+	var color: Color = StrokeShape.PREVIEW_COLORS.get(preview_kind, StrokeShape.PREVIEW_COLORS[""])
+	(_ghost.material_override as StandardMaterial3D).albedo_color = color
+	_ghost_label.text = StrokeShape.PREVIEW_NAMES.get(preview_kind, "") if chalk_stroke.size() >= 1 else ""
+	_ghost_label.add_theme_color_override("font_color", color)
+	_ghost_label.position = get_viewport().get_mouse_position() + Vector2(18, -26)
 	var mesh := _ghost.mesh as ImmediateMesh
 	mesh.clear_surfaces()
 	if chalk_stroke.size() < 2:
