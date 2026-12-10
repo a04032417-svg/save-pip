@@ -87,7 +87,9 @@ func prepare_round() -> void:
 	if Net.lobby_enabled and game.island_round != null:
 		# Match the host's receipt to the replicated raid, even after an in-place replay.
 		var sync: MultiplayerSynchronizer = game.island_round.get_node("RoundSync")
-		sync.replication_config.add_property(NodePath(".:round_id"))
+		var round_id_path := NodePath(".:round_id")
+		if not sync.replication_config.has_property(round_id_path):
+			sync.replication_config.add_property(round_id_path)
 	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
 		game.island_round.extracted.connect(settle)
 		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))
@@ -127,10 +129,11 @@ func _save_settlement(round_id: String) -> bool:
 		return false
 	pending_settlements.erase(round_id)
 	_share_progress()
-	if Net.is_server_active() and is_instance_valid(game) and game.island_round.round_id == round_id:
+	if Net.is_server_active() and is_instance_valid(game) and is_instance_valid(game.island_round) \
+			and game.island_round.round_id == round_id:
 		Lobby.publish_receipt(round_id, result["receipt"])
 		Lobby.announce("Loot saved to the airship.")
-	return result["credited"]
+	return result.get("credited", false)
 
 func _build_upgrade(peer_id: int, upgrade_id: String) -> void:
 	var refusal := await airship.purchase(upgrade_id)
