@@ -417,6 +417,10 @@ func _hub_client() -> void:
 		_finish(false, "sun trim not recorded: %s" % Lobby.trims)
 		return
 	# Heroes are unique in a room: the host already plays hero 0, so asking for it is refused (Gemini on #29).
+	# A guest always has a real hero, never the host's (both installs default to the Knight).
+	if not Lobby.heroes.has(Net.my_id()) or int(Lobby.heroes[Net.my_id()]) == int(Lobby.heroes.get(1, -1)):
+		_finish(false, "guest has no authoritative hero: %s" % Lobby.heroes)
+		return
 	Lobby.choose_hero(int(Lobby.heroes.get(1, 0)))
 	Lobby.choose_hero(3)
 	if not await _until(func(): return int(Lobby.heroes.get(Net.my_id(), -1)) == 3, SYNC_WAIT * 2) or int(Lobby.heroes.get(1, -1)) == 3:
@@ -462,7 +466,7 @@ func _hub_late() -> void:
 	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) >= 0 and Lobby.airship.has("upgrades"), SYNC_WAIT):
 		_finish(false, "late joiner got no airship view")
 		return
-	var ok: bool = entry.game == null and not Lobby.seats.get(Net.my_id(), true)
+	var ok: bool = entry.game == null and not Lobby.seats.get(Net.my_id(), true) and Lobby.heroes.has(Net.my_id())
 	_mark("hub-late-done")
 	Lobby.leave()
 	_finish(ok, "boarded the airship between raids")

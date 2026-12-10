@@ -195,6 +195,9 @@ func _host_lost() -> void:
 func _peer_joined(id: int) -> void:
 	if Net.is_server_active() and _authenticating.erase(id):
 		seats[id] = false
+		# Every seat gets a real hero at once (Codex P2 on #29); the guest's saved choice replaces it
+		# when that hero is free.
+		heroes[id] = _free_hero()
 		_publish_room()
 		if not airship.is_empty():
 			publish_airship(airship, id)
@@ -339,6 +342,13 @@ func _record_hero(id: int, hero: int) -> void:
 	heroes[id] = hero
 	_publish_room()
 
+func _free_hero() -> int:
+	var taken := heroes.values()
+	for hero in SketchSettings.HEROES.size():
+		if not taken.has(hero):
+			return hero
+	return 0
+
 ## SS-M5.1 title screen: one click from the title into Sunbreak Cove with three bots.
 func start_solo_raid(hero: int) -> void:
 	play_solo()
@@ -388,10 +398,10 @@ func _receive_room(roster: Dictionary, room_state: State, room_island: String, r
 	_renew_deadline()
 	if state == State.WAITING:
 		message = "Connected to the room."
-		if previous == State.CONNECTING:
-			_ask_hero.rpc_id(1, SketchSettings.hero()) # bring the adventurer chosen on the title
 	elif state == State.HUB:
 		message = "Back on the airship."
+	if previous == State.CONNECTING and is_gathering():
+		_ask_hero.rpc_id(1, SketchSettings.hero()) # bring the adventurer chosen on the title (WAITING or HUB)
 	if state == State.STARTING and previous != State.STARTING:
 		prepare_round.emit()
 		_round_loaded.rpc_id(1)
