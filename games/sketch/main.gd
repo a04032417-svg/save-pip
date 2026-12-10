@@ -24,6 +24,7 @@ func _ready() -> void:
 	players_root = Node3D.new()
 	players_root.name = "Players"
 	add_child(players_root)
+	chalk.players_root = players_root
 
 	player_spawner = MultiplayerSpawner.new()
 	player_spawner.name = "PlayerSpawner"

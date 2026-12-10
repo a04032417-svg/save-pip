@@ -9,14 +9,24 @@ const BRIDGE_COOLDOWN: float = 1.0
 const DECOY_COOLDOWN: float = 1.5
 const MIN_BRIDGE_SPAN: float = 2.0
 const MAX_BRIDGE_SPAN: float = 9.0
+const MAX_SHIELDS: int = 2
+const MAX_RAMPS: int = 2
+const SHIELD_COOLDOWN: float = 3.0
+const RAMP_COOLDOWN: float = 1.5
+const STROKE_POINT_SPACING: float = 0.2
+const DRAW_RANGE: float = 14.0
+const SHIELD_SCRIPT := preload("res://m3/shield.gd")
+const RAMP_SCRIPT := preload("res://m3/ramp.gd")
 
 var spawner: MultiplayerSpawner
 var bridge_container: Node3D
 var decoy_container: Node3D
 var level_ref: CanyonLevel
+var players_root: Node3D
 
 var is_dragging_bridge: bool = false
-var drag_start_world: Vector3 = Vector3.ZERO
+var chalk_stroke := PackedVector3Array()
+var _ghost: MeshInstance3D
 var cooldowns: Dictionary = {}
 var island_round: Node3D
 var raft_stroke := PackedVector3Array()
@@ -52,6 +62,16 @@ func _custom_spawn(data: Variant) -> Node:
 		d.name = dict.get("name", "Decoy_%d" % Time.get_ticks_usec())
 		d.position = dict["pos"]
 		return d
+	elif kind == "shield":
+		var shield: ChalkShield = SHIELD_SCRIPT.new()
+		shield.name = dict.get("name", "Shield_%d" % Time.get_ticks_usec())
+		shield.configure(dict["center"], dict["radius"])
+		return shield
+	elif kind == "ramp":
+		var ramp: ChalkRamp = RAMP_SCRIPT.new()
+		ramp.name = dict.get("name", "Ramp_%d" % Time.get_ticks_usec())
+		ramp.configure(dict["low"], dict["high"])
+		return ramp
 	return Node3D.new()
 
 func _process(delta: float) -> void:
@@ -62,7 +82,9 @@ func _process(delta: float) -> void:
 		return
 	if island_round != null and island_round.phase >= island_round.Phase.ESCAPED:
 		is_dragging_bridge = false
+		chalk_stroke.clear()
 		raft_stroke.clear()
+		_update_ghost()
 		return
 
 	if Input.is_action_just_pressed("draw_bridge"):
@@ -73,7 +95,8 @@ func _process(delta: float) -> void:
 		var hit: Dictionary = _raycast_mouse()
 		if not hit.is_empty():
 			is_dragging_bridge = true
-			drag_start_world = hit["position"]
+			chalk_stroke.clear()
+			_sample_stroke_point(hit["position"])
 
 	if not raft_stroke.is_empty():
 		var released := Input.is_action_just_released("draw_bridge")
@@ -82,11 +105,17 @@ func _process(delta: float) -> void:
 			island_round.request_raft(raft_stroke)
 			raft_stroke.clear()
 
-	if Input.is_action_just_released("draw_bridge") and is_dragging_bridge:
-		is_dragging_bridge = false
-		var hit_end: Dictionary = _raycast_mouse()
-		if not hit_end.is_empty():
-			request_bridge(drag_start_world, hit_end["position"])
+	if is_dragging_bridge:
+		var released_stroke := Input.is_action_just_released("draw_bridge")
+		var hit_now: Dictionary = _raycast_mouse()
+		if not hit_now.is_empty():
+			_sample_stroke_point(hit_now["position"], released_stroke)
+		if released_stroke:
+			is_dragging_bridge = false
+			if not chalk_stroke.is_empty():
+				request_stroke(StrokeShape.simplify(chalk_stroke))
+			chalk_stroke.clear()
+		_update_ghost()
 
 	if Input.is_action_just_pressed("deploy_decoy"):
 		var hit_decoy: Dictionary = _raycast_mouse()
@@ -108,6 +137,42 @@ func _sample_raft_point(point: Vector3, released: bool = false) -> void:
 		reduced.append(raft_stroke[-1])
 		raft_stroke = reduced
 	raft_stroke.append(point)
+
+func _sample_stroke_point(point: Vector3, released: bool = false) -> void:
+	if not chalk_stroke.is_empty():
+		var distance := chalk_stroke[-1].distance_to(point)
+		if distance == 0.0 or (not released and distance <= STROKE_POINT_SPACING):
+			return
+	if chalk_stroke.size() == StrokeShape.MAX_POINTS:
+		var reduced := PackedVector3Array()
+		for i in range(0, chalk_stroke.size() - 1, 2):
+			reduced.append(chalk_stroke[i])
+		reduced.append(chalk_stroke[-1])
+		chalk_stroke = reduced
+	chalk_stroke.append(point)
+
+## Local ghost line only. The host decides what the stroke becomes.
+func _update_ghost() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _ghost == null:
+		_ghost = MeshInstance3D.new()
+		_ghost.name = "StrokeGhost"
+		_ghost.mesh = ImmediateMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1, 1, 1, 0.8)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_ghost.material_override = mat
+		add_child(_ghost)
+	var mesh := _ghost.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	if chalk_stroke.size() < 2:
+		return
+	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	for p in chalk_stroke:
+		mesh.surface_add_vertex(p + Vector3.UP * 0.05)
+	mesh.surface_end()
 
 func _dock_water_cursor() -> Vector3:
 	var cam := get_viewport().get_camera_3d()
@@ -133,6 +198,82 @@ func _raycast_mouse() -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(origin, end, 1)
 	return space.intersect_ray(query)
 
+func request_stroke(points: PackedVector3Array) -> void:
+	if Net.is_server_active():
+		validate_and_spawn_stroke(1, points)
+	else:
+		_rpc_request_stroke.rpc_id(1, points)
+
+@rpc("any_peer", "reliable")
+func _rpc_request_stroke(points: PackedVector3Array) -> void:
+	if not Net.is_server_active():
+		return
+	validate_and_spawn_stroke(multiplayer.get_remote_sender_id(), points)
+
+## Host only. Recomputes the gadget from the points and the surfaces under them; the client's guess is never trusted.
+func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dictionary:
+	var clean := StrokeShape.sanitize(points)
+	if clean.is_empty():
+		return {"kind": "", "reason": "invalid points", "spawned": false}
+	var drawer := _drawer_position(peer_id)
+	if not drawer.is_finite() or drawer.distance_to(clean[0]) > DRAW_RANGE:
+		return {"kind": "", "reason": "stroke out of reach", "spawned": false}
+	var tags := {
+		"start": surface_tag(clean[0]),
+		"end": surface_tag(clean[-1]),
+		"mid": surface_tag((clean[0] + clean[-1]) * 0.5),
+		"center": surface_tag(StrokeShape.centroid(clean)),
+	}
+	var result := StrokeShape.classify(clean, tags)
+	var spawned := false
+	match result.kind:
+		"bridge":
+			spawned = _validate_and_spawn_bridge(peer_id, result.start, result.end)
+		"decoy":
+			spawned = _validate_and_spawn_decoy(peer_id, result.pos)
+		"shield":
+			spawned = _spawn_capped(peer_id, "shield", SHIELD_COOLDOWN, get_shields(), MAX_SHIELDS,
+				{"center": result.center, "radius": result.radius})
+		"ramp":
+			spawned = _spawn_capped(peer_id, "ramp", RAMP_COOLDOWN, get_ramps(), MAX_RAMPS,
+				{"low": result.low, "high": result.high})
+	result["spawned"] = spawned
+	return result
+
+func _drawer_position(peer_id: int) -> Vector3:
+	if players_root == null:
+		return Vector3.INF
+	var player := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D
+	return player.global_position if player != null else Vector3.INF
+
+## "floor" if solid ground or chalk lies just under the point, otherwise "gap".
+func surface_tag(point: Vector3) -> String:
+	if level_ref == null or not level_ref.is_inside_tree():
+		return "none"
+	var space := level_ref.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN * 2.5, 1 | 8)
+	return "floor" if not space.intersect_ray(query).is_empty() else "gap"
+
+func _spawn_capped(peer_id: int, kind: String, cooldown: float, existing: Array, cap: int, data: Dictionary) -> bool:
+	var cd_key := "%s_%d" % [kind, peer_id]
+	if float(cooldowns.get(cd_key, 0.0)) > 0.0:
+		return false
+	if existing.size() >= cap:
+		existing[0].queue_free()
+	cooldowns[cd_key] = cooldown
+	data["kind"] = kind
+	data["name"] = "%s_%d_%d" % [kind.capitalize(), peer_id, Time.get_ticks_usec()]
+	spawner.spawn(data)
+	return true
+
+## Host only. A shield around the point eats this catch and breaks.
+func absorb_catch(point: Vector3) -> bool:
+	for shield in get_shields():
+		if shield.covers(point):
+			shield.queue_free()
+			return true
+	return false
+
 func request_bridge(start_pos: Vector3, end_pos: Vector3) -> void:
 	if Net.is_server_active():
 		_validate_and_spawn_bridge(1, start_pos, end_pos)
@@ -157,13 +298,13 @@ func _rpc_request_decoy(world_pos: Vector3) -> void:
 		return
 	_validate_and_spawn_decoy(multiplayer.get_remote_sender_id(), world_pos)
 
-func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vector3) -> void:
+func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vector3) -> bool:
 	var cd_key: String = "bridge_%d" % peer_id
 	if float(cooldowns.get(cd_key, 0.0)) > 0.0:
-		return
+		return false
 	var dist: float = start_pos.distance_to(end_pos)
 	if dist < MIN_BRIDGE_SPAN or dist > MAX_BRIDGE_SPAN:
-		return
+		return false
 
 	var existing: Array[ChalkBridge] = get_bridges()
 	if existing.size() >= MAX_BRIDGES:
@@ -177,11 +318,12 @@ func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vecto
 		"start": start_pos,
 		"end": end_pos
 	})
+	return true
 
-func _validate_and_spawn_decoy(peer_id: int, world_pos: Vector3) -> void:
+func _validate_and_spawn_decoy(peer_id: int, world_pos: Vector3) -> bool:
 	var cd_key: String = "decoy_%d" % peer_id
 	if float(cooldowns.get(cd_key, 0.0)) > 0.0:
-		return
+		return false
 
 	var existing: Array[ChalkDecoy] = get_decoys()
 	if existing.size() >= MAX_DECOYS:
@@ -194,6 +336,7 @@ func _validate_and_spawn_decoy(peer_id: int, world_pos: Vector3) -> void:
 		"name": decoy_name,
 		"pos": world_pos
 	})
+	return true
 
 func get_bridges() -> Array[ChalkBridge]:
 	var out: Array[ChalkBridge] = []
@@ -206,5 +349,19 @@ func get_decoys() -> Array[ChalkDecoy]:
 	var out: Array[ChalkDecoy] = []
 	for child in get_children():
 		if child is ChalkDecoy and not child.is_queued_for_deletion():
+			out.append(child)
+	return out
+
+func get_shields() -> Array[ChalkShield]:
+	var out: Array[ChalkShield] = []
+	for child in get_children():
+		if child is ChalkShield and not child.is_queued_for_deletion():
+			out.append(child)
+	return out
+
+func get_ramps() -> Array[ChalkRamp]:
+	var out: Array[ChalkRamp] = []
+	for child in get_children():
+		if child is ChalkRamp and not child.is_queued_for_deletion():
 			out.append(child)
 	return out

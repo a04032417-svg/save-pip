@@ -1,0 +1,128 @@
+class_name StrokeShape
+extends RefCounted
+## Host-side recognition of a simplified chalk stroke.
+## The client only sends points; the host reads the surfaces under them and decides the gadget.
+
+const MAX_POINTS := 64
+const SIMPLIFY_EPSILON := 0.12
+const DECOY_MAX_LENGTH := 0.6
+const STRAIGHTNESS := 0.85
+const CLOSURE := 0.25
+const ROUNDNESS := 0.45
+const SHIELD_LENGTH := Vector2(2.0, 9.0)
+const SHIELD_RADIUS := Vector2(0.8, 1.6)
+const BRIDGE_SPAN := Vector2(2.0, 9.0)
+const BRIDGE_MAX_RISE := 0.8
+const RAMP_RISE := Vector2(0.6, 2.6)
+const RAMP_RUN := Vector2(1.5, 6.0)
+
+## Returns the points if they are usable, or an empty array.
+static func sanitize(points: PackedVector3Array) -> PackedVector3Array:
+	if points.is_empty() or points.size() > MAX_POINTS:
+		return PackedVector3Array()
+	for p in points:
+		if not p.is_finite():
+			return PackedVector3Array()
+	return points
+
+## Ramer-Douglas-Peucker simplification, run on the client before sending.
+static func simplify(points: PackedVector3Array, epsilon: float = SIMPLIFY_EPSILON) -> PackedVector3Array:
+	if points.size() < 3:
+		return points
+	var keep := PackedByteArray()
+	keep.resize(points.size())
+	keep.fill(0)
+	keep[0] = 1
+	keep[points.size() - 1] = 1
+	var stack: Array[Vector2i] = [Vector2i(0, points.size() - 1)]
+	while not stack.is_empty():
+		var span: Vector2i = stack.pop_back()
+		var best := -1.0
+		var index := -1
+		for i in range(span.x + 1, span.y):
+			var d := _segment_distance(points[i], points[span.x], points[span.y])
+			if d > best:
+				best = d
+				index = i
+		if index != -1 and best > epsilon:
+			keep[index] = 1
+			stack.append(Vector2i(span.x, index))
+			stack.append(Vector2i(index, span.y))
+	var out := PackedVector3Array()
+	for i in points.size():
+		if keep[i] == 1:
+			out.append(points[i])
+	return out
+
+static func path_length(points: PackedVector3Array) -> float:
+	var total := 0.0
+	for i in range(1, points.size()):
+		total += points[i - 1].distance_to(points[i])
+	return total
+
+static func centroid(points: PackedVector3Array) -> Vector3:
+	var sum := Vector3.ZERO
+	for p in points:
+		sum += p
+	return sum / maxf(1.0, float(points.size()))
+
+## tags: {"start", "mid", "end", "center"} -> "floor" | "gap" | "none", read by the host.
+## Returns {"kind": ..., ...} or {"kind": "", "reason": ...}.
+static func classify(points: PackedVector3Array, tags: Dictionary) -> Dictionary:
+	var clean := sanitize(points)
+	if clean.is_empty():
+		return _reject("invalid points")
+	var start := clean[0]
+	var end := clean[-1]
+	var length := path_length(clean)
+	if length < DECOY_MAX_LENGTH:
+		if tags.get("start") == "floor":
+			return {"kind": "decoy", "pos": start}
+		return _reject("tap needs ground")
+	var chord := start.distance_to(end)
+	if chord / length < CLOSURE and clean.size() >= 4:
+		return _classify_loop(clean, length, tags)
+	if chord / length < STRAIGHTNESS:
+		return _reject("stroke is neither straight nor closed")
+	if tags.get("start") != "floor" or tags.get("end") != "floor":
+		return _reject("both ends need ground")
+	var rise := absf(end.y - start.y)
+	var run := Vector2(end.x - start.x, end.z - start.z).length()
+	if tags.get("mid") == "gap":
+		if rise > BRIDGE_MAX_RISE:
+			return _reject("bridge ends are uneven")
+		if chord < BRIDGE_SPAN.x or chord > BRIDGE_SPAN.y:
+			return _reject("bridge span out of range")
+		return {"kind": "bridge", "start": start, "end": end}
+	if rise >= RAMP_RISE.x and rise <= RAMP_RISE.y and run >= RAMP_RUN.x and run <= RAMP_RUN.y:
+		var low := start if start.y < end.y else end
+		var high := end if start.y < end.y else start
+		return {"kind": "ramp", "low": low, "high": high}
+	return _reject("line needs a gap below or a ledge to climb")
+
+static func _classify_loop(points: PackedVector3Array, length: float, tags: Dictionary) -> Dictionary:
+	if length < SHIELD_LENGTH.x or length > SHIELD_LENGTH.y:
+		return _reject("loop size out of range")
+	if tags.get("center") != "floor":
+		return _reject("shield needs ground")
+	var center := centroid(points)
+	var near := INF
+	var far := 0.0
+	var mean := 0.0
+	for p in points:
+		var r := Vector2(p.x - center.x, p.z - center.z).length()
+		near = minf(near, r)
+		far = maxf(far, r)
+		mean += r
+	mean /= float(points.size())
+	if far <= 0.0 or near / far < ROUNDNESS:
+		return _reject("loop is not round enough")
+	return {"kind": "shield", "center": center, "radius": clampf(mean, SHIELD_RADIUS.x, SHIELD_RADIUS.y)}
+
+static func _reject(reason: String) -> Dictionary:
+	return {"kind": "", "reason": reason}
+
+static func _segment_distance(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var t := 0.0 if ab.length_squared() == 0.0 else clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
