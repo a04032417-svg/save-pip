@@ -67,6 +67,13 @@ def run(godot: str, directory: Path, port: int) -> None:
         stalled.send_signal(signal.SIGSTOP)
         (directory / "stall-suspended").touch()
         passed("stall-host", 5)
+
+        # SS-M4: two raids in a row from the airship hub.
+        start("hub-host")
+        marker("hub-listening", 5, "hub-host")
+        start("hub-client")
+        passed("hub-client", 20)
+        passed("hub-host", 5)
     finally:
         for process in processes.values():
             if process.poll() is None:

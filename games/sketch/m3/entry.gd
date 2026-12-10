@@ -2,9 +2,17 @@ extends Node
 
 const GAME := preload("res://main.tscn")
 const MENU := preload("res://m3/lobby_menu.gd")
+## Salvage credited for each chest the raft carries home (SS-M4 balance lives in data later).
+const SALVAGE_PER_CHEST := 10
+## After an escape or a flood the host brings everyone back to the airship unless someone
+## asked to replay the same island first.
+const HUB_DELAY := 6.0
 
 var game: Node
 var menu: Control
+## Host-owned airship save; clients only ever see Lobby.airship.
+var airship := SketchSave.new()
+var _hub_timer := 0.0
 
 func _ready() -> void:
 	if not Net.lobby_enabled:
@@ -12,6 +20,7 @@ func _ready() -> void:
 		return
 	Lobby.changed.connect(func(): _update_lobby.call_deferred())
 	Lobby.prepare_round.connect(prepare_round)
+	Lobby.round_ending.connect(_drop_game)
 	if DisplayServer.get_name() != "headless":
 		menu = MENU.new()
 		add_child(menu)
@@ -27,14 +36,50 @@ func prepare_round() -> void:
 		return
 	game = GAME.instantiate()
 	add_child(game)
+	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
+		game.island_round.extracted.connect(settle)
+
+## Host: make an extraction durable exactly once, then share the new airship view.
+func settle(round_id: String, loot: PackedStringArray) -> bool:
+	if not Net.is_server_active():
+		return false
+	if airship.data == SketchSave.defaults() and airship.load_note.is_empty():
+		airship.load_save()
+	var trophies := {}
+	for item in loot:
+		trophies[item] = int(trophies.get(item, 0)) + 1
+	var ok := airship.settle(round_id, loot.size() * SALVAGE_PER_CHEST, trophies)
+	if ok:
+		Lobby.publish_airship(airship.snapshot())
+	return ok
+
+func _process(delta: float) -> void:
+	if not Net.lobby_enabled or not Net.is_server_active() or Lobby.state != Lobby.State.PLAYING:
+		_hub_timer = 0.0
+		return
+	var round: SketchRound = game.island_round if is_instance_valid(game) else null
+	if round == null or round.phase < SketchRound.Phase.ESCAPED:
+		_hub_timer = 0.0
+		return
+	_hub_timer += delta
+	if _hub_timer >= HUB_DELAY:
+		_hub_timer = 0.0
+		Lobby.return_to_hub()
 
 func _update_lobby() -> void:
-	if Lobby.state == Lobby.State.OFFLINE and is_instance_valid(game):
-		remove_child(game)
-		game.queue_free()
-		game = null
+	if Net.is_server_active() and Lobby.airship.is_empty() and Lobby.is_gathering():
+		airship.load_save()
+		Lobby.publish_airship(airship.snapshot())
+	if Lobby.state == Lobby.State.OFFLINE or Lobby.state == Lobby.State.HUB:
+		_drop_game() # every peer drops its island when the room goes back to the airship
 	if menu != null:
 		menu.visible = Lobby.state != Lobby.State.PLAYING
+
+func _drop_game() -> void:
+	if is_instance_valid(game):
+		remove_child(game)
+		game.queue_free()
+	game = null
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Net.lobby_enabled and Lobby.state == Lobby.State.PLAYING and event.is_action_pressed("ui_cancel"):
