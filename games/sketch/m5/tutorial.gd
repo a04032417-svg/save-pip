@@ -87,8 +87,13 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(game) or game.island_round == null:
 		return
 	var round: SketchRound = game.island_round
-	if round.phase >= SketchRound.Phase.ESCAPED:
-		finish() # a finished raid means the basics are known
+	if round.phase == SketchRound.Phase.ESCAPED:
+		finish() # sailing home needs the raft, so the basics are known
+		return
+	if round.phase == SketchRound.Phase.FLOODED:
+		# SS-F1 (Codex #17): running out of tide is not learning; hide the tips for this raid only,
+		# they come back next raid.
+		_set_step("")
 		return
 	_pulse += delta
 	var glow := 0.55 + 0.45 * sin(_pulse * 4.0)

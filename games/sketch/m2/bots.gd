@@ -35,7 +35,8 @@ func _physics_process(_delta: float) -> void:
 
 static func bridge_at(chalk: ChalkSystem, anchor: Vector3) -> bool:
 	for bridge in chalk.get_bridges():
-		if bridge.start_point.distance_to(anchor) < 1.0:
+		# SS-F1 (Codex #18): a bridge drawn from the far bank counts too.
+		if bridge.start_point.distance_to(anchor) < 1.0 or bridge.end_point.distance_to(anchor) < 1.0:
 			return true
 	return false
 

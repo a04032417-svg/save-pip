@@ -153,6 +153,11 @@ func _host_checks() -> void:
 	chalk._local_sent["bridge"] = 1000
 	_check(chalk.preview_stroke(_line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6), here, 1500) == "cooling", "preview shows recharging inside the bridge cooldown")
 	_check(chalk.preview_stroke(_line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6), here, 2100) == "bridge", "preview clears after the cooldown")
+	var missing := []
+	for kind: String in ["bridge", "decoy", "shield", "ramp", "slick", "spring", "lantern", "hook"]:
+		if chalk.cooldown_for(kind) <= 0.0:
+			missing.append(kind)
+	_check(missing.is_empty(), "SS-F1: the stroke preview knows the cooldown of every gadget (missing: %s)" % [missing])
 	# Holding still: the hint must still clear when the cooldown runs out, and follow the drawer's reach.
 	chalk.chalk_stroke = _line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6)
 	chalk._preview_dirty = true
