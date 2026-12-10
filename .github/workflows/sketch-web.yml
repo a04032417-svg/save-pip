@@ -48,3 +48,25 @@ jobs:
           path: |
             ${{ runner.temp }}/sketch-and-scavenge-web.zip
             ${{ runner.temp }}/web-smoke.png
+      # Only the build that passed the browser smoke test on main is published (GitHub Pages, no keys).
+      - if: github.ref == 'refs/heads/main'
+        run: touch build/web/.nojekyll
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  publish:
+    needs: web
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

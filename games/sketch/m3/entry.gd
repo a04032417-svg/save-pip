@@ -33,8 +33,15 @@ func _ready() -> void:
 		add_child(menu)
 	# SS-M5 CI smoke test: the web page opened with ?smoke starts a solo raid by itself and reports
 	# in the browser console, so a headless browser can check the real export.
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search", true)).contains("smoke"):
+	var query := str(JavaScriptBridge.eval("location.search", true)) if OS.has_feature("web") else ""
+	if query.contains("smoke=check"):
+		_web_smoke_check.call_deferred()
+	elif query.contains("smoke"):
 		_web_smoke.call_deferred()
+	# A browser that cannot keep files (e.g. a private window) is told so before anyone plays.
+	if OS.has_feature("web") and not OS.is_userfs_persistent():
+		Lobby.message = "This browser cannot keep your airship save (private window or storage blocked)."
+		Lobby.changed.emit.call_deferred()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--m3-test="):
 			var test: Node = load("res://tests/m3_test.gd").new()
@@ -145,9 +152,30 @@ func _web_smoke() -> void:
 			break
 		await get_tree().process_frame
 	var ok: bool = Lobby.state == Lobby.State.PLAYING and is_instance_valid(game) and game.players_root.get_child_count() == 4
-	print("[WEB_SMOKE] %s solo raid with %d crew, renderer %s" % ["PASS" if ok else "FAIL",
-		game.players_root.get_child_count() if is_instance_valid(game) else 0,
-		ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method")])
+	var crew: int = game.players_root.get_child_count() if is_instance_valid(game) else 0
+	# Persistence through the real browser file system (Codex P2): settle once, refuse the duplicate,
+	# then the page is reloaded with ?smoke=check and must read the same airship back.
+	var round_id := ""
+	var settled := false
+	var duplicate := true
+	if ok:
+		round_id = game.island_round.round_id
+		game.island_round.escape_with(PackedStringArray(["Sun Coin", "River Jade"]))
+		settled = airship.is_settled(round_id) and int(airship.data["salvage"]) == 20
+		duplicate = settle(round_id, PackedStringArray(["Sun Coin", "River Jade"]))
+	ok = ok and settled and not duplicate and OS.is_userfs_persistent()
+	print("[WEB_SMOKE] %s solo raid with %d crew, salvage %d, duplicate paid %s, persistent %s, renderer %s, round %s" % [
+		"PASS" if ok else "FAIL", crew, int(airship.data["salvage"]), duplicate, OS.is_userfs_persistent(),
+		ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method"), round_id])
+
+func _web_smoke_check() -> void:
+	var fresh := SketchSave.new()
+	fresh.load_save()
+	var query := str(JavaScriptBridge.eval("location.search", true))
+	var round_id := query.get_slice("round=", 1).get_slice("&", 0)
+	var ok := int(fresh.data["salvage"]) == 20 and not round_id.is_empty() and fresh.is_settled(round_id)
+	print("[WEB_CHECK] %s after reload: salvage %d, round %s settled %s" % ["PASS" if ok else "FAIL",
+		int(fresh.data["salvage"]), round_id, fresh.is_settled(round_id)])
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Net.lobby_enabled and Lobby.state == Lobby.State.PLAYING and event.is_action_pressed("ui_cancel"):

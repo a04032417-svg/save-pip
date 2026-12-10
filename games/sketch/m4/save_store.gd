@@ -153,6 +153,10 @@ func _write_atomic(next: Dictionary) -> bool:
 ## Web (SS-M5, Gemini): the browser file system (IndexedDB) does not promise an atomic rename, so the
 ## save is written in place and closed cleanly; a failed write leaves memory unchanged.
 func _write_direct(next: Dictionary) -> bool:
+	# Keep the last good save first, so a write cut short in the browser can still be restored from
+	# .bak; a damaged main file never overwrites a good backup (Codex P1).
+	if _main_valid and FileAccess.file_exists(path):
+		DirAccess.copy_absolute(_abs(path), _abs(path + ".bak"))
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return false

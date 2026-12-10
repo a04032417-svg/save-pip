@@ -25,14 +25,22 @@ with sync_playwright() as p:
     deadline = time.time() + 240
     while time.time() < deadline and not any("[WEB_SMOKE]" in l for l in lines):
         page.wait_for_timeout(500)
-    page.wait_for_timeout(4000)  # let a few frames of the raid render
+    page.wait_for_timeout(4000)  # let a few frames of the raid render; the save also syncs to IndexedDB
     page.screenshot(path=shot)
+    # Reload in the same browser profile: the airship must come back from the browser's storage.
+    marker = next((l for l in lines if "[WEB_SMOKE]" in l), "")
+    round_id = marker.rsplit("round ", 1)[-1].strip() if "round " in marker else ""
+    page.goto(url.replace("smoke=1", f"smoke=check&round={round_id}"))
+    deadline = time.time() + 240
+    while time.time() < deadline and not any("[WEB_CHECK]" in l for l in lines):
+        page.wait_for_timeout(500)
     browser.close()
 server.shutdown()
 
 bad = [l for l in lines if "SCRIPT ERROR" in l or "Parse Error" in l or "Failed loading resource" in l] + errors
 marker = next((l for l in lines if "[WEB_SMOKE]" in l), "")
-result = {"marker": marker, "bad": bad[:10], "console_lines": len(lines)}
+check = next((l for l in lines if "[WEB_CHECK]" in l), "")
+result = {"marker": marker, "check": check, "bad": bad[:10], "console_lines": len(lines)}
 print(json.dumps(result, indent=2))
 print("\n".join(lines[-15:]))
-sys.exit(0 if "[WEB_SMOKE] PASS" in marker and not bad else 1)
+sys.exit(0 if "[WEB_SMOKE] PASS" in marker and "[WEB_CHECK] PASS" in check and not bad else 1)
