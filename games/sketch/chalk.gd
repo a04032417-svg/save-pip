@@ -21,6 +21,12 @@ const RAMP_SCRIPT := preload("res://m3/ramp.gd")
 const GROUND_GADGET := preload("res://m3/ground_gadget.gd")
 const GROUND_GADGET_CAP := 2
 const GROUND_GADGET_COOLDOWN := 2.0
+const LANTERN_SCRIPT := preload("res://m3/lantern.gd")
+const ROPE_SCRIPT := preload("res://m3/hook_rope.gd")
+const MAX_LANTERNS: int = 2
+const LANTERN_COOLDOWN: float = 4.0
+## Hooks are a strong escape, so they recharge slowly (Gemini critique).
+const HOOK_COOLDOWN: float = 4.0
 
 var spawner: MultiplayerSpawner
 var bridge_container: Node3D
@@ -91,6 +97,16 @@ func _custom_spawn(data: Variant) -> Node:
 		gadget.name = dict["name"]
 		gadget.configure(dict, players_root)
 		return gadget
+	elif kind == "lantern":
+		var lantern: ChalkLantern = LANTERN_SCRIPT.new()
+		lantern.name = dict.get("name", "Lantern_%d" % Time.get_ticks_usec())
+		lantern.configure(dict["center"])
+		return lantern
+	elif kind == "hook":
+		var rope: ChalkHookRope = ROPE_SCRIPT.new()
+		rope.name = dict.get("name", "Hook_%d" % Time.get_ticks_usec())
+		rope.configure(dict["from"], dict["anchor"])
+		return rope
 	return Node3D.new()
 
 func _process(delta: float) -> void:
@@ -307,6 +323,10 @@ func classify_stroke(points: PackedVector3Array, drawer: Vector3) -> Dictionary:
 		"mid": surface_tag((clean[0] + clean[-1]) * 0.5),
 		"center": surface_tag(StrokeShape.centroid(clean), SURFACE_SNAP),
 	}
+	var anchor := anchor_near(clean[-1])
+	if anchor != null:
+		tags["end_anchor"] = true
+		tags["anchor_position"] = anchor.ring_position()
 	var result := StrokeShape.classify(clean, tags)
 	if result.kind == "ramp":
 		# Pull the top of the ramp back to the ledge rim so the slope lands on the ledge
@@ -376,8 +396,49 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		"slick", "spring":
 			spawned = _spawn_capped(peer_id, result.kind, GROUND_GADGET_COOLDOWN,
 				get_ground_gadgets(result.kind), GROUND_GADGET_CAP, result)
+
+		"lantern":
+			spawned = _spawn_capped(peer_id, "lantern", LANTERN_COOLDOWN, get_lanterns(), MAX_LANTERNS,
+				{"center": result.center})
+		"hook":
+			spawned = _fire_hook(peer_id, result.anchor)
 	result["spawned"] = spawned
 	return result
+
+## The hook anchor whose base is within reach of the point, if any.
+func anchor_near(point: Vector3) -> HookAnchor:
+	if level_ref == null or not level_ref.is_inside_tree():
+		return null
+	for node in level_ref.get_tree().get_nodes_in_group(HookAnchor.GROUP):
+		var anchor := node as HookAnchor
+		if anchor == null:
+			continue
+		var base := anchor.global_position
+		if Vector2(point.x - base.x, point.z - base.z).length() <= HookAnchor.SNAP and absf(point.y - base.y) <= HookAnchor.RING_HEIGHT + 0.5:
+			return anchor
+	return null
+
+## Host only. Pulls the drawer to the anchor ring and shows the rope to everyone.
+func _fire_hook(peer_id: int, anchor_pos: Vector3) -> bool:
+	var cd_key := "hook_%d" % peer_id
+	if float(cooldowns.get(cd_key, 0.0)) > 0.0:
+		return false
+	var drawer := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D if players_root != null else null
+	if drawer == null:
+		return false
+	cooldowns[cd_key] = HOOK_COOLDOWN
+	if drawer is PlayerCharacter:
+		(drawer as PlayerCharacter).begin_hook(anchor_pos)
+	spawner.spawn({"kind": "hook", "name": "Hook_%d_%d" % [peer_id, Time.get_ticks_usec()],
+		"from": drawer.global_position + Vector3.UP * 0.9, "anchor": anchor_pos})
+	return true
+
+## True if any lantern lights the point.
+func is_lit(point: Vector3) -> bool:
+	for lantern in get_lanterns():
+		if lantern.lights(point):
+			return true
+	return false
 
 func _drawer_position(peer_id: int) -> Vector3:
 	if players_root == null:
@@ -507,3 +568,10 @@ func get_ground_gadgets(kind: String = "") -> Array[ChalkGroundGadget]:
 		if child is ChalkGroundGadget and not child.is_queued_for_deletion() and (kind.is_empty() or child.kind == kind):
 			gadgets.append(child)
 	return gadgets
+
+func get_lanterns() -> Array[ChalkLantern]:
+	var out: Array[ChalkLantern] = []
+	for child in get_children():
+		if child is ChalkLantern and not child.is_queued_for_deletion():
+			out.append(child)
+	return out

@@ -11,8 +11,12 @@ const DECOY_MAX_LENGTH := 0.6
 const STRAIGHTNESS := 0.85
 const CLOSURE := 0.25
 const ROUNDNESS := 0.45
-const SHIELD_LENGTH := Vector2(2.0, 9.0)
-const SHIELD_RADIUS := Vector2(0.8, 1.6)
+const LOOP_LENGTH := Vector2(1.8, 10.5)
+## Lantern and shield loops are told apart by size, with a dead zone between them so a hurried
+## shield is never misread as a lantern (Gemini critique).
+const LANTERN_RADIUS := Vector2(0.35, 0.65)
+const SHIELD_RADIUS := Vector2(0.95, 1.6)
+const HOOK_MAX_LENGTH := 12.0
 const BRIDGE_SPAN := Vector2(2.0, 9.0)
 const BRIDGE_MAX_RISE := 0.8
 const RAMP_RISE := Vector2(0.6, 2.6)
@@ -133,6 +137,12 @@ static func classify(points: PackedVector3Array, tags: Dictionary) -> Dictionary
 			if not spring.is_empty():
 				return spring
 		return _reject("stroke is neither straight nor closed")
+	if tags.get("end_anchor", false):
+		if tags.get("start") != "floor":
+			return _reject("hook needs ground to start from")
+		if start.distance_to(end) > HOOK_MAX_LENGTH:
+			return _reject("hook anchor out of reach")
+		return {"kind": "hook", "from": start, "anchor": tags.get("anchor_position", end)}
 	if tags.get("start") != "floor" or tags.get("end") != "floor":
 		return _reject("both ends need ground")
 	var rise := absf(end.y - start.y)
@@ -156,10 +166,10 @@ static func _flat_floor(tags: Dictionary, start: Vector3, end: Vector3) -> bool:
 		and tags.get("center") == "floor" and absf(start.y - end.y) <= 0.25
 
 static func _classify_loop(points: PackedVector3Array, length: float, tags: Dictionary) -> Dictionary:
-	if length < SHIELD_LENGTH.x or length > SHIELD_LENGTH.y:
+	if length < LOOP_LENGTH.x or length > LOOP_LENGTH.y:
 		return _reject("loop size out of range")
 	if tags.get("center") != "floor":
-		return _reject("shield needs ground")
+		return _reject("loop needs ground")
 	var center := centroid(points)
 	var near := INF
 	var far := 0.0
@@ -183,7 +193,11 @@ static func _classify_loop(points: PackedVector3Array, length: float, tags: Dict
 		travelled += absf(step)
 	if absf(turned) < TAU * 0.8 or travelled > TAU * 1.3:
 		return _reject("loop does not go around once")
-	return {"kind": "shield", "center": center, "radius": clampf(mean, SHIELD_RADIUS.x, SHIELD_RADIUS.y)}
+	if mean >= LANTERN_RADIUS.x and mean <= LANTERN_RADIUS.y:
+		return {"kind": "lantern", "center": center}
+	if mean >= SHIELD_RADIUS.x and mean <= SHIELD_RADIUS.y:
+		return {"kind": "shield", "center": center, "radius": mean}
+	return _reject("loop size is between a lantern and a shield")
 
 static func _reject(reason: String) -> Dictionary:
 	return {"kind": "", "reason": reason}

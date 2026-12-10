@@ -22,6 +22,12 @@ const JUMP_BUFFER_TIME: float = 0.14
 @export var is_carrying: bool = false
 @export var is_stunned: bool = false
 
+## Host-side hook pull (SS-M3): gravity is off and the pull ends at the anchor or on a wall.
+const HOOK_SECONDS: float = 0.6
+const HOOK_MAX_SPEED: float = 26.0
+var hook_target := Vector3.INF
+var hook_time_left: float = 0.0
+
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
 var _spring_launch := Vector3.ZERO
@@ -159,7 +165,12 @@ func _simulate_host_physics(delta: float) -> void:
 		_spring_launch = Vector3.ZERO
 		_spring_push = Vector3.ZERO
 		velocity = Vector3.ZERO
+		hook_target = Vector3.INF
 		anim_state = "cover_head"
+		return
+
+	if hook_target.is_finite():
+		_step_hook(delta)
 		return
 
 	var inp: Dictionary = override_input if not override_input.is_empty() else Net.get_peer_input(peer_id)
@@ -223,6 +234,34 @@ func queue_spring_launch(impulse: Vector3) -> bool:
 	_spring_launch = impulse
 	return true
 
+func begin_hook(target: Vector3) -> void:
+	if not Net.is_server_active() or is_stunned:
+		return
+	hook_target = target
+	hook_time_left = HOOK_SECONDS
+
+func is_hooking() -> bool:
+	return hook_target.is_finite()
+
+func _step_hook(delta: float) -> void:
+	var to := hook_target - global_position
+	hook_time_left -= delta
+	if to.length() < 0.45 or hook_time_left <= -0.2:
+		_end_hook()
+		return
+	velocity = to / maxf(hook_time_left, delta)
+	if velocity.length() > HOOK_MAX_SPEED:
+		velocity = velocity.normalized() * HOOK_MAX_SPEED
+	anim_state = "jump"
+	move_and_slide()
+	if is_on_wall() and get_last_slide_collision() != null and velocity.length() < 1.0:
+		_end_hook()
+
+func _end_hook() -> void:
+	hook_target = Vector3.INF
+	hook_time_left = 0.0
+	velocity = Vector3.ZERO
+
 func _apply_animation_visuals() -> void:
 	if avatar != null:
 		avatar.update_pose(anim_state, is_carrying)
@@ -263,6 +302,7 @@ func _rpc_fade_and_respawn() -> void:
 	tw.tween_property(body_mat, "albedo_color:a", 1.0, 0.15)
 
 func respawn_at_checkpoint() -> void:
+	hook_target = Vector3.INF
 	global_position = spawn_point
 	sync_position = spawn_point
 	_spring_launch = Vector3.ZERO
