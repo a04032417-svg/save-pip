@@ -236,7 +236,17 @@ func _hub_host() -> void:
 		return
 	var first: SketchRound = entry.game.island_round
 	var first_id := first.round_id
+	# The disk refuses the first write: the loot must be kept and retried, never dropped.
+	var save_path: String = entry.airship.path
+	entry.airship.path = "user://no_such_dir/airship.json"
 	first.escape_with(PackedStringArray(["Gold Idol", "Pearl"]))
+	if int(entry.airship.data["salvage"]) != 0 or not entry.pending_settlements.has(first_id) or not Lobby.message.contains("retrying"):
+		_finish(false, "failed write was not kept for retry: %s / %s" % [entry.pending_settlements, Lobby.message])
+		return
+	entry.airship.path = save_path
+	if not await _until(func(): return entry.pending_settlements.is_empty(), SYNC_WAIT * 2):
+		_finish(false, "pending settlement never retried")
+		return
 	# A duplicate signal (retry) must not pay twice.
 	var paid_again: bool = entry.settle(first_id, PackedStringArray(["Gold Idol", "Pearl"]))
 	if int(entry.airship.data["salvage"]) != 20 or paid_again:
