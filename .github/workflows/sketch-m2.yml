@@ -65,7 +65,8 @@ jobs:
             --argjson captured "$captured" --arg errors "$errors" \
             '{mode: $mode, renderer_exit: $renderer_exit, captured: $captured, errors: $errors}' \
             > "$RUNNER_TEMP/sketch-render-result.json"
-          test "$renderer_exit" -eq 0 && test -z "$errors"
+          test "$renderer_exit" -eq 0
+          test -z "$errors"
           for shot in gameplay-gap island-overview character-closeup; do
             test -s "$RUNNER_TEMP/sketch-m2-shots/$shot.png"
           done
