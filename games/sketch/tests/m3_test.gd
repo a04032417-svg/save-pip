@@ -119,10 +119,32 @@ func _host() -> void:
 	if players.get_child_count() != 4 or not players.has_node("Bot_9001") or Lobby.seats.size() != 2:
 		_finish(false, "refilled roster or orphaned player")
 		return
+	if not _replay_resets_monsters():
+		_finish(false, "round replay retained monster chase or attack state")
+		return
 	_mark("refilled")
 	# The orchestrator kills this process without sending an ENet disconnect.
 	await get_tree().create_timer(15.0).timeout
 	_finish(false, "host should have been stopped")
+
+func _replay_resets_monsters() -> bool:
+	var round: SketchRound = entry.game.island_round
+	var ghost: BogGhost = entry.game.ghost
+	var frog: MarshFrog = entry.game.frog
+	ghost.global_position += Vector3(4.0, 0.0, 0.0)
+	ghost.state = BogGhost.State.LUNGE
+	ghost.timer = 0.25
+	frog.state = MarshFrog.State.INFLATE
+	frog.inflate_left = 0.25
+	frog.aim_dir = Vector3.RIGHT
+	round.phase = SketchRound.Phase.ESCAPED
+	round.request_replay()
+	return round.phase == SketchRound.Phase.SCAVENGE \
+		and ghost.state == BogGhost.State.IDLE and is_zero_approx(ghost.timer) \
+		and ghost.global_position.is_equal_approx(Vector3(-4.0, 1.2, -6.5)) \
+		and ghost.sync_position.is_equal_approx(ghost.global_position) \
+		and frog.state == MarshFrog.State.IDLE and is_zero_approx(frog.inflate_left) \
+		and frog.aim_dir == Vector3.ZERO
 
 func _client() -> void:
 	Lobby.join("127.0.0.1:%d" % port)

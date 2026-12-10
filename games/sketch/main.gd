@@ -176,6 +176,12 @@ const M3_FROG_START := Vector3(-11.0, 0.3, 6.0)
 var ghost: BogGhost
 var frog: MarshFrog
 
+func reset_m3_monsters() -> void:
+	if ghost != null:
+		ghost.reset_for_replay(M3_GHOST_START)
+	if frog != null:
+		frog.reset_for_replay(M3_FROG_START)
+
 func _build_m3_marsh() -> void:
 	for i in M3_ANCHORS.size():
 		var anchor: HookAnchor = load("res://m3/hook_anchor.gd").new()
