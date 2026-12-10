@@ -100,7 +100,8 @@ jobs:
           cd build/web && zip -q -r "$RUNNER_TEMP/sketch-and-scavenge-web.zip" .
           unzip -Z1 "$RUNNER_TEMP/sketch-and-scavenge-web.zip" | sort > "$RUNNER_TEMP/zip.txt"
           printf '%s\n' index.apple-touch-icon.png index.audio.position.worklet.js index.audio.worklet.js \
-            index.html index.icon.png index.js index.pck index.png index.wasm | sort > "$RUNNER_TEMP/want.txt"
+            index.html index.icon.png index.js index.pck index.png index.wasm \
+            playgama-bridge-config.json playgama-bridge.js | sort > "$RUNNER_TEMP/want.txt"
           diff "$RUNNER_TEMP/want.txt" "$RUNNER_TEMP/zip.txt"
       - uses: actions/upload-artifact@v4
         with:

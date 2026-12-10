@@ -715,6 +715,42 @@ func _solo() -> void:
 	if spots != SketchStages.chests(1) or not is_equal_approx(entry.game.island_round.full_duration, float(SketchStages.row(1)["tide"])):
 		_finish(false, "stage 2 layout or tide: %s / %s" % [spots, entry.game.island_round.full_duration])
 		return
+	# SS-F3a: the web portal heard every raid start and end (Playgama Bridge lifecycle messages).
+	for i in 3:
+		await get_tree().process_frame
+	var portal_log: Array = get_node("/root/Portal").sent
+	for message: String in ["gameplay_started", "level_started", "level_completed", "gameplay_stopped"]:
+		if not portal_log.has(message):
+			_finish(false, "portal message %s missing: %s" % [message, portal_log])
+			return
+	if portal_log.count("gameplay_started") < 3 or portal_log.count("gameplay_started") != portal_log.count("gameplay_stopped"):
+		_finish(false, "portal raid starts/stops do not pair up: %s" % [portal_log])
+		return
+	# A portal pause (ad) and the player's pause menu combine: the raid runs only when both resumed.
+	var portal := get_node("/root/Portal")
+	var states := []
+	portal._on_portal_pause(true)
+	states.append(get_tree().paused)
+	entry.overlay.set_paused(true)
+	portal._on_portal_pause(false)
+	states.append(get_tree().paused)
+	entry.overlay.set_paused(false)
+	states.append(get_tree().paused)
+	portal._on_portal_pause(true)
+	entry.overlay.set_paused(true)
+	entry.overlay.set_paused(false)
+	states.append(get_tree().paused)
+	portal._on_portal_pause(false)
+	states.append(get_tree().paused)
+	if states != [true, true, false, true, false]:
+		_finish(false, "portal and player pause do not combine: %s" % [states])
+		return
+	# Leaving during a portal pause, then the portal resumes: the title must not stay frozen.
+	portal._on_portal_pause(true)
 	Lobby.leave()
+	portal._on_portal_pause(false)
+	if get_tree().paused:
+		_finish(false, "the title stayed frozen after leaving during a portal pause")
+		return
 	await get_tree().process_frame
 	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null, "solo: raid, settle, airship, raid again, leave")
