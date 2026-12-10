@@ -13,6 +13,9 @@ var data: Dictionary = {}
 var load_note := ""
 ## Set when the file on disk comes from a newer game version: never overwrite it.
 var read_only := false
+## True when the main file is known to be valid (it loaded cleanly or we just wrote it). Only a
+## valid main file may replace the backup, so a recovery never overwrites the good .bak.
+var _main_valid := false
 
 func _init(save_path: String = "user://airship.json") -> void:
 	path = save_path
@@ -33,6 +36,7 @@ static func defaults() -> Dictionary:
 func load_save() -> bool:
 	load_note = ""
 	read_only = false
+	_main_valid = false
 	for candidate: String in [path, path + ".bak"]:
 		var parsed := _read(candidate)
 		if parsed.is_empty():
@@ -43,6 +47,7 @@ func load_save() -> bool:
 			read_only = true
 			continue
 		data = migrated
+		_main_valid = candidate == path
 		if candidate != path:
 			load_note = "main save unreadable; restored the previous version"
 		return true
@@ -120,9 +125,12 @@ func _write_atomic(next: Dictionary) -> bool:
 		DirAccess.remove_absolute(_abs(tmp))
 		return false
 	# Keep the previous version so a damaged main file can still be restored.
-	if FileAccess.file_exists(path):
+	if _main_valid and FileAccess.file_exists(path):
 		DirAccess.copy_absolute(_abs(path), _abs(path + ".bak"))
-	return DirAccess.rename_absolute(_abs(tmp), _abs(path)) == OK
+	if DirAccess.rename_absolute(_abs(tmp), _abs(path)) != OK:
+		return false
+	_main_valid = true
+	return true
 
 static func _read(file_path: String) -> Dictionary:
 	if not FileAccess.file_exists(file_path):

@@ -83,6 +83,12 @@ func _damaged_main_file() -> void:
 	var again := SketchSave.new(s.path)
 	_check(again.load_save() and int(again.data["salvage"]) == 7, "a damaged main file restores the previous version")
 	_check(not again.load_note.is_empty(), "the fallback is reported")
+	# Settling after a recovery must not copy the damaged main file over the good backup.
+	_check(again.settle(SketchSave.new_round_id(), 5, {}), "a recovered save can settle")
+	var bak: Variant = JSON.parse_string(FileAccess.get_file_as_string(s.path + ".bak"))
+	_check(bak is Dictionary and int(bak["salvage"]) == 7, "the good backup survives the first write after recovery")
+	var third := SketchSave.new(s.path)
+	_check(third.load_save() and int(third.data["salvage"]) == 12 and third.load_note.is_empty(), "the next restart loads the new main file")
 
 func _migrate_v0() -> void:
 	var s := _store("v0")
