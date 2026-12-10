@@ -427,7 +427,8 @@ func _hub_client() -> void:
 		_finish(false, "hero choice in a room: %s" % Lobby.heroes)
 		return
 	_mark("hub-client-on-airship")
-	if not await _until(func(): return Lobby.island == "ram_ridge", SYNC_WAIT * 2):
+	# The host first waits for the late joiner to board and leave, which is slow under netem.
+	if not await _until(func(): return Lobby.island == "ram_ridge", LOBBY_WAIT * 3):
 		_finish(false, "client never saw Ram Ridge chosen")
 		return
 	menu._refresh()
@@ -574,12 +575,60 @@ func _solo() -> void:
 		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
+	# First-minute lessons: the bridge tip shows first and moves on once a bridge stands.
+	var lessons := entry.game.get_node_or_null("Tutorial") as SketchTutorial
+	if lessons == null or lessons.step != "bridge" or not lessons.banner.visible:
+		_finish(false, "no bridge lesson at the start of the first raid")
+		return
+	# The bots leave the first gap to the player while the lesson is up (Codex P2 on #30).
+	me.global_position = SketchIsland.GAPS[0][0] + Vector3(-1.2, 0.9, 0)
+	for i in 40:
+		await get_tree().physics_frame
+	if entry.game.chalk.get_bridges().size() != 0:
+		_finish(false, "a bot built the lesson bridge")
+		return
+	entry.game.chalk.request_bridge(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
+	if not await _until(func(): return lessons.step == "waiting" and not lessons.banner.visible, SYNC_WAIT):
+		_finish(false, "the bridge lesson did not end after a bridge (step %s)" % lessons.step)
+		return
+	# Pause really stops a solo raid; Esc opens it, Resume closes it.
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	entry.overlay._unhandled_input(esc)
+	if not (get_tree().paused and entry.overlay.pause_panel.visible):
+		_finish(false, "Esc did not pause the solo raid")
+		return
+	entry.overlay.set_paused(false)
+	if get_tree().paused:
+		_finish(false, "Resume left the tree paused")
+		return
 	first.escape_with(PackedStringArray(["Sun Coin"]))
 	if int(entry.airship.data["salvage"]) != 10:
 		_finish(false, "solo extraction settled %s" % entry.airship.data["salvage"])
 		return
-	Lobby.return_to_hub()
-	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 1, SYNC_WAIT):
+	# The end-of-raid card: result, loot and salvage, and the host's two choices.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var card: SketchRaidOverlay = entry.overlay
+	if not card.card.visible or not card.card_title.text.begins_with("Escaped") or not card.card_body.text.contains("Sun Coin") \
+			or not card.card_body.text.contains("+10") or not card.card_buttons.visible:
+		_finish(false, "end-of-raid card: %s / %s" % [card.card_title.text, card.card_body.text])
+		return
+	if not SketchTutorial.lessons_done():
+		_finish(false, "a finished raid did not end the lessons")
+		return
+	# Raid again on the same island, then escape again and take the airship button.
+	(card.card_buttons.get_child(1) as Button).pressed.emit()
+	if not await _until(func(): return first.phase == SketchRound.Phase.SCAVENGE and not card.card.visible, SYNC_WAIT):
+		_finish(false, "Raid again did not reset the island")
+		return
+	first.escape_with(PackedStringArray(["River Jade"]))
+	if not await _until(func(): return card.card.visible, SYNC_WAIT):
+		_finish(false, "no card after the second escape")
+		return
+	(card.card_buttons.get_child(0) as Button).pressed.emit()
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null and entry.deck != null and entry.deck.summary().get("crates", -1) == 2, SYNC_WAIT):
 		_finish(false, "solo room did not reach the airship deck")
 		return
 	Lobby._record_hero(1, 7) # out of range: refused

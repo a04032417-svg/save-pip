@@ -24,6 +24,7 @@ var _hero_row: HBoxContainer
 var _hero_buttons: Array[Button] = []
 var _how_to: Label
 var _online: VBoxContainer
+var _sound: Button
 var _left_gap: Control
 var _right_gap: Control
 
@@ -81,22 +82,29 @@ func _ready() -> void:
 	var play := _button(_connect_panel, "Play", func(): Lobby.start_solo_raid(SketchSettings.hero()))
 	play.add_theme_font_size_override("font_size", 22)
 	play.custom_minimum_size.y = 46
+	# The one action that matters on the title gets the accent color (Gemini on #30).
+	for state_name in ["normal", "hover", "pressed", "focus"]:
+		var accent := StyleBoxFlat.new()
+		accent.bg_color = Color("#f2a93b") if state_name != "hover" else Color("#ffbd55")
+		accent.set_corner_radius_all(10)
+		play.add_theme_stylebox_override(state_name, accent)
+	play.add_theme_color_override("font_color", Color("#2a1d14"))
+	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
 	var extras := HBoxContainer.new()
 	_connect_panel.add_child(extras)
 	_button(extras, "How to play", func(): _how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Browsers cannot open ENet sockets: the web build offers solo play only (co-op online is v1.1).
+	_sound = _button(extras, "", func():
+		SketchSound.set_muted(not SketchSound.muted())
+		_refresh())
+	_sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("web"):
 		_button(extras, "Play with friends", func(): _online.visible = not _online.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_how_to = Label.new()
 	_how_to.visible = false
 	_how_to.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_how_to.add_theme_font_size_override("font_size", 13)
-	_how_to.text = ("Move: W A S D   ·   Camera: Q / R   ·   Jump: Space   ·   Pick up / use: E\n"
-		+ "Chalk: hold the left mouse button and draw.\n"
-		+ "  A line across a gap = bridge.   A ring around you = shield.\n"
-		+ "  A long loop at the shore = raft (press E on it to sail).\n"
-		+ "Decoy: right mouse   ·   Spring: V   ·   Oval on the ground = slippery patch\n"
-		+ "Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.")
+	_how_to.text = SketchSettings.HOW_TO
 	_connect_panel.add_child(_how_to)
 	var online := VBoxContainer.new()
 	online.visible = false
@@ -161,6 +169,7 @@ func _ready() -> void:
 func _button(parent: Control, label: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = label
+	button.pressed.connect(func(): SketchSound.play("click"))
 	button.add_theme_font_size_override("font_size", 13)
 	button.custom_minimum_size.y = 24
 	# Long requirement texts wrap instead of widening the panel over the deck (rows only; the
@@ -209,6 +218,7 @@ func _refresh() -> void:
 	# The title screen stands on the airship deck too (SS-M5.1), so the panel always docks to the side.
 	var on_deck := Lobby.is_gathering() or Lobby.state == Lobby.State.OFFLINE
 	_hero_row.visible = on_deck
+	_sound.text = "Sound: off" if SketchSound.muted() else "Sound: on"
 	var mine := int(Lobby.heroes.get(Net.my_id(), SketchSettings.hero())) if Lobby.is_gathering() else SketchSettings.hero()
 	for i in _hero_buttons.size():
 		var taken := false

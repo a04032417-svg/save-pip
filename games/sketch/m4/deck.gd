@@ -91,6 +91,11 @@ func _build_stage() -> void:
 	environment.ambient_light_color = Color("#aab8c8")
 	environment.ambient_light_energy = 0.55
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# WebGL2 renders the toon planks hotter (orange); calm the grading on the web build.
+		environment.adjustment_enabled = true
+		environment.adjustment_saturation = 0.78
+		environment.tonemap_exposure = 0.9
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
@@ -126,10 +131,67 @@ func _build_stage() -> void:
 		_box(self, Vector3(0.14, 1.1, 0.14), Vector3(x, 0.5, -3.1), PLANK_DARK)
 	_box(self, Vector3(0.18, 3.6, 0.18), Vector3(-6.0, 1.7, -2.6), PLANK_DARK)
 	_box(self, Vector3(1.0, 0.55, 0.05), Vector3(-5.5, 3.1, -2.6), Color("#d9534f"))
+	_build_airship_frame()
 	# A sea of cloud far below.
 	for spot: Vector3 in [Vector3(-9, -5, -4), Vector3(8, -6, -7), Vector3(-3, -8, -12), Vector3(12, -4, 2), Vector3(-12, -7, 6)]:
 		var puff := _ball(self, 3.4, spot, Color("#f4f9fb"))
 		puff.scale = Vector3(1.8, 0.45, 1.2)
+
+## SS-M5.1 look pass (Gemini on #30): make the deck read as a treehouse airship, not a slab — a striped
+## balloon above and behind, ropes down to the hull, a full low railing with posts, a stern propeller,
+## lanterns on the rail, and the sea far below for depth.
+func _build_airship_frame() -> void:
+	# Low and far enough back that its lower half shows above the stations from the deck camera.
+	var balloon_at := Vector3(-0.6, 4.9, -10.5)
+	var balloon := _ball(self, 1.0, balloon_at, Color("#e8604c"))
+	balloon.scale = Vector3(9.0, 2.7, 3.2)
+	for i in 5:
+		var band := _ball(self, 1.0, balloon_at + Vector3((i - 2) * 3.2, 0, 0.02), Color("#f6e3c4") if i % 2 else Color("#e8604c"))
+		band.scale = Vector3(0.55, 2.68 - absf(i - 2) * 0.42, 3.22 - absf(i - 2) * 0.45)
+	for x: float in [-5.6, -1.9, 1.9, 5.6]:
+		_rope(Vector3(x, 1.05, -3.1), Vector3(x * 0.85 - 0.6, 2.6, -9.0))
+	# A low railing all round with posts and a top rail, kept below the crew's eye line at the front.
+	for z: float in [-3.1, 3.15]:
+		var rail_height := 1.05 if z < 0 else 0.55
+		_box(self, Vector3(13.0, 0.1, 0.12), Vector3(0, rail_height, z), PLANK_DARK)
+		for k in 14:
+			_box(self, Vector3(0.1, rail_height, 0.1), Vector3(-6.4 + k * (12.8 / 13.0), rail_height * 0.5, z), PLANK_DARK)
+	for x: float in [-6.55, 6.55]:
+		_box(self, Vector3(0.12, 0.1, 6.3), Vector3(x, 0.8, 0.02), PLANK_DARK)
+	# Stern propeller and rail lanterns.
+	var hub := _cyl(self, 0.18, 0.4, Vector3(-6.95, 0.55, 0.0), STEEL)
+	hub.rotation_degrees = Vector3(0, 0, 90)
+	for k in 3:
+		var blade := _box(self, Vector3(0.06, 1.5, 0.22), Vector3(-7.18, 0.55, 0.0), PLANK)
+		blade.rotation_degrees = Vector3(k * 60.0, 0, 0)
+	for x: float in [-6.4, 6.4]:
+		_ball(self, 0.16, Vector3(x, 1.25, -3.1), Color("#ffd27a"))
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("#ffc46b")
+		lamp.light_energy = 0.6
+		lamp.omni_range = 3.0
+		lamp.position = Vector3(x, 1.3, -2.9)
+		add_child(lamp)
+	var sea := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(600, 600)
+	sea.mesh = plane
+	sea.material_override = M3Look.toon(Color("#2f7fb0"))
+	sea.position = Vector3(0, -38, 0)
+	add_child(sea)
+
+func _rope(a: Vector3, b: Vector3) -> void:
+	var rope := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.03
+	mesh.bottom_radius = 0.03
+	mesh.height = a.distance_to(b)
+	mesh.radial_segments = 6
+	rope.mesh = mesh
+	rope.material_override = M3Look.toon(Color("#d9c39a"))
+	add_child(rope)
+	rope.look_at_from_position((a + b) * 0.5, b, Vector3.RIGHT if absf((b - a).normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP)
+	rope.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 
 # --- workbench ---------------------------------------------------------------------------------
 
@@ -140,7 +202,7 @@ func _build_workbench(owned: Array, salvage: int) -> void:
 	_box(table, Vector3(2.7, 0.14, 1.1), Vector3(0, 0.8, 0), PLANK)
 	for corner: Vector2 in [Vector2(-1.2, -0.4), Vector2(1.2, -0.4), Vector2(-1.2, 0.4), Vector2(1.2, 0.4)]:
 		_box(table, Vector3(0.14, 0.8, 0.14), Vector3(corner.x, 0.4, corner.y), PLANK_DARK)
-	_label(table, "Workbench", Vector3(0, 1.75, 0), 0.5)
+	_label(table, "Workbench", Vector3(0, 1.75, 0), 0.4)
 	var slot_x := -0.93
 	for row: Dictionary in SketchUpgrades.ROWS:
 		var id: String = row["id"]
@@ -224,7 +286,7 @@ func _build_map(owned: Array, island: String) -> void:
 		if id == chosen:
 			_box(table, Vector3(0.04, 0.7, 0.04), Vector3(offset.x + 0.22, 1.3, offset.y), PLANK_DARK)
 			_box(table, Vector3(0.34, 0.2, 0.03), Vector3(offset.x + 0.4, 1.55, offset.y), Color("#d9534f"))
-	_label(table, "Map table", Vector3(0, 1.75, 0), 0.5)
+	_label(table, "Map table", Vector3(0, 1.75, 0), 0.4)
 	_label(table, "Next raid: %s" % SketchIslands.resolve(island)["name"], Vector3(0, 2.25, 0), 0.3)
 
 # --- wardrobe and trophy shelf ----------------------------------------------------------------
@@ -259,7 +321,7 @@ func _build_wardrobe(shelf: Dictionary) -> void:
 			glow.position = Vector3(x, 1.5, 0.35)
 			rack.add_child(glow)
 		x += 0.6
-	_label(rack, "Wardrobe", Vector3(0, 2.55, 0), 0.5)
+	_label(rack, "Wardrobe", Vector3(0, 2.55, 0), 0.4)
 	# The trophy shelf: what the crew brought home, one small stack per kind (shown up to MAX_SHELF).
 	_box(rack, Vector3(2.7, 0.6, 0.7), Vector3(0, 0.3, 0.9), PLANK)
 	var spots := {"Sun Coin": -0.85, "River Jade": 0.0, "Hive Idol": 0.85}
@@ -275,7 +337,7 @@ func _build_wardrobe(shelf: Dictionary) -> void:
 					_box(rack, Vector3(0.22, 0.12, 0.22), Vector3(spots[item], 0.66 + i * 0.125, 0.9), colors[item], 0.4 * float(i))
 				_:
 					_ball(rack, 0.12, Vector3(spots[item] + (i % 2) * 0.16 - 0.08, 0.72 + (i / 2) * 0.2, 0.9), colors[item])
-	_label(rack, "Trophy shelf", Vector3(0, 1.3, 0.9), 0.28)
+	# (no "Trophy shelf" label: the stacks speak for themselves; Gemini asked for less label clutter)
 
 # --- crew --------------------------------------------------------------------------------------
 
@@ -299,7 +361,8 @@ func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int, heroes: Dicti
 		if id == 0: # the title screen: just you and your adventurer
 			who = "You"
 			status = SketchSettings.HEROES[int(heroes.get(id, 0))]
-		_label(_crew, "%s\n%s" % [who, status], avatar.position + Vector3(0, 0.1, 0.95), 0.26)
+		var tag := _label(_crew, "%s\n%s" % [who, status], avatar.position + Vector3(0, 0.1, 0.95), 0.26)
+		tag.no_depth_test = true # never hidden by the front railing
 
 # --- small builders ----------------------------------------------------------------------------
 

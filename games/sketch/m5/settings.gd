@@ -6,6 +6,15 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const HEROES := ["Knight", "Mage", "Rogue", "Barbarian"] # the order of SketchAvatar.MODELS
 
+const HOW_TO := ("Move: W A S D   ·   Jump: Space   ·   Pick up / use: E\n"
+	+ "Camera: hold the right mouse button and drag (or Q / R)   ·   Zoom: mouse wheel\n"
+	+ "Chalk: hold the left mouse button and draw.\n"
+	+ "  A line across a gap = bridge.   A ring around you = shield.\n"
+	+ "  A loop on the water by the dock = raft. Step onto it with treasure and it sails.\n"
+	+ "Decoy: F (at the mouse pointer)   ·   Spring: V   ·   Oval on the ground = slippery patch\n"
+	+ "Pause: Esc or P\n"
+	+ "Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.")
+
 static var _cfg: ConfigFile
 
 static func _file() -> ConfigFile:

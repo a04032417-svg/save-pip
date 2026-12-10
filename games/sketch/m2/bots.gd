@@ -25,7 +25,8 @@ func _physics_process(_delta: float) -> void:
 			var a: Vector3 = gap[0]
 			var b: Vector3 = gap[1]
 			if leader.global_position.x >= a.x - 2.25 and bot.global_position.x < b.x + 0.8:
-				if i == 0 and absf(leader.global_position.z) < 2.6 and not bridge_at(game.chalk, a):
+				var lesson_gap: bool = SketchTutorial.holding_first_gap and gap == SketchIsland.GAPS[0]
+				if i == 0 and not lesson_gap and absf(leader.global_position.z) < 2.6 and not bridge_at(game.chalk, a):
 					game.chalk.request_bridge(a, b)
 				goal.z = 0.0
 				if not bridge_at(game.chalk, a):
