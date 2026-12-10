@@ -95,5 +95,18 @@ static func goal_text(index: int) -> String:
 	return "Stage %d · %s · bring %s" % [index + 1, row(index)["name"],
 		"1 treasure" if goal == 1 else ("%d treasures" % goal if goal < 3 else "all 3 treasures")]
 
+## SS-M5.3 clarity: why this many stars, and what the next star needs.
+static func star_reason(index: int, extracted: int, seconds_left: float, tide: float) -> String:
+	var goal := int(row(index)["goal"])
+	var got := stars(index, extracted, seconds_left, tide)
+	match got:
+		0:
+			return "the goal is %d treasure%s" % [goal, "" if goal == 1 else "s"]
+		1:
+			return "next star: escape with %d%% of the tide left, or one treasure more" % int(FAST_SHARE * 100)
+		2:
+			return "third star: all three treasures with %d%% of the tide left" % int(FAST_SHARE * 100)
+	return "perfect run"
+
 static func star_text(count_stars: int) -> String:
 	return "%d/3 stars" % count_stars

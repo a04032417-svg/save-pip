@@ -20,6 +20,7 @@ func _ready() -> void:
 	_islands()
 	_wardrobe()
 	_stage_stars()
+	_clarity()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -204,3 +205,11 @@ func _stage_stars() -> void:
 	var again := SketchSave.new(s.path)
 	again.load_save()
 	_check(int(again.data["stages"]["s1"]) == 3, "stars survive a restart")
+
+func _clarity() -> void:
+	# SS-M5.3: 2x MSAA on the web build only (Viewport.MSAA_2X == 1; Codex P2), and the objective rule.
+	_check(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d.web", -1)) == Viewport.MSAA_2X, "web build uses 2x MSAA")
+	_check(SketchMarkers.objective_for(Vector3.ZERO, false, [Vector3(9, 0, 0), Vector3(-3, 0, 1)], Vector3(35, 0, 0)) == Vector3(-3, 0, 1), "the arrow points at the nearest open chest")
+	_check(SketchMarkers.objective_for(Vector3.ZERO, true, [Vector3(1, 0, 0)], Vector3(35, 0, 0)) == Vector3(35, 0, 0), "carrying, the arrow points at the raft")
+	_check(SketchMarkers.objective_for(Vector3.ZERO, false, [], Vector3(35, 0, 0)) == Vector3(35, 0, 0), "nothing left: the arrow points at the raft")
+	_check(SketchStages.star_reason(1, 1, 300.0, 360.0).begins_with("the goal is 2"), "the card says what the goal was")

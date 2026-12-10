@@ -575,6 +575,21 @@ func _solo() -> void:
 		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
+	# SS-M5.3: a beacon over each of the three chests, the raft spot marked, rings under the monsters.
+	var markers := entry.game.get_node_or_null("Markers") as SketchMarkers
+	for i in 3:
+		await get_tree().process_frame
+	if markers == null or markers.beacons.values().filter(func(b): return b.visible).size() != 3 or not markers.raft_ring.visible or markers.monster_rings.is_empty():
+		_finish(false, "objective markers missing: %s beacons %s raft %s rings %d" % [markers != null,
+			markers.beacons.values().map(func(b): return b.visible) if markers else [], markers.raft_ring.visible if markers else false, markers.monster_rings.size() if markers else -1])
+		return
+	first.chests[0].pickup(entry.game.players_root.get_node("Player_1") as PlayerCharacter)
+	for i in 3:
+		await get_tree().process_frame
+	if markers.beacons[first.chests[0]].visible or markers.beacons.values().filter(func(b): return b.visible).size() != 2:
+		_finish(false, "a carried chest kept its beacon")
+		return
+	first.chests[0].drop()
 	# First-minute lessons: the bridge tip shows first and moves on once a bridge stands.
 	var lessons := entry.game.get_node_or_null("Tutorial") as SketchTutorial
 	if lessons == null or lessons.step != "bridge" or not lessons.banner.visible:

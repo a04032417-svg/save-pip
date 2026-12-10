@@ -64,6 +64,12 @@ func prepare_round() -> void:
 	add_child(game)
 	if sound != null:
 		sound.game = game
+	# SS-M5.3: objective beacons, the raft spot, an edge arrow and monster rings (every peer, view only).
+	if Net.lobby_enabled and game.island_round != null:
+		var markers := SketchMarkers.new()
+		markers.name = "Markers"
+		markers.game = game
+		game.add_child(markers)
 	# SS-M5.1: first-minute lessons until this device has finished (or skipped) them once.
 	if Net.lobby_enabled and game.island_round != null and not SketchTutorial.lessons_done():
 		var lessons := SketchTutorial.new()
