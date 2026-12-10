@@ -81,6 +81,8 @@ static func set_quality(level: String, save := true) -> void:
 static func rebind(action: String, physical: Key) -> String:
 	if not REBINDABLE.has(action) or not InputMap.has_action(action):
 		return "This action cannot be changed."
+	if physical == KEY_NONE:
+		return "That key cannot be used." # some layouts and browsers report no physical key (Gemini on #44)
 	if RESERVED.has(physical):
 		return "%s is kept for the game or the browser." % OS.get_keycode_string(physical)
 	for other: String in REBINDABLE:

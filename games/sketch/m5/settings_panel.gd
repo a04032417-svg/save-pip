@@ -120,18 +120,20 @@ func _refresh() -> void:
 	for level: String in _quality_buttons:
 		(_quality_buttons[level] as Button).disabled = SketchPrefs.quality() == level
 	# Re-read every time: the player may have left fullscreen with Esc or the browser's own control.
-	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN \
-		or DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
-	_fullscreen.text = "Fullscreen: on" if full else "Fullscreen: off"
+	_fullscreen.text = "Fullscreen: on" if _is_fullscreen() else "Fullscreen: off"
 	for action: String in _key_buttons:
 		var button: Button = _key_buttons[action]
 		button.text = "Press a key..." if action == _waiting_for else SketchKeys.label(action)
 
 ## Called straight from the button press (a user gesture), as browsers require for fullscreen.
 func _toggle_fullscreen() -> void:
-	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if _is_fullscreen() else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_refresh.call_deferred()
+
+## Both fullscreen modes count (exclusive is what some platforms report), so the button always toggles back.
+static func _is_fullscreen() -> bool:
+	var mode := DisplayServer.window_get_mode()
+	return mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 
 func _listen(action: String) -> void:
 	_waiting_for = action

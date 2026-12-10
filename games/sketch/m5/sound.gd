@@ -25,6 +25,7 @@ func _ready() -> void:
 	var surf := _streams["ocean"] as AudioStreamWAV
 	surf.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	surf.loop_end = surf.data.size() / 2 # 16-bit mono frames
+	SketchPrefs.ensure_buses() # the Effects bus exists before any voice is routed to it (Gemini on #44)
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = "Effects" # SS-F4b: the Effects volume slider (SketchPrefs makes the bus)

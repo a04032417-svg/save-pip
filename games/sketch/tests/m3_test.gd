@@ -581,6 +581,10 @@ func _race_client() -> void:
 ## SS-M5: solo play (the web build's only mode) runs the full loop with no network: three bots fill the
 ## room, extraction settles to the save, the room returns to the airship deck, and a second raid starts.
 func _solo() -> void:
+	# SS-F4b (Gemini on #44): game sounds really go through the Effects bus (the Settings slider), not Master.
+	if SketchSound.instance == null or SketchSound.instance._voices[0].bus != &"Effects" or SketchSound.instance._ambience.bus != &"Effects":
+		_finish(false, "sounds are not on the Effects bus")
+		return
 	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
 	Lobby.start_solo_raid(2)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):

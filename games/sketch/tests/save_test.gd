@@ -145,6 +145,7 @@ func _key_names() -> void:
 func _prefs() -> void:
 	SketchPrefs.ensure_buses()
 	_check(SketchPrefs.rebind("interact", KEY_ESCAPE) != "" and SketchPrefs.rebind("interact", KEY_W) != "", "reserved and used keys are refused")
+	_check(SketchPrefs.rebind("interact", KEY_NONE) != "" and SketchKeys.label("interact") == "E", "a key with no physical code is refused")
 	_check(SketchPrefs.rebind("interact", KEY_T) == "" and SketchKeys.label("interact") == "T" and SketchSettings.HOW_TO.contains("Pick up / use: T"),
 		"a free key rebinds the action and the help follows (%s)" % SketchKeys.label("interact"))
 	_check(int(SketchSettings.get_value("bind_interact", 0)) == KEY_T, "the new key is saved")

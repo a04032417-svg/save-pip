@@ -139,12 +139,14 @@ func _build_synchronizer() -> void:
 
 func _process(_delta: float) -> void:
 	if not is_bot and peer_id == Net.my_id() and override_input.is_empty():
-		var move_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		var jump_pressed: bool = Input.is_action_just_pressed("jump")
-		var interact_pressed: bool = Input.is_action_just_pressed("interact")
+		# SS-F4b (owner #19): behind an open menu (online the raid keeps running) the hero stands still.
+		var live := not SketchRaidOverlay.menu_open
+		var move_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back") if live else Vector2.ZERO
+		var jump_pressed: bool = live and Input.is_action_just_pressed("jump")
+		var interact_pressed: bool = live and Input.is_action_just_pressed("interact")
 		var yaw: float = spring_arm.rotation.y if spring_arm != null else 0.0
 		if Net.island_mode:
-			var turn := Input.get_axis("camera_left", "camera_right")
+			var turn := Input.get_axis("camera_left", "camera_right") if live else 0.0
 			if spring_arm != null:
 				spring_arm.rotation.y -= turn * _delta * 1.95
 				yaw = spring_arm.rotation.y
@@ -159,7 +161,7 @@ func _process(_delta: float) -> void:
 	_apply_animation_visuals()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if spring_arm == null or not Net.island_mode:
+	if spring_arm == null or not Net.island_mode or SketchRaidOverlay.menu_open:
 		return
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 		spring_arm.rotation.y -= event.relative.x * ORBIT_SPEED

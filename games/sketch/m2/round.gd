@@ -143,7 +143,7 @@ func _physics_process(delta: float) -> void:
 			escape_with(names)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("interact") or not Net.peer_active():
+	if not event.is_action_pressed("interact") or not Net.peer_active() or SketchRaidOverlay.menu_open:
 		return
 	if Net.is_server_active():
 		_interact_for_peer(1)
