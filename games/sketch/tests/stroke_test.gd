@@ -122,6 +122,26 @@ func _host_checks() -> void:
 	for i in 3:
 		await get_tree().physics_frame
 
+	var here := drawer.global_position
+	_check(chalk.preview_stroke(_line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6), here, 1000) == "bridge", "preview shows a bridge before release")
+	_check(chalk.preview_stroke(_circle(Vector3(-6, 0, -3), 1.2, 16), here, 1000) == "shield", "preview shows a shield for a loop")
+	_check(chalk.preview_stroke(_line(Vector3(-8, 0, -6), Vector3(-17, 0, -6), 6), here, 1000) == "", "preview marks an out-of-reach stroke invalid")
+	chalk._local_sent["bridge"] = 1000
+	_check(chalk.preview_stroke(_line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6), here, 1500) == "cooling", "preview shows recharging inside the bridge cooldown")
+	_check(chalk.preview_stroke(_line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6), here, 2100) == "bridge", "preview clears after the cooldown")
+	# Holding still: the hint must still clear when the cooldown runs out, and follow the drawer's reach.
+	chalk.chalk_stroke = _line(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 6)
+	chalk._preview_dirty = true
+	chalk._local_sent["bridge"] = 1000
+	_check(chalk.tick_preview(0.016, here, 1500) == "cooling", "held stroke shows recharging during the cooldown")
+	_check(chalk.tick_preview(0.016, here, 2100) == "cooling", "hint is not recomputed every frame")
+	_check(chalk.tick_preview(0.25, here, 2400) == "bridge", "held stroke flips to bridge when the cooldown ends without new points")
+	_check(chalk.tick_preview(0.25, Vector3(-30, 0.5, 0), 2600) == "", "held stroke turns invalid when the drawer walks out of reach")
+	chalk.chalk_stroke.clear()
+	chalk.reset_preview()
+	_check(chalk.preview_kind == "" and chalk._preview_points.is_empty() and chalk._preview_age == 0.0, "ending a stroke clears the cached hint")
+	_check(chalk.tick_preview(0.25, here, 2700) == "", "no stale hint after the stroke ends")
+	chalk._local_sent.clear()
 	_check(chalk.surface_tag(Vector3(-6, 0, 0)) == "floor", "plateau reads as floor")
 	_check(chalk.surface_tag(Vector3(0, 0, 0)) == "gap", "canyon gap reads as gap")
 	_check(chalk.surface_tag(Vector3(-8, 1.2, 5)) == "floor", "ledge top reads as floor")
