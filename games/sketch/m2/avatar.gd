@@ -13,12 +13,13 @@ var contact_shadow: MeshInstance3D
 var carry_anchor: Node3D
 var carry_pose: SkeletonModifier3D
 
-func setup(slot: int) -> void:
+func setup(slot: int, trim: String = "") -> void:
 	var model := MODELS[posmod(slot, MODELS.size())].instantiate() as Node3D
 	model.rotation.y = PI
 	model.scale = Vector3.ONE * 1.05
 	add_child(model)
 	_apply_toon_materials(model, slot == 0)
+	set_trim(trim)
 	_build_contact_shadow()
 	_build_carry_anchor(model)
 	for node in model.find_children("*", "BoneAttachment3D", true, false):
@@ -30,6 +31,15 @@ func setup(slot: int) -> void:
 		if animation != null and animation.has_animation(clip):
 			animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	update_pose("idle")
+
+## Recolour the rim light with an earned wardrobe trim ("" restores the default rim).
+func set_trim(trim: String) -> void:
+	var color := SketchWardrobe.trim_color(trim)
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		var mat := part.get_surface_override_material(0) as ShaderMaterial
+		if mat != null:
+			mat.set_shader_parameter("trim_color", color)
 
 func update_pose(state: String, carrying: bool = false) -> void:
 	if carry_pose != null:

@@ -5,6 +5,8 @@ shader_type spatial;
 uniform sampler2D palette : source_color, filter_nearest, hint_default_white;
 uniform vec4 base_color : source_color = vec4(1.0);
 uniform bool navy_armor = false;
+// SS-M4 wardrobe: an earned trim recolours the rim light; alpha 0 keeps the default rim.
+uniform vec4 trim_color : source_color = vec4(0.0);
 varying vec3 model_pos;
 varying vec3 model_normal;
 
@@ -30,8 +32,9 @@ void fragment() {
 	float fresnel = pow(1.0 - facing, 2.0);
 	vec3 world_normal = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float backlight = smoothstep(-0.65, 0.65, dot(world_normal, normalize(vec3(-0.5, 0.56, -0.38))));
-	EMISSION = mix(vec3(0.39, 0.60, 0.85), vec3(1.0, 0.78, 0.46), backlight)
-		* fresnel * mix(0.28, 0.83, backlight);
+	vec3 rim_tint = mix(vec3(0.39, 0.60, 0.85), vec3(1.0, 0.78, 0.46), backlight);
+	rim_tint = mix(rim_tint, trim_color.rgb * 1.25, trim_color.a);
+	EMISSION = rim_tint * fresnel * mix(0.28, 0.83, backlight);
 
 	NORMAL = grain_normal(normalize(NORMAL), VERTEX, mix(rough_fiber, hammered, metal), mix(0.0035, 0.005, metal));
 	ALBEDO = pigment * mix(0.80, 1.16, mix(rough_fiber, scuff, metal));

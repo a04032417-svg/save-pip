@@ -105,6 +105,7 @@ func _spawn_player_node(data: Variant) -> Node:
 	p.peer_id = dict["peer_id"]
 	p.is_bot = dict["is_bot"]
 	p.visual_slot = dict.get("slot", 0)
+	p.trim = dict.get("trim", "")
 	p.name = "Bot_%d" % p.peer_id if p.is_bot else "Player_%d" % p.peer_id
 	p.spawn_point = dict["spawn"]
 	p.position = dict["spawn"]
@@ -121,7 +122,8 @@ func _spawn_player_entity(peer_id: int, is_bot: bool) -> PlayerCharacter:
 		"peer_id": peer_id,
 		"is_bot": is_bot,
 		"spawn": spawn_pos,
-		"slot": slot
+		"slot": slot,
+		"trim": Lobby.trims.get(peer_id, "") if Net.lobby_enabled else "",
 	}) as PlayerCharacter
 
 	if is_bot and not Net.island_mode:

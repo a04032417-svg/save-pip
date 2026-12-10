@@ -18,6 +18,7 @@ func _ready() -> void:
 	_workbench()
 	_tuning()
 	_islands()
+	_wardrobe()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -161,3 +162,13 @@ func _islands() -> void:
 		for m in r["monsters"]:
 			ok = ok and known.has(m)
 		_check(ok, "island row %s is valid" % r["id"])
+
+func _wardrobe() -> void:
+	_check(SketchWardrobe.is_unlocked("sun_trim", {"Sun Coin": 1}) and not SketchWardrobe.is_unlocked("sun_trim", {}), "a trim unlocks from the trophy shelf")
+	_check(SketchWardrobe.missing("hoard_trim", {"Sun Coin": 2, "River Jade": 1}) == "1 more River Jade, 2 more Hive Idol", "the wardrobe says what is missing")
+	_check(SketchWardrobe.trim_color("").a == 0.0 and SketchWardrobe.trim_color("sun_trim").a == 1.0, "no trim keeps the default rim")
+	for r: Dictionary in SketchWardrobe.ROWS:
+		var ok := not (r["requires"] as Dictionary).is_empty()
+		for item: String in r["requires"]:
+			ok = ok and SketchRound.LOOT.has(item)
+		_check(ok, "trim %s asks only for real loot" % r["id"])

@@ -242,7 +242,7 @@ func _hub_host() -> void:
 	# The disk refuses the first write: the loot must be kept and retried, never dropped.
 	var save_path: String = entry.airship.path
 	entry.airship.path = "user://no_such_dir/airship.json"
-	first.escape_with(PackedStringArray(["Gold Idol", "Pearl"]))
+	first.escape_with(PackedStringArray(["Sun Coin", "River Jade"]))
 	if int(entry.airship.data["salvage"]) != 0 or not entry.pending_settlements.has(first_id) or not Lobby.message.contains("retrying"):
 		_finish(false, "failed write was not kept for retry: %s / %s" % [entry.pending_settlements, Lobby.message])
 		return
@@ -251,13 +251,22 @@ func _hub_host() -> void:
 		_finish(false, "pending settlement never retried")
 		return
 	# A duplicate signal (retry) must not pay twice.
-	var paid_again: bool = entry.settle(first_id, PackedStringArray(["Gold Idol", "Pearl"]))
+	var paid_again: bool = entry.settle(first_id, PackedStringArray(["Sun Coin", "River Jade"]))
 	if int(entry.airship.data["salvage"]) != 20 or paid_again:
 		_finish(false, "raid 1 settled %s, retry paid=%s" % [entry.airship.data["salvage"], paid_again])
 		return
 	Lobby.return_to_hub()
 	if not await _until(func(): return entry.game == null and Lobby.state == Lobby.State.HUB and _marked("hub-client-on-airship"), SYNC_WAIT * 2):
 		_finish(false, "room did not reach the airship")
+		return
+	# The host is the judge of the wardrobe: an unearned trim never replaces an earned one.
+	var guest := -1
+	for id: int in Lobby.seats:
+		if id != 1:
+			guest = id
+	Lobby._record_trim(guest, "hive_trim")
+	if Lobby.trims.get(guest, "") != "sun_trim":
+		_finish(false, "host accepted an unearned trim: %s" % Lobby.trims)
 		return
 	_mark("hub-airship-open")
 	if not await _until(func(): return _marked("hub-late-done") and Lobby.seats.size() == 2, LOBBY_WAIT * 2):
@@ -299,10 +308,18 @@ func _hub_host() -> void:
 	if entry.game.ghost != null or entry.game.frog != null or entry.game.ram == null or not is_equal_approx(second.full_duration, 300.0):
 		_finish(false, "Ram Ridge built the wrong island (ghost %s frog %s ram %s tide %s)" % [entry.game.ghost, entry.game.frog, entry.game.ram, second.full_duration])
 		return
+	var client_id := -1
+	for id: int in Lobby.seats:
+		if id != 1:
+			client_id = id
+	var client_player := entry.game.players_root.get_node_or_null("Player_%d" % client_id) as PlayerCharacter
+	if client_player == null or client_player.trim != "sun_trim" or (entry.game.players_root.get_node("Player_1") as PlayerCharacter).trim != "":
+		_finish(false, "trims in raid 2: client %s" % (client_player.trim if client_player else "missing"))
+		return
 	if entry.game.chalk.max_bridges != ChalkSystem.MAX_BRIDGES + 1:
 		_finish(false, "the bought upgrade did not reach raid 2 (max_bridges %d)" % entry.game.chalk.max_bridges)
 		return
-	second.escape_with(PackedStringArray(["Crown"]))
+	second.escape_with(PackedStringArray(["Hive Idol"]))
 	if int(entry.airship.data["salvage"]) != 15:
 		_finish(false, "raid 2 settled to %s" % entry.airship.data["salvage"])
 		return
@@ -316,7 +333,7 @@ func _hub_host() -> void:
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
-	_finish(int(reloaded.data["salvage"]) == 15 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Gold Idol"]) == 1 and orphans <= 0,
+	_finish(int(reloaded.data["salvage"]) == 15 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Sun Coin"]) == 1 and orphans <= 0,
 		"two raids, one upgrade, Ram Ridge, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
 
 func _hub_client() -> void:
@@ -355,6 +372,16 @@ func _hub_client() -> void:
 	menu._refresh()
 	if not plank_row.disabled or not plank_row.text.ends_with("built"):
 		_finish(false, "built row still offered: %s" % plank_row.text)
+		return
+	# Wardrobe: one Sun Coin earned the sun trim; the hive trim still needs three Hive Idols.
+	var sun: Button = menu._trim_buttons["sun_trim"]
+	if sun.disabled or not menu._trim_buttons["hive_trim"].disabled or not menu._trim_buttons["hive_trim"].text.ends_with("3 more Hive Idol"):
+		_finish(false, "wardrobe rows: %s / %s" % [sun.text, menu._trim_buttons["hive_trim"].text])
+		return
+	Lobby.choose_trim("hive_trim") # refused by the host: not earned
+	sun.pressed.emit()
+	if not await _until(func(): return Lobby.trims.get(Net.my_id(), "") == "sun_trim", SYNC_WAIT * 2):
+		_finish(false, "sun trim not recorded: %s" % Lobby.trims)
 		return
 	_mark("hub-client-on-airship")
 	if not await _until(func(): return Lobby.island == "ram_ridge", SYNC_WAIT * 2):
