@@ -12,6 +12,8 @@ var data: Dictionary = {}
 ## Why the last load fell back ("" when the main file loaded cleanly).
 var load_note := ""
 ## Set when the file on disk comes from a newer game version: never overwrite it.
+## Star bonus paid by the last successful settle (for the "new stars" notice).
+var last_bonus := 0
 var read_only := false
 ## True when the main file is known to be valid (it loaded cleanly or we just wrote it). Only a
 ## valid main file may replace the backup, so a recovery never overwrites the good .bak.
@@ -29,6 +31,7 @@ static func defaults() -> Dictionary:
 		"trophies": {},
 		"cosmetics": [],
 		"settled_rounds": [],
+		"stages": {}, # SS-M5.2: stage id -> best stars
 	}
 
 ## Loads the main file, then the previous version (.bak), then defaults. A leftover .tmp from an
@@ -85,11 +88,20 @@ func is_settled(round_id: String) -> bool:
 
 ## Credits one extraction exactly once. Returns false (and changes nothing) for an empty or
 ## already-settled round_id, or when the write fails.
-func settle(round_id: String, salvage: int, trophies: Dictionary) -> bool:
+func settle(round_id: String, salvage: int, trophies: Dictionary, stage_id: String = "", stars: int = 0) -> bool:
+	last_bonus = 0
 	if read_only or round_id.is_empty() or is_settled(round_id) or salvage < 0:
 		return false
 	var next := data.duplicate(true)
 	next["salvage"] = int(next["salvage"]) + salvage
+	# SS-M5.2: best stars per stage; each star above the old best pays STAR_BONUS once (same atomic write).
+	var bonus := 0
+	if not stage_id.is_empty() and stars > 0:
+		var best := int((next["stages"] as Dictionary).get(stage_id, 0))
+		if stars > best:
+			(next["stages"] as Dictionary)[stage_id] = mini(stars, 3)
+			bonus = (mini(stars, 3) - best) * SketchStages.STAR_BONUS
+			next["salvage"] = int(next["salvage"]) + bonus
 	var shelf: Dictionary = next["trophies"]
 	for item: String in trophies:
 		shelf[item] = int(shelf.get(item, 0)) + maxi(int(trophies[item]), 0)
@@ -100,6 +112,7 @@ func settle(round_id: String, salvage: int, trophies: Dictionary) -> bool:
 	if not _write_atomic(next):
 		return false
 	data = next
+	last_bonus = bonus
 	return true
 
 ## Spends salvage on a workbench upgrade in one atomic write. Returns "" on success or the reason

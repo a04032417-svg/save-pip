@@ -26,6 +26,8 @@ var island := SketchIslands.DEFAULT
 var trims: Dictionary = {}
 ## Seat -> chosen hero (0..3, SketchSettings.HEROES). Host-validated: two players never share a hero.
 var heroes: Dictionary = {}
+## SS-M5.2: the stage the room raids next (SketchStages.ROWS index); it also decides the island.
+var stage := 0
 var message := ""
 var _authenticating: Dictionary = {}
 var _loading: Dictionary = {}
@@ -121,6 +123,7 @@ func _return_to_lobby(reason: String) -> void:
 	seats.clear()
 	airship.clear()
 	island = SketchIslands.DEFAULT
+	stage = 0
 	trims.clear()
 	heroes.clear()
 	_authenticating.clear()
@@ -314,6 +317,11 @@ func choose_island(id: String) -> bool:
 		return false
 	if not SketchIslands.is_unlocked(id, airship.get("upgrades", [])):
 		return false
+	# SS-M5.2: an island is raided through its chapter's first stage.
+	for i in SketchStages.count():
+		if SketchStages.row(i)["island"] == id:
+			_set_stage(i)
+			return true
 	island = id
 	_publish_room()
 	return true
@@ -349,13 +357,29 @@ func _free_hero() -> int:
 			return hero
 	return 0
 
-## SS-M5.1 title screen: one click from the title into Sunbreak Cove with three bots.
-func start_solo_raid(hero: int) -> void:
+## SS-M5.1 title screen: one click from the title into the next stage with three bots (SS-M5.2: the host's
+## own save decides which stage that is).
+func start_solo_raid(hero: int, next_stage: int = 0) -> void:
 	play_solo()
 	if state != State.WAITING:
 		return
 	_record_hero(1, hero)
+	_set_stage(next_stage)
 	start_round()
+
+## Host: pick the next stage on the map table; refused when the stage is still locked for this airship.
+func choose_stage(index: int) -> bool:
+	if not Net.is_server_active() or not is_gathering():
+		return false
+	if not SketchStages.is_unlocked(index, airship.get("stages", {}), airship.get("upgrades", [])):
+		return false
+	_set_stage(index)
+	return true
+
+func _set_stage(index: int) -> void:
+	stage = clampi(index, 0, SketchStages.count() - 1)
+	island = SketchStages.row(stage)["island"]
+	_publish_room()
 
 func choose_trim(trim: String) -> void:
 	if not is_gathering():
@@ -382,11 +406,11 @@ func _record_trim(id: int, trim: String) -> void:
 	_publish_room()
 
 func _publish_room() -> void:
-	_receive_room.rpc(seats, state, island, trims, heroes)
+	_receive_room.rpc(seats, state, island, trims, heroes, stage)
 	changed.emit()
 
 @rpc("authority", "reliable")
-func _receive_room(roster: Dictionary, room_state: State, room_island: String, room_trims: Dictionary, room_heroes: Dictionary) -> void:
+func _receive_room(roster: Dictionary, room_state: State, room_island: String, room_trims: Dictionary, room_heroes: Dictionary, room_stage: int) -> void:
 	if state == State.OFFLINE:
 		return
 	var previous := state
@@ -394,6 +418,7 @@ func _receive_room(roster: Dictionary, room_state: State, room_island: String, r
 	island = room_island
 	trims = room_trims
 	heroes = room_heroes
+	stage = room_stage
 	state = room_state
 	_renew_deadline()
 	if state == State.WAITING:

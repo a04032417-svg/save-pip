@@ -75,9 +75,12 @@ func _physics_process(delta: float) -> void:
 	sync_position = global_position
 	sync_yaw = rotation.y
 
+## SS-M5.2 "fast ram" stages: wind-up, skid and recovery run faster (the roll itself keeps its length).
+var tempo := 1.0
+
 func _enter(next: State, seconds: float) -> void:
 	state = next
-	_remaining = seconds
+	_remaining = seconds if next == State.ROLLING else seconds / tempo
 
 func _roll(delta: float) -> void:
 	var rolling := state == State.ROLLING

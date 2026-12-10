@@ -35,6 +35,7 @@ var camera: Camera3D
 var _props: Node3D
 var _crew: Node3D
 var _summary := {}
+var _stage := -1
 
 func _ready() -> void:
 	_build_stage()
@@ -51,7 +52,8 @@ func summary() -> Dictionary:
 
 ## Rebuild every prop from the airship view, the seats ("id -> ready"), worn trims and the chosen
 ## island. Cheap enough to run on every room change.
-func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: String, my_id: int, heroes: Dictionary = {}) -> void:
+func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: String, my_id: int, heroes: Dictionary = {}, stage: int = -1) -> void:
+	_stage = stage
 	for holder: Node3D in [_props, _crew]:
 		for child in holder.get_children():
 			holder.remove_child(child)
@@ -142,7 +144,7 @@ func _build_stage() -> void:
 ## lanterns on the rail, and the sea far below for depth.
 func _build_airship_frame() -> void:
 	# Low and far enough back that its lower half shows above the stations from the deck camera.
-	var balloon_at := Vector3(-0.6, 4.9, -10.5)
+	var balloon_at := Vector3(-0.6, 4.5, -10.5)
 	var balloon := _ball(self, 1.0, balloon_at, Color("#e8604c"))
 	balloon.scale = Vector3(9.0, 2.7, 3.2)
 	for i in 5:
@@ -199,6 +201,7 @@ func _build_workbench(owned: Array, salvage: int) -> void:
 	var table := Node3D.new()
 	table.position = Vector3(BENCH_X, 0.0, STATION_Z)
 	_props.add_child(table)
+	_contact(table, Vector3.ZERO, 1.15)
 	_box(table, Vector3(2.7, 0.14, 1.1), Vector3(0, 0.8, 0), PLANK)
 	for corner: Vector2 in [Vector2(-1.2, -0.4), Vector2(1.2, -0.4), Vector2(-1.2, 0.4), Vector2(1.2, 0.4)]:
 		_box(table, Vector3(0.14, 0.8, 0.14), Vector3(corner.x, 0.4, corner.y), PLANK_DARK)
@@ -225,7 +228,7 @@ func _build_workbench(owned: Array, salvage: int) -> void:
 		var column := i % 3
 		var level := i / 3
 		_box(_props, Vector3(0.46, 0.42, 0.46), Vector3(BENCH_X - 0.5 + column * 0.5, 0.21 + level * 0.43, STATION_Z + 1.35 + (level % 2) * 0.05), PLANK_DARK.lerp(PLANK, 0.3 * float(level)), 0.1 * float(i))
-	_label(_props, "Salvage %d" % salvage, Vector3(BENCH_X - 1.75, 0.95, STATION_Z + 1.35), 0.34)
+	_label(_props, "Salvage %d" % salvage, Vector3(BENCH_X - 1.2, 0.95, STATION_Z + 1.9), 0.34)
 
 func _upgrade_prop(slot: Node3D, id: String) -> void:
 	match id:
@@ -269,6 +272,7 @@ func _build_map(owned: Array, island: String) -> void:
 	var table := Node3D.new()
 	table.position = Vector3(MAP_X, 0.0, STATION_Z)
 	_props.add_child(table)
+	_contact(table, Vector3.ZERO, 1.05)
 	_cyl(table, 0.25, 0.8, Vector3(0, 0.4, 0), PLANK_DARK)
 	_cyl(table, 1.25, 0.1, Vector3(0, 0.85, 0), PLANK)
 	_cyl(table, 1.12, 0.04, Vector3(0, 0.92, 0), Color("#e9dcb8"))
@@ -287,7 +291,8 @@ func _build_map(owned: Array, island: String) -> void:
 			_box(table, Vector3(0.04, 0.7, 0.04), Vector3(offset.x + 0.22, 1.3, offset.y), PLANK_DARK)
 			_box(table, Vector3(0.34, 0.2, 0.03), Vector3(offset.x + 0.4, 1.55, offset.y), Color("#d9534f"))
 	_label(table, "Map table", Vector3(0, 1.75, 0), 0.4)
-	_label(table, "Next raid: %s" % SketchIslands.resolve(island)["name"], Vector3(0, 2.25, 0), 0.3)
+	var next_text := ("Next: Stage %d · %s" % [_stage + 1, SketchStages.row(_stage)["name"]]) if _stage >= 0 else "Next raid: %s" % SketchIslands.resolve(island)["name"]
+	_label(table, next_text, Vector3(0, 2.25, 0), 0.3)
 
 # --- wardrobe and trophy shelf ----------------------------------------------------------------
 
@@ -323,6 +328,7 @@ func _build_wardrobe(shelf: Dictionary) -> void:
 		x += 0.6
 	_label(rack, "Wardrobe", Vector3(0, 2.55, 0), 0.4)
 	# The trophy shelf: what the crew brought home, one small stack per kind (shown up to MAX_SHELF).
+	_contact(rack, Vector3(0, 0, 0.6), 1.1)
 	_box(rack, Vector3(2.7, 0.6, 0.7), Vector3(0, 0.3, 0.9), PLANK)
 	var spots := {"Sun Coin": -0.85, "River Jade": 0.0, "Hive Idol": 0.85}
 	var colors := {"Sun Coin": Color("#ffc83d"), "River Jade": Color("#2bc5ae"), "Hive Idol": Color("#a47be0")}
@@ -365,6 +371,24 @@ func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int, heroes: Dicti
 		tag.no_depth_test = true # never hidden by the front railing
 
 # --- small builders ----------------------------------------------------------------------------
+
+## A soft dark disc under a prop so it sits on the deck instead of floating (Gemini Q6; WebGL2 has no SSAO).
+func _contact(parent: Node3D, pos: Vector3, radius: float) -> void:
+	var disc := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 0.01
+	mesh.radial_segments = 24
+	disc.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.12, 0.07, 0.03, 0.16)
+	disc.material_override = mat
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	disc.position = pos + Vector3(0, 0.006, 0)
+	parent.add_child(disc)
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, turn: float = 0.0) -> MeshInstance3D:
 	var node := MeshInstance3D.new()

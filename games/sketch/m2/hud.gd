@@ -74,7 +74,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var seconds := ceili(round.seconds_left)
 	timer.text = "TIDE   %d:%02d" % [seconds / 60, seconds % 60]
-	objective.text = "Carry treasure to Tidebreak Dock"
+	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else "Carry treasure to Tidebreak Dock"
 	var player := round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	if player != null and player.global_position.x > 27:
 		objective.text = "Chalk a closed loop in the shallows" if not round.raft_drawn else "Board with your loot"

@@ -36,13 +36,13 @@ func setup(p_game: Node3D) -> void:
 	island = game.level
 	full_duration = TEST_TIDE_SECONDS if Net.island_test else TIDE_SECONDS
 	if Net.lobby_enabled and not Net.island_test:
-		full_duration = float(SketchIslands.resolve(Lobby.island)["tide"])
+		full_duration = float(SketchStages.row(Lobby.stage)["tide"])
 	seconds_left = full_duration
 	round_id = SketchSave.new_round_id()
 	for i in LOOT.size():
 		var chest := TreasureChest.new()
 		chest.name = "Loot%d" % i
-		chest.position = SketchIsland.CHEST_POSITIONS[i]
+		chest.position = chest_positions()[i]
 		chest.sync_position = chest.position
 		chest.players_root = game.players_root
 		chest.loot_label = LOOT[i]
@@ -217,13 +217,17 @@ func escape_with(names: PackedStringArray) -> void:
 	phase = Phase.ESCAPED
 	extracted.emit(round_id, names)
 
+## SS-M5.2: the stage decides where the three chests lie (outside rooms: the original layout).
+static func chest_positions() -> Array:
+	return SketchStages.chests(Lobby.stage) if Net.lobby_enabled else SketchIsland.CHEST_POSITIONS
+
 func request_replay() -> void:
 	if Net.is_server_active() and phase >= Phase.ESCAPED:
 		_reset_round()
 
 func _reset_round() -> void:
 	for i in chests.size():
-		chests[i].reset_at(SketchIsland.CHEST_POSITIONS[i])
+		chests[i].reset_at(chest_positions()[i])
 	for bridge in game.chalk.get_bridges():
 		bridge.queue_free()
 	for decoy in game.chalk.get_decoys():
@@ -242,6 +246,8 @@ func _reset_round() -> void:
 		var player := child as PlayerCharacter
 		player.respawn_at_checkpoint()
 	game.bees.reset_swarm(island.bee_spawn)
+	if game.extra_bees != null:
+		game.extra_bees.reset_swarm(game.EXTRA_BEE_SPAWN)
 	if game.ram != null:
 		game.ram.reset_ram(SketchIsland.RAM_SPAWN)
 	game.reset_m3_monsters()
