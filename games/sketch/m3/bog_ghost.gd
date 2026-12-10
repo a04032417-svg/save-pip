@@ -15,6 +15,9 @@ const RECOVER_SECONDS := 1.2
 const FLEE_SPEED := 3.6
 const CATCH_RADIUS := 1.0
 const HOVER := 0.9
+## Hysteresis around lantern light: once fleeing, keep going until this far outside the light,
+## and never step back inside it while stalking, so the ghost lurks at the edge instead of jittering.
+const LIGHT_MARGIN := 1.5
 
 @export var sync_position := Vector3.ZERO
 @export var state: int = State.IDLE
@@ -90,15 +93,16 @@ func _physics_process(delta: float) -> void:
 	sync_position = global_position
 
 func step(delta: float) -> void:
-	var lantern := _lantern_over(global_position)
+	var lantern := _lantern_over(global_position, 0.0)
 	if lantern != null and state != State.RECOVER:
 		state = State.FLEE
 	match state:
 		State.FLEE:
-			if lantern == null:
+			var near := _lantern_over(global_position, LIGHT_MARGIN)
+			if near == null:
 				state = State.STALK
 				return
-			var away := global_position - lantern.position
+			var away := global_position - near.position
 			away.y = 0.0
 			global_position += (away.normalized() if away.length() > 0.01 else Vector3.BACK) * FLEE_SPEED * delta
 		State.IDLE, State.STALK:
@@ -115,7 +119,10 @@ func step(delta: float) -> void:
 				rustles += 1
 				lunge_dir = to.normalized() if to.length() > 0.01 else Vector3.FORWARD
 				return
-			global_position += to.normalized() * STALK_SPEED * delta
+			var next := global_position + to.normalized() * STALK_SPEED * delta
+			if _lantern_over(next, LIGHT_MARGIN * 0.5) != null:
+				return # Lurk at the edge of the light.
+			global_position = next
 			global_position.y = lerpf(global_position.y, target.global_position.y + HOVER, 0.1)
 		State.RUSTLE:
 			timer -= delta
@@ -150,11 +157,11 @@ func _recover() -> void:
 	state = State.RECOVER
 	timer = RECOVER_SECONDS
 
-func _lantern_over(point: Vector3) -> ChalkLantern:
+func _lantern_over(point: Vector3, margin: float) -> ChalkLantern:
 	if chalk_ref == null:
 		return null
 	for lantern in chalk_ref.get_lanterns():
-		if lantern.lights(point):
+		if Vector2(point.x - lantern.position.x, point.z - lantern.position.z).length() <= ChalkLantern.LIGHT_RADIUS + margin:
 			return lantern
 	return null
 

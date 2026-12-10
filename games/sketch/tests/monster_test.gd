@@ -100,7 +100,24 @@ func _hook_checks(anchor: HookAnchor) -> void:
 	chalk.validate_and_spawn_stroke(1, _line(Vector3(-6, 0, 2), Vector3(-10, 0, -6), 6))
 	await _frames(1.0)
 	_check(not player.is_hooking() and player.global_position.z > -2.0, "a wall ends the pull without passing through")
+	# A slanted wall also ends the pull.
+	chalk.cooldowns.clear()
+	player.global_position = Vector3(-6, 1.0, 2)
+	wall.rotation_degrees.y = 35.0
+	await _frames(0.3)
+	chalk.validate_and_spawn_stroke(1, _line(Vector3(-6, 0, 2), Vector3(-10, 0, -6), 6))
+	await _frames(1.0)
+	_check(not player.is_hooking(), "a slanted wall ends the pull too")
 	wall.queue_free()
+	# Being caught mid-pull cancels the hook.
+	chalk.cooldowns.clear()
+	player.global_position = Vector3(-6, 1.0, 2)
+	await _frames(0.3)
+	chalk.validate_and_spawn_stroke(1, _line(Vector3(-6, 0, 2), Vector3(-10, 0, -6), 6))
+	player.trigger_bee_catch()
+	await _frames(0.1)
+	_check(not player.is_hooking(), "a catch during the pull cancels the hook")
+	await _frames(0.4)
 	player.global_position = player.spawn_point
 	await _frames(0.4)
 
@@ -140,15 +157,36 @@ func _lantern_checks() -> void:
 	var ghost := _make_ghost(player.global_position + Vector3(9, 0, 0))
 	var stuns_before := player.stun_count
 	var closest := INF
-	var fled := false
 	var start := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - start < 4000:
 		await get_tree().physics_frame
 		closest = minf(closest, _flat(ghost.global_position, player.global_position))
-		fled = fled or ghost.state == BogGhost.State.FLEE
 	_check(player.stun_count == stuns_before and ghost.catches == 0, "a player inside lantern light is not caught")
-	_check(fled, "the ghost flees the light")
+	var lantern_pos: Vector3 = chalk.get_lanterns()[0].position
+	_check(_flat(ghost.global_position, lantern_pos) > ChalkLantern.LIGHT_RADIUS, "the ghost stays out of the light")
+	# A lantern drawn right on top of the ghost makes it flee past the light's edge.
+	var bold := _make_ghost(lantern_pos + Vector3(2, 0, 0))
+	await _frames(1.5)
+	_check(bold.state != BogGhost.State.LUNGE and _flat(bold.global_position, lantern_pos) > ChalkLantern.LIGHT_RADIUS, "a ghost caught inside new light flees out of it")
+	bold.queue_free()
 	_check(closest > BogGhost.CATCH_RADIUS + 0.5, "the ghost never reaches the lit player")
+	var flips := 0
+	var last := ghost.state
+	var settle := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - settle < 1500:
+		await get_tree().physics_frame
+		if ghost.state != last:
+			flips += 1
+			last = ghost.state
+	_check(flips <= 2, "the ghost lurks at the light's edge instead of jittering (%d state flips in 1.5 s)" % flips)
+	for lantern in chalk.get_lanterns():
+		lantern.time_left = 0.05
+	var resumed := false
+	var after := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - after < 3000 and not resumed:
+		await get_tree().physics_frame
+		resumed = ghost.state == BogGhost.State.RUSTLE or ghost.state == BogGhost.State.LUNGE
+	_check(chalk.get_lanterns().is_empty() and resumed, "when the lantern burns out the ghost hunts again")
 	ghost.queue_free()
 	for lantern in chalk.get_lanterns():
 		lantern.free()
