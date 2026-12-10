@@ -101,7 +101,9 @@ func _ready() -> void:
 	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
 	var extras := HBoxContainer.new()
 	_connect_panel.add_child(extras)
-	_button(extras, "How to play", func(): _how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(extras, "How to play", func():
+		_how_to.text = SketchSettings.HOW_TO # re-read: key names learned since (Codex P2 on #43)
+		_how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Browsers cannot open ENet sockets: the web build offers solo play only (co-op online is v1.1).
 	_sound = _button(extras, "", func():
 		SketchSound.set_muted(not SketchSound.muted())

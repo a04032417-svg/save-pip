@@ -41,7 +41,8 @@ func _ready() -> void:
 	add_child(layer)
 	var anchor := Control.new()
 	anchor.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	anchor.position.y -= 112 # just above the controls bar
+	anchor.offset_top -= 64 # the pill's bottom edge sits just above the controls bar (an offset: holds on resize)
+	anchor.offset_bottom -= 64
 	layer.add_child(anchor)
 	banner = PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -86,8 +87,11 @@ func _fit_banner() -> void:
 	var width := clampf(get_viewport().get_visible_rect().size.x * 0.46, 300.0, 560.0)
 	width = minf(width, get_viewport().get_visible_rect().size.x - 24.0)
 	banner.custom_minimum_size.x = width
+	banner_text.custom_minimum_size.x = width - 90.0 # wrap width known up front, so the height is right
+	banner.reset_size()
 	banner.size.x = width
-	banner.position.x = -width * 0.5
+	# Grows upward from just above the controls bar, whatever its line count.
+	banner.position = Vector2(-width * 0.5, -banner.size.y)
 
 func finish() -> void:
 	SketchSettings.set_value("lessons_done", true)
@@ -98,6 +102,7 @@ func _set_step(next: String) -> void:
 	holding_first_gap = step == "bridge"
 	banner.visible = not step.is_empty() and step != "flooded"
 	banner_text.text = text_for(step)
+	_fit_banner.call_deferred()
 	_ghost_line.visible = step == "bridge"
 	_ghost_ring.visible = step == "raft"
 	if step.is_empty():
