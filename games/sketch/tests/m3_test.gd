@@ -37,6 +37,10 @@ func _run() -> void:
 			await _stall_host()
 		"stall-client":
 			await _stall_client()
+		"hub-host":
+			await _hub_host()
+		"hub-client":
+			await _hub_client()
 		"overflow":
 			Lobby.join("127.0.0.1:%d" % port)
 			var rejected := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT)
@@ -211,3 +215,123 @@ func _client() -> void:
 	var reusable := Lobby.state == Lobby.State.WAITING and Lobby.seats.size() == 1
 	Lobby.leave()
 	_finish(recovered and elapsed < 5.0 and message_ok and reusable, "host-loss recovery %.2f s" % elapsed)
+
+
+## SS-M4: two raids in a row in one session. Extraction settles once, every peer drops its island
+## on the airship, and the second raid starts fresh through the normal ready/start.
+func _hub_host() -> void:
+	Lobby.host(port)
+	Lobby.set_ready(true)
+	_mark("hub-listening")
+	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), LOBBY_WAIT):
+		_finish(false, "client never readied for raid 1")
+		return
+	var orphans_before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
+		_finish(false, "raid 1 did not start")
+		return
+	if not await _until(func(): return _marked("hub-client-raid1"), LOBBY_WAIT):
+		_finish(false, "client never entered raid 1")
+		return
+	var first: SketchRound = entry.game.island_round
+	var first_id := first.round_id
+	# The disk refuses the first write: the loot must be kept and retried, never dropped.
+	var save_path: String = entry.airship.path
+	entry.airship.path = "user://no_such_dir/airship.json"
+	first.escape_with(PackedStringArray(["Gold Idol", "Pearl"]))
+	if int(entry.airship.data["salvage"]) != 0 or not entry.pending_settlements.has(first_id) or not Lobby.message.contains("retrying"):
+		_finish(false, "failed write was not kept for retry: %s / %s" % [entry.pending_settlements, Lobby.message])
+		return
+	entry.airship.path = save_path
+	if not await _until(func(): return entry.pending_settlements.is_empty(), SYNC_WAIT * 2):
+		_finish(false, "pending settlement never retried")
+		return
+	# A duplicate signal (retry) must not pay twice.
+	var paid_again: bool = entry.settle(first_id, PackedStringArray(["Gold Idol", "Pearl"]))
+	if int(entry.airship.data["salvage"]) != 20 or paid_again:
+		_finish(false, "raid 1 settled %s, retry paid=%s" % [entry.airship.data["salvage"], paid_again])
+		return
+	Lobby.return_to_hub()
+	if not await _until(func(): return entry.game == null and Lobby.state == Lobby.State.HUB and _marked("hub-client-on-airship"), SYNC_WAIT * 2):
+		_finish(false, "room did not reach the airship")
+		return
+	var menu := _airship_menu()
+	await get_tree().process_frame
+	menu._refresh()
+	if not (menu._ready_button.visible and menu._start.visible and menu._roster.visible):
+		_finish(false, "airship menu hides ready/start/roster")
+		return
+	menu._ready_button.pressed.emit()
+	if not await _until(func(): return Lobby.can_start(), LOBBY_WAIT):
+		_finish(false, "client never readied for raid 2")
+		return
+	menu._refresh()
+	if menu._start.disabled or not menu._status.text.contains("Airship salvage: 20"):
+		_finish(false, "start disabled or salvage missing: %s" % menu._status.text)
+		return
+	menu._start.pressed.emit()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
+		_finish(false, "raid 2 did not start from the airship")
+		return
+	var second: SketchRound = entry.game.island_round
+	if second == first or second.round_id == first_id or second.phase != SketchRound.Phase.SCAVENGE or second.extracted_count != 0:
+		_finish(false, "raid 2 reused raid 1 state")
+		return
+	second.escape_with(PackedStringArray(["Crown"]))
+	if int(entry.airship.data["salvage"]) != 30:
+		_finish(false, "raid 2 settled to %s" % entry.airship.data["salvage"])
+		return
+	if not await _until(func(): return _marked("hub-client-raid2"), SYNC_WAIT * 2):
+		_finish(false, "client did not see raid 2 settle")
+		return
+	Lobby.return_to_hub()
+	await _until(func(): return entry.game == null, SYNC_WAIT)
+	for i in 3:
+		await get_tree().process_frame
+	var reloaded := SketchSave.new(entry.airship.path)
+	reloaded.load_save()
+	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
+	_finish(int(reloaded.data["salvage"]) == 30 and int(reloaded.data["trophies"]["Gold Idol"]) == 1 and orphans <= 0,
+		"two raids, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
+
+func _hub_client() -> void:
+	Lobby.join("127.0.0.1:%d" % port)
+	if not await _until(func(): return Lobby.state == Lobby.State.WAITING, LOBBY_WAIT):
+		_finish(false, "could not join the hub test room")
+		return
+	Lobby.set_ready(true)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), LOBBY_WAIT):
+		_finish(false, "client raid 1 did not start")
+		return
+	var first: int = entry.game.get_instance_id() # an id, not the node: the node is freed on the airship
+	_mark("hub-client-raid1")
+	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2):
+		_finish(false, "client kept its island on the airship")
+		return
+	if int(Lobby.airship.get("salvage", -1)) != 20 or Lobby.airship.has("settled_rounds"):
+		_finish(false, "client airship view %s" % Lobby.airship)
+		return
+	_mark("hub-client-on-airship")
+	var menu := _airship_menu()
+	await get_tree().process_frame
+	menu._refresh()
+	if not menu._ready_button.visible or menu._start.visible:
+		_finish(false, "client airship menu: ready %s start %s" % [menu._ready_button.visible, menu._start.visible])
+		return
+	menu._ready_button.pressed.emit()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.get_instance_id() != first, LOBBY_WAIT):
+		_finish(false, "client raid 2 did not start")
+		return
+	if not await _until(func(): return int(Lobby.airship.get("salvage", -1)) == 30, SYNC_WAIT * 2):
+		_finish(false, "client never saw raid 2 settle")
+		return
+	_mark("hub-client-raid2")
+	var back := await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2)
+	_finish(back, "two raids from one airship")
+
+## The real lobby menu, driven through its buttons (headless runs do not create it on their own).
+func _airship_menu() -> Control:
+	var menu: Control = load("res://m3/lobby_menu.gd").new()
+	add_child(menu)
+	return menu

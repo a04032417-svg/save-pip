@@ -2,8 +2,12 @@ extends Node
 
 signal changed
 signal prepare_round
+## Host only, just before the room goes to the airship: drop the island first so its despawns
+## reach clients while their spawners still exist.
+signal round_ending
 
-enum State { OFFLINE, CONNECTING, WAITING, STARTING, PLAYING }
+## HUB (SS-M4) is appended so the values already sent over the wire keep their meaning.
+enum State { OFFLINE, CONNECTING, WAITING, STARTING, PLAYING, HUB }
 
 const ROOM_SIZE := 4
 const RECOVERY_SECONDS := 3.8
@@ -11,6 +15,9 @@ const HEARTBEAT_SECONDS := 0.45
 
 var state := State.OFFLINE
 var seats: Dictionary = {}
+## Read-only view of the host airship save (salvage, trophies, upgrades), refreshed on join and after
+## every settlement.
+var airship: Dictionary = {}
 var message := ""
 var _authenticating: Dictionary = {}
 var _loading: Dictionary = {}
@@ -93,6 +100,7 @@ func leave() -> void:
 func _return_to_lobby(reason: String) -> void:
 	state = State.OFFLINE
 	seats.clear()
+	airship.clear()
 	_authenticating.clear()
 	_loading.clear()
 	_deadline = 0
@@ -165,6 +173,8 @@ func _peer_joined(id: int) -> void:
 	if Net.is_server_active() and _authenticating.erase(id):
 		seats[id] = false
 		_publish_room()
+		if not airship.is_empty():
+			publish_airship(airship, id)
 
 func _peer_left(id: int) -> void:
 	if Net.is_server_active() and seats.erase(id):
@@ -172,8 +182,11 @@ func _peer_left(id: int) -> void:
 		_publish_room()
 		_finish_start_if_loaded()
 
+func is_gathering() -> bool:
+	return state == State.WAITING or state == State.HUB
+
 func set_ready(ready: bool) -> void:
-	if state != State.WAITING:
+	if not is_gathering():
 		return
 	if Net.is_server_active():
 		_record_ready(1, ready)
@@ -186,12 +199,12 @@ func _request_ready(ready: bool) -> void:
 		_record_ready(multiplayer.get_remote_sender_id(), ready)
 
 func _record_ready(id: int, ready: bool) -> void:
-	if state == State.WAITING and seats.has(id):
+	if is_gathering() and seats.has(id):
 		seats[id] = ready
 		_publish_room()
 
 func can_start() -> bool:
-	return Net.is_server_active() and state == State.WAITING and _authenticating.is_empty() and not seats.values().has(false)
+	return Net.is_server_active() and is_gathering() and _authenticating.is_empty() and not seats.values().has(false)
 
 func start_round() -> void:
 	if not can_start():
@@ -202,6 +215,44 @@ func start_round() -> void:
 	_renew_deadline()
 	_publish_room()
 	_finish_start_if_loaded()
+
+## Host: end the raid and bring every seat back to the airship. Each peer disposes its island
+## scene when it sees HUB; the next raid starts through the usual ready/start.
+func return_to_hub() -> void:
+	if not Net.is_server_active() or state != State.PLAYING:
+		return
+	round_ending.emit()
+	for id in seats:
+		seats[id] = false
+	state = State.HUB
+	_publish_room()
+
+## Host: show a short notice to every peer (e.g. whether the loot was saved).
+func announce(text: String) -> void:
+	if not Net.is_server_active():
+		return
+	_set_message(text)
+	_receive_notice.rpc(text)
+
+@rpc("authority", "reliable")
+func _receive_notice(text: String) -> void:
+	_set_message(text)
+
+## Host: share the airship snapshot with everyone (or one peer that just joined).
+func publish_airship(view: Dictionary, peer: int = 0) -> void:
+	if not Net.is_server_active():
+		return
+	airship = view.duplicate(true)
+	if peer == 0:
+		_receive_airship.rpc(airship)
+	else:
+		_receive_airship.rpc_id(peer, airship)
+	changed.emit()
+
+@rpc("authority", "reliable")
+func _receive_airship(view: Dictionary) -> void:
+	airship = view
+	changed.emit()
 
 func _publish_room() -> void:
 	_receive_room.rpc(seats, state)
@@ -217,6 +268,8 @@ func _receive_room(roster: Dictionary, room_state: State) -> void:
 	_renew_deadline()
 	if state == State.WAITING:
 		message = "Connected to the room."
+	elif state == State.HUB:
+		message = "Back on the airship."
 	if state == State.STARTING and previous != State.STARTING:
 		prepare_round.emit()
 		_round_loaded.rpc_id(1)

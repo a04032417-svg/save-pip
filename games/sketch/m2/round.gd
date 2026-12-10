@@ -18,6 +18,10 @@ const RAFT_SIZE := Vector2(4.1, 3.4)
 @export var raft_drawn: bool = false
 @export var extracted_count: int = 0
 @export var extracted_loot: String = ""
+## Host-only identity of this raid; settlement is keyed by it so loot is credited once (SS-M4).
+var round_id := ""
+
+signal extracted(round_id: String, loot: PackedStringArray)
 
 var island: SketchIsland
 var game: Node3D
@@ -32,6 +36,7 @@ func setup(p_game: Node3D) -> void:
 	island = game.level
 	full_duration = TEST_TIDE_SECONDS if Net.island_test else TIDE_SECONDS
 	seconds_left = full_duration
+	round_id = SketchSave.new_round_id()
 	for i in LOOT.size():
 		var chest := TreasureChest.new()
 		chest.name = "Loot%d" % i
@@ -118,9 +123,7 @@ func _physics_process(delta: float) -> void:
 			for chest in cargo:
 				names.append(chest.loot_label)
 				chest.extract_from_raft()
-			extracted_count = names.size()
-			extracted_loot = ", ".join(names)
-			phase = Phase.ESCAPED
+			escape_with(names)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("interact") or not Net.peer_active():
@@ -203,6 +206,15 @@ func try_draw_raft(points: PackedVector3Array) -> bool:
 	raft_drawn = true
 	return true
 
+## Host: the raft left with this loot. Settlement listens to `extracted`.
+func escape_with(names: PackedStringArray) -> void:
+	if not Net.is_server_active() or phase >= Phase.ESCAPED:
+		return
+	extracted_count = names.size()
+	extracted_loot = ", ".join(names)
+	phase = Phase.ESCAPED
+	extracted.emit(round_id, names)
+
 func request_replay() -> void:
 	if Net.is_server_active() and phase >= Phase.ESCAPED:
 		_reset_round()
@@ -238,3 +250,4 @@ func _reset_round() -> void:
 	elapsed = 0.0
 	seconds_left = full_duration
 	phase = Phase.SCAVENGE
+	round_id = SketchSave.new_round_id() # a replay is a new raid

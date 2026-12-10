@@ -119,10 +119,11 @@ func _write_addresses() -> void:
 func _refresh() -> void:
 	_connect_panel.visible = Lobby.state == Lobby.State.OFFLINE
 	_room_actions.visible = not _connect_panel.visible
-	_roster.visible = Lobby.state == Lobby.State.WAITING or Lobby.state == Lobby.State.STARTING
-	_ready_button.visible = Lobby.state == Lobby.State.WAITING
+	# The airship (HUB) gathers players for the next raid exactly like the first lobby.
+	_roster.visible = Lobby.is_gathering() or Lobby.state == Lobby.State.STARTING
+	_ready_button.visible = Lobby.is_gathering()
 	_ready_button.text = "Unready" if Lobby.seats.get(Net.my_id(), false) else "Ready"
-	_start.visible = Net.is_server_active() and Lobby.state == Lobby.State.WAITING
+	_start.visible = Net.is_server_active() and Lobby.is_gathering()
 	_start.disabled = not Lobby.can_start()
 	_leave.text = "Cancel" if Lobby.state == Lobby.State.CONNECTING else "Leave"
 	var lines := PackedStringArray()
@@ -135,3 +136,5 @@ func _refresh() -> void:
 		lines.append("Open seat")
 	_roster.text = "\n".join(lines)
 	_status.text = "Loading the island…" if Lobby.state == Lobby.State.STARTING else Lobby.message
+	if Lobby.state == Lobby.State.HUB and Lobby.airship.has("salvage"):
+		_status.text += "\nAirship salvage: %d" % int(Lobby.airship["salvage"])
