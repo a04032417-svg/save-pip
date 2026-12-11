@@ -912,5 +912,33 @@ func _solo() -> void:
 	if title_bought.size() != 1 or title_bought[0]["data"]["id"] != "extra_bridge":
 		_finish(false, "analytics for a title purchase: %s" % [title_bought])
 		return
-	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought,
-		"solo: raid, settle, airship, raid again, buy an upgrade on the title")
+	var title_ok: bool = Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought
+	title_menu.queue_free()
+	# SS-F7c (owner #41): the practice cove: alone, no monsters, no tide, instant chalk, signs, nothing saved.
+	var salvage_before := int(entry.airship.data["salvage"])
+	Lobby.start_practice(0)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != null, SYNC_WAIT):
+		_finish(false, "the practice cove did not start: state %d" % Lobby.state)
+		return
+	var cove_game: Node3D = entry.game
+	await get_tree().create_timer(0.6).timeout
+	var cove := cove_game.get_node_or_null("PracticeCove")
+	var signs := cove.find_children("Sign_*", "Label3D", true, false).size() if cove != null else 0
+	var cove_round: SketchRound = cove_game.island_round
+	# Two bridges back to back: chalk really recharges at once here (the host's cooldown, not just the preview).
+	cove_game.chalk.request_bridge(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
+	cove_game.chalk.request_bridge(SketchIsland.GAPS[1][0], SketchIsland.GAPS[1][1])
+	var instant_chalk: bool = cove_game.chalk.get_bridges().size() == 2
+	var practice_ok: bool = Lobby.practice and cove_game.players_root.get_child_count() == 1 and cove_game.ram == null \
+		and cove_game.ghost == null and cove_game.frog == null and not cove_game.bees.can_process() \
+		and is_equal_approx(cove_round.seconds_left, cove_round.full_duration) and cove_game.chalk.cooldown_for("bridge") == 0.0 \
+		and signs >= 20 and cove_game.get_node_or_null("Tutorial") == null and instant_chalk
+	var detail := "instant chalk %s players %d ram %s ghost %s frog %s bees %s tide %.1f/%.1f signs %d" % [instant_chalk,
+		cove_game.players_root.get_child_count(), cove_game.ram != null, cove_game.ghost != null, cove_game.frog != null,
+		cove_game.bees.can_process(), cove_round.seconds_left, cove_round.full_duration, signs]
+	Lobby.leave()
+	await get_tree().process_frame
+	if not practice_ok or Lobby.practice or int(entry.airship.data.get("salvage", salvage_before)) != salvage_before:
+		_finish(false, "practice cove: %s (practice after leave %s)" % [detail, Lobby.practice])
+		return
+	_finish(title_ok, "solo: raid, settle, airship, raid again, buy an upgrade on the title, practice cove")

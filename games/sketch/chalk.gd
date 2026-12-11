@@ -344,7 +344,13 @@ func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
 
 ## SS-F1 (Codex #14): every gadget the host can build has a cooldown here, so lantern, hook, slick
 ## and spring strokes get the same live recognition and "recharging" feedback as the others.
+## The recharge the host gives a gadget a peer just built: none in the practice cove (SS-F7c).
+func _recharge(_peer_id: int, seconds: float) -> float:
+	return 0.0 if Net.lobby_enabled and Lobby.practice else seconds
+
 func cooldown_for(kind: String) -> float:
+	if Net.lobby_enabled and Lobby.practice:
+		return 0.0 # SS-F7c: chalk recharges at once in the practice cove
 	var cooldowns := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN,
 		"ramp": RAMP_COOLDOWN, "slick": GROUND_GADGET_COOLDOWN, "spring": GROUND_GADGET_COOLDOWN,
 		"lantern": LANTERN_COOLDOWN, "hook": hook_cooldown}
@@ -658,7 +664,7 @@ func _fire_hook(peer_id: int, anchor_pos: Vector3) -> bool:
 	var drawer := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D if players_root != null else null
 	if drawer == null:
 		return false
-	cooldowns[cd_key] = hook_cooldown
+	cooldowns[cd_key] = _recharge(peer_id, hook_cooldown)
 	if drawer is PlayerCharacter:
 		(drawer as PlayerCharacter).begin_hook(anchor_pos)
 	spawner.spawn({"kind": "hook", "name": "Hook_%d_%d" % [peer_id, Time.get_ticks_usec()],
@@ -708,7 +714,7 @@ func _spawn_capped(peer_id: int, kind: String, cooldown: float, existing: Array,
 				last_refusal = "someone is on every ramp"
 				return false
 		oldest.queue_free()
-	cooldowns[cd_key] = cooldown
+	cooldowns[cd_key] = _recharge(peer_id, cooldown)
 	data["kind"] = kind
 	data["name"] = "%s_%d_%d" % [kind.capitalize(), peer_id, Time.get_ticks_usec()]
 	spawner.spawn(data)
@@ -757,7 +763,7 @@ func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vecto
 			return false
 		free_one.queue_free()
 
-	cooldowns[cd_key] = BRIDGE_COOLDOWN
+	cooldowns[cd_key] = _recharge(peer_id, BRIDGE_COOLDOWN)
 	var bridge_name: String = "Bridge_%d" % (existing.size() + 1)
 	spawner.spawn({
 		"kind": "bridge",
@@ -776,7 +782,7 @@ func _validate_and_spawn_decoy(peer_id: int, world_pos: Vector3) -> bool:
 	if existing.size() >= MAX_DECOYS:
 		existing[0].queue_free()
 
-	cooldowns[cd_key] = DECOY_COOLDOWN
+	cooldowns[cd_key] = _recharge(peer_id, DECOY_COOLDOWN)
 	var decoy_name: String = "Decoy_%d" % (existing.size() + 1)
 	spawner.spawn({
 		"kind": "decoy",

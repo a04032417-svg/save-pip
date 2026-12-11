@@ -20,6 +20,7 @@ var _settings: SketchSettingsPanel
 ## play input (move, draw, grab, ping) reads it, so an online raid keeps running for others but the
 ## player's own keys do nothing behind the menu.
 static var menu_open := false
+var _retry_button: Button
 var _dim: ColorRect
 
 func _ready() -> void:
@@ -73,7 +74,8 @@ func _ready() -> void:
 	card_buttons = HBoxContainer.new()
 	card_column.add_child(card_buttons)
 	_button(card_buttons, "Back to the airship", func(): Lobby.return_to_hub()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(card_buttons, "Retry stage", _raid_again).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_retry_button = _button(card_buttons, "Retry stage", _raid_again)
+	_retry_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	next_button = _button(card_buttons, "Next stage", _next_stage)
 	next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card_wait = Label.new()
@@ -158,6 +160,12 @@ func _fill_card(round: SketchRound) -> void:
 	card_buttons.visible = host
 	card_wait.visible = not host
 	next_button.visible = _next_index() >= 0
+	_retry_button.visible = true
+	if Net.lobby_enabled and Lobby.practice:
+		# SS-F7c: the practice cove has no stage result, no stars and saves nothing.
+		card_title.text = tr("Practice cove")
+		card_body.text = tr("Nothing is saved here. Practise again, or go back to the airship for a real raid.")
+		next_button.visible = false
 
 ## The next stage if this airship has it open (after the result is recorded), else -1.
 func _next_index() -> int:
