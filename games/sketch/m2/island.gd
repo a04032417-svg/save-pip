@@ -396,9 +396,10 @@ func _hive_grove() -> void:
 		var bush := SketchCraft.billboard(SketchCraft.PROPS, 7, 1.15)
 		bush.position = Vector3(x, 0.02, z)
 		add_child(bush)
-	for i in 4:
-		facet(bee_spawn + Vector3(0, (i - 1) * 0.32, 0), Vector3(0.74 - absf(i - 1.5) * 0.17, 0.37, 0.63),
-			Color("#ffba40") if i % 2 == 0 else Color("#ea843b"), 7, 0)
+	var hive := SketchCraft.billboard(SketchCraft.PROPS2, 4, 1.6) # Gemini's bee hive
+	hive.name = "Hive"
+	hive.position = bee_spawn + Vector3(0, -0.45, 0)
+	add_child(hive)
 	var signs: Array = LOOKS.get(variant, LOOKS["sunbreak_cove"])["signs"]
 	_sign(Vector3(-16.7, 0, 2.05), signs[0], Color("#2c7995"))
 	_sign(Vector3(-4.8, 0, -2.62), signs[1], Color("#4a60a8"))
@@ -412,20 +413,12 @@ func _tree(p: Vector3, scale_factor: float) -> void:
 	add_child(tree)
 
 func _ruins() -> void:
-	var stone := Color("#ead1ac")
 	var shade := Color("#bf9191")
 	for p in [Vector3(-10.7, 0, -2), Vector3(-5.6, 0, -2), Vector3(-10.7, 0, -5.1), Vector3(-5.6, 0, -5.1)]:
-		block(p + Vector3(0, 0.12, 0), Vector3(1.42, 0.24, 1.42), shade)
-		for j in 4:
-			var column := block(p + Vector3(0, 0.56 + j * 0.62, 0), Vector3(0.92 - j * 0.04, 0.61, 0.92), stone)
-			column.rotation.y = j * 0.08
-		block(p + Vector3(0, 2.93, 0), Vector3(1.22, 0.36, 1.22), shade)
+		var pillar := SketchCraft.billboard(SketchCraft.PROPS2, 0, 3.6) # Gemini's ruin pillar
+		pillar.position = p
+		add_child(pillar)
 		_camera_obstacle(p + Vector3(0, 1.56, 0), Vector3(1.22, 3.12, 1.22))
-		for height: float in [0.36, 2.66]:
-			block(p + Vector3(0, height, 0), Vector3(1.03, 0.14, 1.03), Color("#d7ab84"))
-	block(Vector3(-8.15, 2.97, -5.1), Vector3(5.2, 0.52, 1.05), stone)
-	for x: float in [-8.9, -8.17, -7.44]:
-		block(Vector3(x, 3.29, -5.1), Vector3(0.50, 0.22, 0.81), Color("#55bead"))
 	for p in CHEST_POSITIONS:
 		_chest_slab(Vector3(p.x, 0, p.z), shade)
 
@@ -496,19 +489,15 @@ func _landmark() -> void:
 	var p := Vector3(28.3, 0, -4.25)
 	var red := Color("#eb6355")
 	var blue := Color("#23567b")
-	facet(p + Vector3(0, 0.31, 0), Vector3(1.67, 0.62, 1.67), ROCK, 9, 0)
-	for i in 5:
-		var width := 1.2 - i * 0.09
-		facet(p + Vector3(0, 0.9 + i * 0.65, 0), Vector3(width, 0.69, width),
-			WHITE if i % 2 == 0 else red, 9, 0)
-	facet(p + Vector3(0, 4.0, 0), Vector3(1.02, 0.39, 1.02), blue, 9, 0)
-	facet(p + Vector3(0, 4.51, 0), Vector3(0.72, 0.70, 0.72), Color("#ffeaa6"), 8, 0)
-	facet(p + Vector3(0, 5.01, 0), Vector3(1.03, 0.49, 1.03), blue, 8, 0)
-	facet(p + Vector3(0, 5.37, 0), Vector3(0.13, 0.40, 0.13), red, 7, 0)
+	# Gemini's striped lighthouse and pennants (Chalk-Pop Craft)
+	var tower := SketchCraft.billboard(SketchCraft.PROPS2, 1, 6.4)
+	tower.name = "Lighthouse"
+	tower.position = p
+	add_child(tower)
 	for banner in [Vector3(-4.8, 0, -3.45), Vector3(4.45, 0, -2.68)]:
-		facet(banner + Vector3(0, 1.47, 0), Vector3(0.089, 2.94, 0.089), TIMBER, 6, 0)
-		block(banner + Vector3(0.51, 2.48, 0), Vector3(1.1, 0.59, 0.075), Color("#f0a549"))
-		block(banner + Vector3(0.96, 2.48, 0.04), Vector3(0.16, 0.59, 0.05), WHITE)
+		var flag := SketchCraft.billboard(SketchCraft.PROPS2, 3, 3.3)
+		flag.position = banner
+		add_child(flag)
 
 ## SS-F7a: Ram Ridge — boulder fields off the lane and a ram-horn arch north of Horn Pass (clear of the
 ## lane, both gaps and the camera's view of the path, as Gemini asked).
@@ -593,16 +582,23 @@ func _clouds() -> void:
 			cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cloud.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 
-func _sign(p: Vector3, title: String, color: Color) -> void:
-	block(p + Vector3(0, 0.75, 0), Vector3(0.14, 1.5, 0.14), TIMBER)
-	block(p + Vector3(0, 1.43, 0), Vector3(2.05, 0.55, 0.13), color)
+## Gemini's blank signpost card with the name lettered on it in navy ink.
+func _sign(p: Vector3, title: String, _color: Color) -> void:
+	var post := SketchCraft.billboard(SketchCraft.PROPS2, 2, 2.4)
+	post.position = p
+	add_child(post)
 	var label := Label3D.new()
 	label.text = title
-	label.font_size = 34
-	label.pixel_size = 0.0068
-	label.outline_size = 2
-	label.modulate = WHITE
-	label.position = p + Vector3(0, 1.43, 0.077)
+	label.font_size = 30
+	label.pixel_size = 0.0058
+	label.outline_size = 0
+	label.modulate = Color("#1D2440")
+	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	label.no_depth_test = false
+	label.position = p + Vector3(0, 1.62, 0.02)
+	label.width = 250.0
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.render_priority = 1
 	add_child(label)
 
 func block(p: Vector3, size: Vector3, color: Color) -> MeshInstance3D:

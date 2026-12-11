@@ -18,9 +18,9 @@ const STICK_RADIUS := 49.0
 const STICK_TRAVEL := 36.0
 const INK := Color(0.114, 0.141, 0.251, 0.93) # Chalk-Pop Craft navy #1D2440
 const CHALK := Color("#FFF7E6")
-## Gemini's UI kit (art/gemini/ui): 1 round button, 2 pressed, 5 grab hand, 6 ping burst.
+## Gemini's UI kit (art/gemini/ui): 1 round button, 2 pressed, 5 grab hand, 6 ping, 8 decoy, 9 jump.
 const UI_ATLAS := "res://art/gemini/ui/ui_atlas.png"
-const BUTTON_ICONS := [6, 1, 5, 1]
+const BUTTON_ICONS := [6, 8, 5, 9]
 
 var move_vector := Vector2.ZERO
 var _orbit := Vector2.ZERO

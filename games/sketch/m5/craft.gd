@@ -3,6 +3,8 @@ class_name SketchCraft
 
 const PROPS := "res://art/gemini/props/p_atlas.png"
 const MONSTERS := "res://art/gemini/monsters/m_atlas.png"
+const PROPS2 := "res://art/gemini/props/p2_atlas.png"
+# props2 atlas: 0 ruin pillar, 1 lighthouse, 2 signpost (blank card), 3 flag, 4 bee hive, 5 rowboat
 # props atlas: 0 chest, 1 chest_open, 2 spring, 3 spring_up, 4 shield, 5 tree, 6 rock, 7 bush
 # monsters atlas: 0 bee, 1 ram, 2 ghost, 3 frog, 4 bee attack, 5 ram charge, 6 ghost fade, 7 frog jump
 
