@@ -36,11 +36,13 @@ Report only REAL defects that this PR introduces or makes worse: wrong logic, cr
 access, multiplayer authority or sync mistakes, double credit or lost saves, security, clear performance
 regressions, tests that cannot pass. No style remarks, no wishes, no speculation about code you were not shown.
 Every changed file is given IN FULL with line numbers ("123| code"): never claim a file is cut or truncated.
-Answer with JSON only:
-{"summary": "Arabic, 2-4 short lines",
- "findings": [{"file": "path as given", "line": 123, "quote": "exact code copied from that line",
-               "severity": "P1|P2|P3", "title": "short English title", "why": "Arabic", "fix": "Arabic"}],
- "visual": "Arabic; only if CI screenshots are attached: the 8-item gate PASS/FAIL/N-A each, else empty"}
+Answer with one JSON object and nothing else. Fields:
+- "summary": your own 2-4 line verdict of this PR, written in Arabic (what it changes and whether it is safe).
+- "findings": a list; each item has "file" (path exactly as given), "line" (number in that file),
+  "quote" (the exact code copied from that line), "severity" ("P1", "P2" or "P3"), "title" (short, English),
+  "why" (Arabic) and "fix" (Arabic).
+- "visual": only when CI screenshots are attached, the 8-item visual gate in Arabic (PASS/FAIL/N-A each);
+  otherwise an empty string.
 P1 = breaks the build, the game or saved data; P2 = a real bug players will hit; P3 = minor.
 The game's look is flat Chalk-Pop Craft by design: lighting/SSAO, shadows and rim light are N/A.
 If nothing is wrong, "findings" is []."""
@@ -273,6 +275,7 @@ def main():
             proven = confirmed
     blocking = [x for x in proven if x.get("severity") in ("P1", "P2")]
     state = "failure" if blocking else "success"
+    print("model errors:", errors)
     lines = [f"**Gemini review** ({model.split('/')[-1]}, head {head[:7]}): "
              + ("❌ يوجد P1/P2" if blocking else "✅ لا يوجد P1/P2"),
              "", str(answer.get("summary", "")).strip()]
@@ -286,6 +289,8 @@ def main():
         lines.append("- لا ملاحظات مؤكدة.")
     lines.append(f"\nأُسقطت {dropped} ملاحظة لم يثبت اقتباسها في الكود، ورفض التحقق الثاني {rejected}. "
                  f"السياق: {len(texts)} ملفًا متغيّرًا كاملًا، {len(related)} ملفًا مرتبطًا، الفحوص الآلية للرأس.")
+    if errors:
+        lines.append("نماذج لم تُجب قبل هذا النموذج: " + "; ".join(errors[:6]))
     visual = str(answer.get("visual", "")).strip()
     if visual:
         lines += ["", "**البوابة البصرية (لقطات CI):**", visual]
