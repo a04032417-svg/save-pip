@@ -14,7 +14,7 @@ jobs:
   critique:
     if: github.event.issue.pull_request && (startsWith(github.event.comment.body, '/gemini') || contains(github.event.comment.body, '@gemini review')) && github.event.comment.author_association == 'OWNER'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45 # a large PR is read in parts
     steps:
       # The critic script always comes from the default branch; the PR is only read as data.
       - uses: actions/checkout@v4
