@@ -41,19 +41,23 @@ func _process(_delta: float) -> void:
 	var phase := int(_round.phase)
 	if phase == _round_phase:
 		return
+	var level := not (Net.lobby_enabled and Lobby.practice) # SS-F7c: the practice cove is gameplay, not a level
 	if phase < SketchRound.Phase.ESCAPED and (_round_phase < 0 or _round_phase >= SketchRound.Phase.ESCAPED):
 		# A new raid, or the same island raided again from the card's Retry.
 		_send("gameplay_started")
-		_send("level_started", {"level": str(Lobby.stage + 1)})
+		if level:
+			_send("level_started", {"level": str(Lobby.stage + 1)})
 	if phase == SketchRound.Phase.ESCAPED:
 		# Cleared means the stage goal was met (a star), not just any treasure (Codex P2 on #37).
 		var cleared := _round.extracted_count > 0
 		if Net.lobby_enabled:
 			cleared = SketchStages.stars(Lobby.stage, _round.extracted_count, _round.seconds_left, _round.full_duration) > 0
-		_send("level_completed" if cleared else "level_failed", {"level": str(Lobby.stage + 1)})
+		if level:
+			_send("level_completed" if cleared else "level_failed", {"level": str(Lobby.stage + 1)})
 		_send("gameplay_stopped")
 	elif phase == SketchRound.Phase.FLOODED:
-		_send("level_failed", {"level": str(Lobby.stage + 1)})
+		if level:
+			_send("level_failed", {"level": str(Lobby.stage + 1)})
 		_send("gameplay_stopped")
 	_round_phase = phase
 

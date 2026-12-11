@@ -101,6 +101,8 @@ func _process(_delta: float) -> void:
 	var seconds := ceili(round.seconds_left)
 	timer.text = tr("TIDE   %d:%02d") % [seconds / 60, seconds % 60]
 	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else tr("Carry treasure to Tidebreak Dock")
+	var practicing := Net.lobby_enabled and Lobby.practice
+	clock.visible = not practicing # SS-F7c: no tide in the practice cove
 	var player := round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	# SS-F1 (Codex #20): at the dock the stage goal stays on screen, with what is already aboard.
 	var goal := int(SketchStages.row(Lobby.stage)["goal"]) if Net.lobby_enabled else 1
@@ -113,6 +115,8 @@ func _process(_delta: float) -> void:
 			ceili(SketchRound.CREW_WAIT_SECONDS - round.crew_wait), aboard, goal]
 	if round.phase == SketchRound.Phase.BOARDING:
 		objective.text = tr("Raft departs in %d   ·   on the raft: %d / %d") % [ceili(round.boarding_left), aboard, goal]
+	if practicing and round.phase == SketchRound.Phase.SCAVENGE:
+		objective.text = tr("Practice cove · try every chalk shape · nothing is saved")
 	# SS-F1: the last minute of tide is shown, not only heard (players who muted the game see it too).
 	var urgent := round.seconds_left <= 60.0 and round.phase < SketchRound.Phase.ESCAPED
 	timer.add_theme_color_override("font_color", Color("#b3261e") if urgent and int(round.seconds_left * 2.0) % 2 == 0 else INK)

@@ -264,6 +264,8 @@ func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
 ## SS-F1 (Codex #14): every gadget the host can build has a cooldown here, so lantern, hook, slick
 ## and spring strokes get the same live recognition and "recharging" feedback as the others.
 func cooldown_for(kind: String) -> float:
+	if Net.lobby_enabled and Lobby.practice:
+		return 0.0 # SS-F7c: chalk recharges at once in the practice cove
 	var cooldowns := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN,
 		"ramp": RAMP_COOLDOWN, "slick": GROUND_GADGET_COOLDOWN, "spring": GROUND_GADGET_COOLDOWN,
 		"lantern": LANTERN_COOLDOWN, "hook": hook_cooldown}

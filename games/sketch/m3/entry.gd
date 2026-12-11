@@ -79,7 +79,7 @@ func prepare_round() -> void:
 		markers.game = game
 		game.add_child(markers)
 	# SS-M5.1: first-minute lessons until this device has finished (or skipped) them once.
-	if Net.lobby_enabled and game.island_round != null and not SketchTutorial.lessons_done():
+	if Net.lobby_enabled and game.island_round != null and not SketchTutorial.lessons_done() and not Lobby.practice:
 		var lessons := SketchTutorial.new()
 		lessons.name = "Tutorial"
 		lessons.game = game
@@ -90,8 +90,8 @@ func prepare_round() -> void:
 		var round_id_path := NodePath(".:round_id")
 		if not sync.replication_config.has_property(round_id_path):
 			sync.replication_config.add_property(round_id_path)
-	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
-		game.island_round.extracted.connect(settle)
+	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null and not Lobby.practice:
+		game.island_round.extracted.connect(settle) # practice raids are never settled
 		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))
 
 ## Freeze the award at extraction so returning to the title or retrying cannot change its value.

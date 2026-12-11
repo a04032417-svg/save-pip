@@ -32,6 +32,8 @@ var trims: Dictionary = {}
 var heroes: Dictionary = {}
 ## SS-M5.2: the stage the room raids next (SketchStages.ROWS index); it also decides the island.
 var stage := 0
+## SS-F7c (owner #41): this solo raid is the practice cove (no monsters, no tide, nothing saved).
+var practice := false
 var message := ""
 var _authenticating: Dictionary = {}
 var _loading: Dictionary = {}
@@ -124,6 +126,7 @@ func leave() -> void:
 
 func _return_to_lobby(reason: String) -> void:
 	state = State.OFFLINE
+	practice = false
 	seats.clear()
 	airship.clear()
 	_clear_receipt()
@@ -257,6 +260,7 @@ func start_round() -> void:
 func return_to_hub() -> void:
 	if not Net.is_server_active() or state != State.PLAYING:
 		return
+	practice = false # the airship is the real game again
 	round_ending.emit()
 	for id in seats:
 		seats[id] = false
@@ -388,6 +392,19 @@ func _free_hero() -> int:
 
 ## SS-M5.1 title screen: one click from the title into the next stage with three bots (SS-M5.2: the host's
 ## own save decides which stage that is).
+## SS-F7c: the practice cove from the title: Sunbreak Cove alone, to try every chalk shape.
+func start_practice(hero: int) -> void:
+	if state != State.OFFLINE or local_save_loading:
+		return
+	play_solo()
+	if state != State.WAITING:
+		return
+	practice = true
+	_record_hero(1, hero)
+	_set_stage(0)
+	_set_message("Practice cove: no tide, no monsters, nothing is saved.")
+	start_round()
+
 func start_solo_raid(hero: int, next_stage: int = 0) -> void:
 	if state != State.OFFLINE or local_save_loading:
 		return

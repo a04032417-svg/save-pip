@@ -120,7 +120,8 @@ func _physics_process(delta: float) -> void:
 		if Net.is_server_active():
 			SketchRound.pace = 1.0
 		return
-	elapsed += delta
+	if not (Net.lobby_enabled and Lobby.practice): # SS-F7c: the practice cove has no tide
+		elapsed += delta
 	seconds_left = maxf(0.0, full_duration - elapsed)
 	surge = seconds_left <= full_duration * SURGE_SHARE
 	SketchRound.pace = SURGE_PACE if surge else 1.0

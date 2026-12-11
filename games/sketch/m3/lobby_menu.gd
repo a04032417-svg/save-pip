@@ -33,6 +33,7 @@ var _hero_buttons: Array[Button] = []
 var _how_to: Label
 var _online: VBoxContainer
 var _sound: Button
+var _practice: Button
 var _left_gap: Control
 var _right_gap: Control
 
@@ -102,6 +103,10 @@ func _ready() -> void:
 	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
 	var extras := HBoxContainer.new()
 	_connect_panel.add_child(extras)
+	# SS-F7c (owner #41): the practice cove: every chalk shape, no monsters, no tide, nothing saved.
+	_practice = _button(extras, "Practice", func(): Lobby.start_practice(SketchSettings.hero()))
+	_practice.name = "Practice"
+	_practice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(extras, "How to play", func():
 		_how_to.text = SketchSettings.HOW_TO # re-read: key names learned since (Codex P2 on #43)
 		_how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL

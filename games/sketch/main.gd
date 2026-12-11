@@ -42,6 +42,11 @@ func _ready() -> void:
 	bees.players_root = players_root
 	bees.chalk_ref = chalk
 	add_child(bees)
+	if Net.lobby_enabled and Lobby.practice:
+		# SS-F7c: no monsters in the practice cove; the swarm sleeps far below so code that expects it stays happy.
+		bees.process_mode = Node.PROCESS_MODE_DISABLED
+		bees.visible = false
+		bees.position = Vector3(0, -80, 0)
 
 	if Net.lobby_enabled:
 		_build_m3_marsh(Lobby.island)
@@ -53,7 +58,7 @@ func _ready() -> void:
 		add_child(island_round)
 		island_round.setup(self)
 		chalk.island_round = island_round
-		if not Net.island_test and (not Net.lobby_enabled or SketchIslands.has_monster(Lobby.island, "ram")):
+		if not Net.island_test and (not Net.lobby_enabled or SketchIslands.has_monster(Lobby.island, "ram") and not Lobby.practice):
 			ram = RollingRam.new()
 			ram.name = "RollingRam"
 			ram.position = SketchIsland.RAM_SPAWN
@@ -82,7 +87,8 @@ func _ready() -> void:
 					_spawn_player_entity(id, false)
 			elif not Net.island_test:
 				_spawn_player_entity(1, false)
-			_fill_island_bots()
+			if not (Net.lobby_enabled and Lobby.practice): # the practice cove is yours alone
+				_fill_island_bots()
 			island_bots = load("res://m2/bots.gd").new()
 			island_bots.game = self
 			add_child(island_bots)
@@ -228,6 +234,11 @@ func _build_m3_marsh(variant: String) -> void:
 		anchor.name = "HookAnchor%d" % i
 		anchor.position = M3_ANCHORS[i]
 		level.add_child(anchor)
+	if Lobby.practice:
+		var cove := SketchPractice.new()
+		cove.island = level
+		add_child(cove)
+		return
 	# The map table's island variant decides which marsh monsters are out tonight.
 	if SketchIslands.has_monster(variant, "ghost"):
 		_add_ghost()
