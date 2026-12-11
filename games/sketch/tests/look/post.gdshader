@@ -49,23 +49,20 @@ void fragment() {
 	float l = luma(c);
 	vec2 fc = FRAGCOORD.xy;
 	if (style == 0) {
-		// Chalk storybook: soft pastel fields, ink outlines, chalk hatching in the shade, paper tooth.
+		// Chalk storybook v2 (Gemini on #62): bright pastel fields, no screen-wide edge filter (outlines
+		// come from the props themselves), chalk hatching only in deep shade, a light paper tooth.
 		vec3 blur = (tap(uv + px * vec2(2, 0)) + tap(uv - px * vec2(2, 0)) + tap(uv + px * vec2(0, 2)) + tap(uv - px * vec2(0, 2))) * 0.25;
-		c = mix(c, blur, 0.55);
-		c = saturate_by(c, 0.9);
-		c = c * 0.84 + vec3(0.11, 0.105, 0.10);
-		float bands = floor(luma(c) * 5.0 + 0.5) / 5.0;
-		c *= mix(1.0, bands / max(luma(c), 0.01), 0.35);
-		float shade = 1.0 - smoothstep(0.16, 0.34, l);
-		float hatch = smoothstep(0.55, 0.75, fract((fc.x - fc.y) * 0.16 + noise(fc * 0.05) * 0.6));
-		c = mix(c, c * 0.8 + vec3(0.02, 0.0, 0.05), hatch * shade * 0.5);
-		float e = smoothstep(0.55, 1.15, edge_at(uv, px, 1.3));
-		e *= 0.65 + 0.35 * noise(fc * 0.35);
-		c = mix(c, ink, e * 0.82);
+		c = mix(c, blur, 0.35);
+		c = saturate_by(c, 1.02);
+		c = mix(c, vec3(1.0, 0.98, 0.94), 0.1);
+		float lit = luma(c);
+		float bands = (floor(lit * 4.0) + 0.5) / 4.0;
+		c *= mix(1.0, bands / max(lit, 0.01), 0.28);
+		float shade = 1.0 - smoothstep(0.12, 0.26, l);
+		float hatch = smoothstep(0.6, 0.78, fract((fc.x - fc.y) * 0.14 + noise(fc * 0.05) * 0.6));
+		c = mix(c, c * 0.84 + vec3(0.03, 0.02, 0.06), hatch * shade * 0.45);
 		float tooth = noise(fc * 0.9) * 0.6 + noise(fc * 0.21) * 0.4;
-		c *= 0.93 + tooth * 0.12;
-		vec2 v = uv - 0.5;
-		c *= 1.0 - dot(v, v) * 0.45;
+		c *= 0.975 + tooth * 0.05;
 	} else if (style == 1) {
 		// Paper craft: flat card colours, a white cut edge with a soft shadow under it, paper fibres.
 		vec3 blur = (tap(uv + px * vec2(3, 0)) + tap(uv - px * vec2(3, 0)) + tap(uv + px * vec2(0, 3)) + tap(uv - px * vec2(0, 3))) * 0.25;

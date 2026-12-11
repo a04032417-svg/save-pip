@@ -40,11 +40,14 @@ static func apply(style: String, game: Node3D, hud: CanvasLayer) -> void:
 		var node: Variant = game.get(key)
 		if node is Node:
 			subjects.append(node)
-	for chest in game.island_round.chests:
-		subjects.append(chest)
 	for subject in subjects:
 		for mesh: MeshInstance3D in subject.find_children("*", "MeshInstance3D", true, false):
 			_outline(mesh, outline)
+	for chest in game.island_round.chests:
+		for mesh: MeshInstance3D in chest.find_children("*", "MeshInstance3D", true, false):
+			_outline(mesh, outline, true)
+	if look["index"] == 0:
+		_outline_props(game, outline)
 	# World labels in the look's font.
 	var font: Font = load(look["font"]) as Font
 	if look["index"] == 2:
@@ -57,16 +60,52 @@ static func apply(style: String, game: Node3D, hud: CanvasLayer) -> void:
 		label.outline_modulate = look["badge_ink"]
 	_restyle_hud(hud, look, font)
 
-static func _outline(mesh: MeshInstance3D, outline: ShaderMaterial) -> void:
+static func _outline(mesh: MeshInstance3D, outline: ShaderMaterial, boxy := false) -> void:
 	if mesh.mesh == null:
 		return
+	var extra := outline
+	if boxy:
+		extra = outline.duplicate() as ShaderMaterial
+		extra.set_shader_parameter("mode", 1)
+		extra.set_shader_parameter("centre", mesh.mesh.get_aabb().get_center())
 	for i in mesh.mesh.get_surface_count():
 		var base := mesh.get_active_material(i)
 		if base == null:
 			continue
 		var copy := base.duplicate() as Material
-		copy.next_pass = outline
+		copy.next_pass = extra
 		mesh.set_surface_override_material(i, copy)
+
+## Chalk storybook: ink outlines on the island's props too (ruins, rocks, trees, signs), not on the
+## ground or the water, so the world reads as drawn without a screen-wide edge filter.
+static func _outline_props(game: Node3D, outline: ShaderMaterial) -> void:
+	var island: Node = game.get("level") if game.get("level") is Node else null
+	var root: Node = island if island != null else game
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null:
+			continue
+		var size := mesh.mesh.get_aabb().size * mesh.global_transform.basis.get_scale()
+		if maxf(size.x, size.z) > 6.0 or mesh.name.to_lower().contains("water") or mesh.name.to_lower().contains("ocean"):
+			continue # ground, coast and sea stay soft
+		_outline(mesh, outline)
+
+static func _slate() -> StyleBoxTexture:
+	var size := 48
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for y in size:
+		for x in size:
+			var edge := mini(mini(x, y), mini(size - 1 - x, size - 1 - y))
+			var base := Color("#2f4a40").lightened(rng.randf_range(-0.04, 0.05))
+			if edge <= 2:
+				base = Color("#f1eee4", rng.randf_range(0.55, 0.95)) if edge >= 1 else Color("#1d2f28")
+			image.set_pixel(x, y, base)
+	var style := StyleBoxTexture.new()
+	style.texture = ImageTexture.create_from_image(image)
+	style.set_texture_margin_all(6)
+	style.set_content_margin_all(10)
+	return style
 
 static func _restyle_hud(hud: CanvasLayer, look: Dictionary, font: Font) -> void:
 	var frame := StyleBoxFlat.new()
@@ -77,8 +116,9 @@ static func _restyle_hud(hud: CanvasLayer, look: Dictionary, font: Font) -> void
 	frame.set_content_margin_all(10)
 	frame.shadow_color = Color(0, 0, 0, 0.25)
 	frame.shadow_size = 4
+	var box: StyleBox = _slate() if look["index"] == 0 else frame
 	for panel: PanelContainer in hud.find_children("*", "PanelContainer", true, false):
-		panel.add_theme_stylebox_override("panel", frame)
+		panel.add_theme_stylebox_override("panel", box)
 	for label: Label in hud.find_children("*", "Label", true, false):
 		label.add_theme_font_override("font", font)
 		var in_badge := label.get_parent() != null and not (label.get_parent() is Container) and label.get_parent().get_child_count() >= 3
