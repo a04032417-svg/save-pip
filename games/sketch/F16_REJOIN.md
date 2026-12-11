@@ -33,3 +33,16 @@ hero's ability come back. Carried treasure is not restored: a drop already put t
 - m3: a guest drops mid-raid (process killed), comes back with its token: same hero, a bot gone, raid
   goes on; a stranger is still refused mid-raid; the list empties when the raid ends.
 - relay_test / web_online: a returning web guest by room id, if the relay allows it.
+
+## After Gemini's FIX FIRST on the plan
+- **Tokens cannot be guessed or seen**: 128 random bits, sent only to the host in the auth exchange,
+  never replicated to other players. A kept seat is single-use: the first matching token takes it and
+  the record is deleted. A spoofer would need the token itself.
+- **Nothing replicates before the host says so**: SceneMultiplayer ignores every non-auth packet from a
+  pending peer (its poll drops them) and sends spawns only after both sides complete. The guest builds
+  its island only after the host's explicit `REJOIN` reply; the host completes its side in that reply.
+- **Raid ends during a rejoin**: the guest's early island is dropped by the room update (HUB), exactly
+  as for everyone else; the host then seats it like any airship joiner. Tested.
+- **Web relay**: rooms are closed to quick match during a raid. When a player drops mid-raid the host
+  reopens the room for 2 minutes so the room id works again; a stranger who lands in it meanwhile is
+  turned away by the lobby ("This round has already started."). After a rejoin or 2 minutes it closes.
