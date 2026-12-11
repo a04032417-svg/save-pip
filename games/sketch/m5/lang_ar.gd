@@ -334,4 +334,7 @@ const STRINGS := {
 	"Escape after the tide surge began.": "انجُ بعد بدء اندفاع المد.",
 	"Untouched": "لم يُمسّ",
 	"Escape without being caught once.": "انجُ دون أن يمسكك وحش مرة واحدة.",
+	# SS-16: rejoin (Claude).
+	"Rejoin raid": "عُد إلى الغارة",
+	"Rejoining the raid…": "نعود إلى الغارة…",
 }

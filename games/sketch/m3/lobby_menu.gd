@@ -37,6 +37,7 @@ var _practice: Button
 var _hero_note: Label
 var _left_gap: Control
 var _right_gap: Control
+var _rejoin: Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -109,6 +110,9 @@ func _ready() -> void:
 		play.add_theme_stylebox_override(state_name, accent)
 	play.add_theme_color_override("font_color", Color("#2a1d14"))
 	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
+	# SS-16 (owner #16): back into a raid the connection dropped, for two minutes.
+	_rejoin = _button(_connect_panel, "Rejoin raid", Lobby.rejoin)
+	_rejoin.name = "RejoinButton"
 	var extras := HBoxContainer.new()
 	_connect_panel.add_child(extras)
 	var more := HBoxContainer.new()
@@ -304,6 +308,7 @@ func _refresh() -> void:
 		var next := _title_stage()
 		_play.text = tr("Play · Stage %d") % (next + 1)
 	_sound.text = tr("Sound: off") if SketchSound.muted() else tr("Sound: on")
+	_rejoin.visible = Lobby.can_rejoin()
 	var mine := int(Lobby.heroes.get(Net.my_id(), SketchSettings.hero())) if Lobby.is_gathering() else SketchSettings.hero()
 	for i in _hero_buttons.size():
 		var taken := false

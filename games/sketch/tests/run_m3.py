@@ -88,6 +88,16 @@ def run(godot: str, directory: Path, port: int) -> None:
         start("bots", port + 5)
         passed("bots", 100)
 
+        # SS-16: a guest that loses a running raid comes back to its seat; a stranger may not.
+        rejoin_port = port + 6
+        start("rejoin-host", rejoin_port)
+        marker("rejoin-listening", 5, "rejoin-host")
+        start("rejoin-client", rejoin_port)
+        start("rejoin-stranger", rejoin_port)
+        passed("rejoin-stranger", 30)
+        passed("rejoin-client", 40)
+        passed("rejoin-host", 20)
+
         # SS-M4: a purchase races a disconnect and a second buyer. Again its own port.
         race_port = port + 3
         start("race-host", race_port)
