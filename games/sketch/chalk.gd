@@ -174,21 +174,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		var source := StrokeInput.JOYPAD if joypad else StrokeInput.POINTER
 		_begin_input_stroke(source, _input_cursor(joypad))
 	elif event.is_action_pressed("deploy_decoy"):
-		var hit := _raycast_cursor(_input_cursor(joypad, event is InputEventAction))
-		if not hit.is_empty():
-			request_decoy(hit["position"])
-	elif event.is_action_pressed("ping") and (joypad or event is InputEventAction):
-		_ping_at(_input_cursor(joypad, event is InputEventAction))
+		_deploy_decoy_at(_input_cursor(joypad))
+	elif joypad and event.is_action_pressed("ping"):
+		_ping_at(_input_cursor(true))
 		get_viewport().set_input_as_handled()
 
-func _input_cursor(joypad: bool, centered: bool = false) -> Vector2:
+func use_touch_action(action: StringName) -> void:
+	if not _can_sample():
+		return
+	var cursor := get_viewport().get_visible_rect().get_center()
+	if action == &"deploy_decoy":
+		_deploy_decoy_at(cursor)
+	elif action == &"ping":
+		_ping_at(cursor)
+
+func _input_cursor(joypad: bool) -> Vector2:
 	if joypad and players_root != null:
 		var me := players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 		if me != null and Net.island_mode:
 			return me.joypad_aim()
-	if joypad or centered:
+	if joypad:
 		return get_viewport().get_visible_rect().get_center()
 	return get_viewport().get_mouse_position()
+
+func _deploy_decoy_at(cursor: Vector2) -> void:
+	var hit := _raycast_cursor(cursor)
+	if not hit.is_empty():
+		request_decoy(hit["position"])
 
 # SS-F6 owns the ping and its replication. Give it the same ground hit and snap target
 # it uses for mouse pings, with a screen position suitable for touch or a controller.

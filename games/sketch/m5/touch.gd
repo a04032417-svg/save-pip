@@ -162,9 +162,14 @@ func _reset() -> void:
 	_surface.queue_redraw()
 
 func _send_action(button: int, pressed: bool) -> void:
+	var action: StringName = ACTIONS[button]
+	if action == &"ping" or action == &"deploy_decoy":
+		if pressed:
+			_chalk.use_touch_action(action)
+		return
 	var event := InputEventAction.new()
 	event.device = ACTION_DEVICE
-	event.action = ACTIONS[button]
+	event.action = action
 	event.pressed = pressed
 	event.strength = 1.0 if pressed else 0.0
 	Input.parse_input_event(event)
