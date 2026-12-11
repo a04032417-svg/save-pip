@@ -21,6 +21,7 @@ var _settings: SketchSettingsPanel
 ## player's own keys do nothing behind the menu.
 static var menu_open := false
 var _retry_button: Button
+var _ad_button: Button # SS-AD: the solo card's optional rewarded ad
 var _dim: ColorRect
 
 func _ready() -> void:
@@ -71,6 +72,11 @@ func _ready() -> void:
 	card_body = Label.new()
 	card_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	card_column.add_child(card_body)
+	_ad_button = _button(card_column, "", func():
+		var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null
+		if game != null:
+			Portal.request_reward(game.island_round))
+	_ad_button.visible = false
 	card_buttons = HBoxContainer.new()
 	card_column.add_child(card_buttons)
 	_button(card_buttons, "Back to the airship", func(): Lobby.return_to_hub()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -177,6 +183,10 @@ func _fill_card(round: SketchRound) -> void:
 		card_title.text = tr("Practice cove")
 		card_body.text = tr("Nothing is saved here. Practise again, or go back to the airship for a real raid.")
 		next_button.visible = false
+	var paid: bool = Portal.rewarded_paid.has(round.round_id)
+	_ad_button.visible = paid or Portal.can_offer_reward(round)
+	_ad_button.disabled = paid
+	_ad_button.text = (tr("Reward added: +%d salvage") if paid else tr("Watch an ad: +%d salvage")) % Portal.AD_REWARD_SALVAGE
 
 ## The next stage if this airship has it open (after the result is recorded), else -1.
 func _next_index() -> int:

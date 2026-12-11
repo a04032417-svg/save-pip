@@ -886,6 +886,40 @@ func _solo() -> void:
 	if not events.has("raid_start") or ends.size() < 3 or not clean:
 		_finish(false, "analytics: %s" % [tracked])
 		return
+	# SS-AD (owner's negatives #2): the solo card offers one rewarded ad, saved once; interstitials
+	# come only when the crew is back on the airship deck after a real raid.
+	var ads := get_node("/root/Portal")
+	ads.simulate_ads = true
+	await _until(func(): return Lobby.receipt_round == raid2.round_id, 3.0)
+	await get_tree().process_frame
+	var ad_button: Button = entry.overlay._ad_button
+	if not ads.can_offer_reward(raid2) or not ad_button.is_visible_in_tree():
+		_finish(false, "solo card offers no rewarded ad (offer %s, shown %s)" % [ads.can_offer_reward(raid2), ad_button.is_visible_in_tree()])
+		return
+	var ad_salvage_start := int(entry.airship.data["salvage"])
+	ad_button.pressed.emit()
+	ads._on_ad_state("opened", "rewarded")
+	var muted_during_ad := AudioServer.is_bus_mute(0)
+	ads._on_ad_state("rewarded", "rewarded")
+	ads._on_ad_state("closed", "rewarded")
+	await _until(func(): return int(entry.airship.data["salvage"]) >= ad_salvage_start + Portal.AD_REWARD_SALVAGE, 3.0)
+	await get_tree().process_frame
+	ad_button.pressed.emit() # already paid: no second ad
+	ads._on_ad_state("rewarded", "rewarded") # a stray event pays nothing
+	for i in 3:
+		await get_tree().process_frame
+	var ad_paid := int(entry.airship.data["salvage"]) - ad_salvage_start
+	if ad_paid != Portal.AD_REWARD_SALVAGE or ads.ad_log.count("rewarded:result") != 1 or not ad_button.disabled \
+			or ads.can_offer_reward(raid2) or not muted_during_ad:
+		_finish(false, "rewarded ad: paid %d, asked %d, button off %s, muted %s" % [ad_paid, ads.ad_log.count("rewarded:result"), ad_button.disabled, muted_during_ad])
+		return
+	ads._real_raid_ended = true
+	ads._lobby_moved(Lobby.State.PLAYING, Lobby.State.HUB)
+	ads._lobby_moved(Lobby.State.PLAYING, Lobby.State.HUB) # no raid since the last ad: none
+	if ads.ad_log.count("interstitial:airship") != 1:
+		_finish(false, "interstitials on the deck: %s" % [ads.ad_log])
+		return
+	ads.simulate_ads = false
 	# A portal pause (ad) and the player's pause menu combine: the raid runs only when both resumed.
 	var portal := get_node("/root/Portal")
 	var states := []

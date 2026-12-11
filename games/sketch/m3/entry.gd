@@ -136,6 +136,18 @@ func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1, stag
 		pending_settlements[round_id] = SketchSave.settlement(loot.size() * per_chest, trophies, stage_id, stars, seconds)
 	return await _save_settlement(round_id)
 
+## SS-AD: the solo rewarded ad's salvage, a settlement of its own (raid id + "-ad"), so it is saved
+## exactly once like the raid itself and never touches the raid's stars, best time or trophies.
+func settle_bonus(bonus_id: String, salvage: int) -> bool:
+	if not Net.is_server_active() or salvage <= 0 or airship.is_settled(bonus_id):
+		return false
+	if not pending_settlements.has(bonus_id):
+		pending_settlements[bonus_id] = SketchSave.settlement(salvage, {}, "", 0, -1.0)
+	var saved := await _save_settlement(bonus_id)
+	if saved:
+		Lobby.announce(SketchLang.t("Ad reward: +%d salvage") % salvage)
+	return saved
+
 func _save_settlement(round_id: String) -> bool:
 	if _saving.has(round_id):
 		return false
