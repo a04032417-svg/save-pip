@@ -1,7 +1,7 @@
 extends Node
 
 const LOBBY_WAIT := 4.8
-const SYNC_WAIT := 2.5
+const SYNC_WAIT := 4.0 # 2.5 s flaked under CI netem (45 ms delay, 2% loss) on busy runners
 var entry: Node
 var role: String
 var root: String
