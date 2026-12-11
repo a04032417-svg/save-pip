@@ -7,6 +7,27 @@ var failures: Array[String] = []
 func _ready() -> void:
 	_run.call_deferred()
 
+## SS-46 (owner #46): a guest's jump survives a lost packet and never fires twice.
+func _jump_loss_checks() -> void:
+	# The guest's packets: idle (count 0), the press packet (count 1) is LOST, then two packets carrying
+	# count 1 without the press flag, then a second press (count 2) that arrives.
+	_check(_jumps([[0, false], [1, false], [1, false], [2, true], [2, false]]) == [false, true, false, true, false],
+		"a lost jump press arrives with the next packet, once")
+	# Gemini on #50: a late packet (count 1 after 2) neither jumps nor rewinds the count.
+	_check(_jumps([[0, false], [2, true], [1, true], [2, false]]) == [false, true, false, false], "a reordered late packet never double-jumps")
+	_check(PlayerCharacter.jump_edge(-1, 7, true) == Vector2i(1, 7) and PlayerCharacter.jump_edge(-1, 7, false) == Vector2i(0, 7),
+		"a rejoining player's first packet sets the count and keeps its own press")
+	_check(PlayerCharacter.jump_edge(900, 0, false) == Vector2i(0, 0), "a restarted counter becomes the new baseline without a jump")
+
+func _jumps(stream: Array) -> Array:
+	var last := -1
+	var out := []
+	for packet: Array in stream:
+		var edge := PlayerCharacter.jump_edge(last, packet[0], packet[1])
+		out.append(edge.x == 1)
+		last = edge.y
+	return out
+
 func _check(ok: bool, label: String) -> void:
 	print(("PASS " if ok else "FAIL ") + label)
 	if not ok:
@@ -36,6 +57,7 @@ func _chevron(center: Vector3) -> PackedVector3Array:
 	return PackedVector3Array([center + Vector3(-1.05, 0, -0.82), center, center + Vector3(-1.05, 0, 0.82)])
 
 func _run() -> void:
+	_jump_loss_checks()
 	_unit_checks()
 	await _host_checks()
 	print("[STROKE] %s (%d failures)" % ["PASS" if failures.is_empty() else "FAIL", failures.size()])
