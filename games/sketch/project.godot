@@ -138,3 +138,7 @@ sketch_grain={
 [display]
 
 window/handheld/orientation=4
+
+[gui]
+
+theme/custom_font="res://art/fonts/craft_font.tres"

@@ -1,13 +1,26 @@
 shader_type spatial;
+render_mode unshaded;
+// A drawn chalk bridge in Gemini's Chalk-Pop Craft style (art/gemini/ground/bridge.png): glowing cyan
+// chalk planks on top, a dark ink cut edge on the sides. The brightest thing on screen.
+
+uniform sampler2D planks : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float width = 1.8;
+uniform float glow = 1.16;
+varying vec3 local_pos;
+varying vec3 local_normal;
+
+void vertex() {
+	local_pos = VERTEX;
+	local_normal = NORMAL;
+}
 
 void fragment() {
-	float tread = smoothstep(0.87, 0.95, fract(UV.y * 8.0));
-	float gauge = abs(UV.x - 0.5) * 2.0;
-	float border = smoothstep(0.77, 0.88, gauge);
-	float fleck = fract(sin(dot(floor(UV * 240.0), vec2(27.19, 61.14))) * 4173.644);
-	vec3 ground = mix(vec3(0.66, 0.84, 0.83), vec3(0.30, 0.67, 0.68), tread * 0.53);
-	ground = mix(ground, vec3(0.10, 0.49, 0.49), border);
-	ALBEDO = ground * (0.88 + 0.13 * fleck);
-	EMISSION = vec3(0.045, 0.089, 0.08) * border;
-	ROUGHNESS = 0.76;
+	if (local_normal.y > 0.5) {
+		vec2 uv = vec2(local_pos.z / (width * 6.59), local_pos.x / width + 0.5);
+		vec4 c = texture(planks, uv);
+		vec3 rim = vec3(0.114, 0.141, 0.251);
+		ALBEDO = mix(rim, c.rgb * glow, c.a);
+	} else {
+		ALBEDO = mix(vec3(0.114, 0.141, 0.251), vec3(0.0, 0.62, 0.72), 0.35);
+	}
 }

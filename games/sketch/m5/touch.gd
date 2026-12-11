@@ -16,8 +16,11 @@ const PAUSE_TOP := 92.0
 const BUTTON_SIZE := Vector2(55, 48)
 const STICK_RADIUS := 49.0
 const STICK_TRAVEL := 36.0
-const INK := Color(0.07, 0.17, 0.24, 0.93)
-const CHALK := Color("#fff2d3")
+const INK := Color(0.114, 0.141, 0.251, 0.93) # Chalk-Pop Craft navy #1D2440
+const CHALK := Color("#FFF7E6")
+## Gemini's UI kit (art/gemini/ui): 1 round button, 2 pressed, 5 grab hand, 6 ping burst.
+const UI_ATLAS := "res://art/gemini/ui/ui_atlas.png"
+const BUTTON_ICONS := [6, 1, 5, 1]
 
 var move_vector := Vector2.ZERO
 var _orbit := Vector2.ZERO
@@ -254,25 +257,26 @@ func _draw_controls() -> void:
 	var center := _stick_center()
 	var scale_factor := _control_scale()
 	var stick_radius := STICK_RADIUS * scale_factor
-	_surface.draw_circle(center, stick_radius, INK, true, -1.0, true)
-	_surface.draw_arc(center, stick_radius, 0, TAU, 48, CHALK, 2.0 * scale_factor, true)
-	_surface.draw_circle(center + move_vector * STICK_TRAVEL * scale_factor, 18.0 * scale_factor, CHALK, true, -1.0, true)
+	var kit: Array = preload("res://m2/avatar.gd").frames_for(UI_ATLAS)
+	var ring := stick_radius * 1.12
+	_surface.draw_texture_rect(kit[1], Rect2(center - Vector2(ring, ring), Vector2(ring, ring) * 2.0), false, Color(1, 1, 1, 0.6))
+	var knob := 24.0 * scale_factor
+	_surface.draw_texture_rect(kit[2], Rect2(center + move_vector * STICK_TRAVEL * scale_factor - Vector2(knob, knob), Vector2(knob, knob) * 2.0), false)
 	# Decoy and ping target the centre of the view, so the button finger never changes their aim.
 	_surface.draw_arc(_surface.size * 0.5, 5.0, 0, TAU, 16, CHALK, 1.5, true)
 	var font := ThemeDB.fallback_font
 	for i in ACTIONS.size():
 		var rect := _button_rect(i)
 		var pressed := _buttons.values().has(i)
-		var style := StyleBoxFlat.new()
-		style.bg_color = CHALK if pressed else INK
-		style.border_color = CHALK
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(13)
-		_surface.draw_style_box(style, rect)
+		var side := maxf(rect.size.x, rect.size.y) * 1.08
+		var disc := Rect2(rect.get_center() - Vector2(side, side) * 0.5, Vector2(side, side))
+		_surface.draw_texture_rect(kit[BUTTON_ICONS[i]], disc, false, Color(0.75, 0.75, 0.8) if pressed else Color.WHITE)
 		var caption := tr(CAPTIONS[i]) # SS-F5b: in the player's language
-		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		_surface.draw_string(font, rect.get_center() + Vector2(-width * 0.5, 6), caption,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK if pressed else CHALK)
+		var points := int(14 * scale_factor)
+		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
+		var at := Vector2(rect.get_center().x - width * 0.5, disc.end.y + points * 0.2)
+		_surface.draw_string_outline(font, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points, int(6 * scale_factor), INK)
+		_surface.draw_string(font, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points, CHALK)
 	# The pause button: two bars, drawn (no font has to carry the glyph).
 	var pause := _pause_rect()
 	var pause_style := StyleBoxFlat.new()
