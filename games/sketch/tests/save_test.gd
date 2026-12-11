@@ -47,6 +47,10 @@ func _cloud() -> void:
 	var broken := {"schema": 1, "receipts": null, "upgrades": "x", "settled_rounds": 7}
 	_check(SketchCloud.progress(broken) == 0 and not SketchCloud.should_adopt(fresh, broken), "a malformed portal copy counts as empty and never stops loading")
 	_check(not (await SketchCloud.pull())["ok"], "off the web a read is never 'ok' (uploads stay off)")
+	_check(SketchCloud.may_replace({"ok": true, "save": {}}, played) and SketchCloud.may_replace({"ok": true, "save": played}, more),
+		"an empty or older portal copy may be replaced")
+	_check(not SketchCloud.may_replace({"ok": false}, more) and not SketchCloud.may_replace({"ok": true, "save": more}, played)
+		and not SketchCloud.may_replace({"ok": true, "save": future}, more), "a failed read, more progress or a newer version is never overwritten")
 	var store := SketchSave.new("user://save_test/cloud.json")
 	_check(not await store.adopt(more), "desktop saves never adopt a portal copy")
 

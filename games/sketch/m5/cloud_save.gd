@@ -15,6 +15,8 @@ const PULL_SECONDS := 3.0
 static var launch_checked := false
 static var _sending := false
 static var _queued := ""
+static var _send_token := 0
+const SET_SECONDS := 10.0
 
 ## How far a save has come: every committed write adds a settlement receipt or an upgrade. Fields of
 ## the wrong type count as empty, so a malformed portal copy can never stop the game loading (Codex P2).
@@ -52,14 +54,34 @@ static func push(save: Dictionary) -> void:
 		return
 	_sending = true
 	var read: Dictionary = await pull()
-	var remote: Dictionary = read.get("save", {})
-	if not bool(read.get("ok", false)) or progress(SketchSave.migrate(remote) if not remote.is_empty() else {}) > progress(save):
+	if not may_replace(read, save):
 		_finish_send()
 		return
-	storage.call("set", KEY, text, func(_ok: bool) -> void: _finish_send())
+	var token := Time.get_ticks_msec()
+	_send_token = token
+	storage.call("set", KEY, text, func(_ok: bool) -> void:
+		if _send_token == token:
+			_finish_send())
+	# A portal that never answers must not stall uploads for the rest of the session (Gemini on #51).
+	await (Engine.get_main_loop() as SceneTree).create_timer(SET_SECONDS, true, false, true).timeout
+	if _sending and _send_token == token:
+		_finish_send()
+
+## True when the portal copy in `read` may be replaced by `save`: the read worked, and the portal holds
+## neither more progress nor a save this build cannot read (a newer version is never overwritten;
+## Gemini on #51).
+static func may_replace(read: Dictionary, save: Dictionary) -> bool:
+	if not bool(read.get("ok", false)):
+		return false
+	var remote: Dictionary = read.get("save", {})
+	if remote.is_empty():
+		return true
+	var readable := SketchSave.migrate(remote)
+	return not readable.is_empty() and progress(readable) <= progress(save)
 
 static func _finish_send() -> void:
 	_sending = false
+	_send_token = 0
 	if not _queued.is_empty():
 		var next: Variant = JSON.parse_string(_queued)
 		_queued = ""

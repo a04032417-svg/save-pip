@@ -165,13 +165,14 @@ func _refresh_progress() -> void:
 		_cloud_checked = true
 		var read: Dictionary = await SketchCloud.pull()
 		var remote: Dictionary = read.get("save", {})
-		if bool(read.get("ok", false)):
+		var unreadable := not remote.is_empty() and SketchSave.migrate(remote).is_empty()
+		if bool(read.get("ok", false)) and not unreadable:
 			if SketchCloud.should_adopt(airship.data, remote):
 				await airship.adopt(remote)
-			# Uploads start only after a real read (Codex P1 on #51): a failed or slow read leaves them off
-			# for this launch, so it can never overwrite progress it did not see.
+			# Uploads start only after a real read (Codex P1 on #51): a failed or slow read, or a portal copy
+			# from a newer version (Gemini on #51), leaves them off for this launch.
 			SketchCloud.launch_checked = true
-			if SketchCloud.progress(airship.data) > SketchCloud.progress(SketchSave.migrate(remote) if not remote.is_empty() else {}) and airship.available:
+			if airship.available and SketchCloud.progress(airship.data) > 0 and SketchCloud.may_replace(read, airship.data):
 				SketchCloud.push(airship.data) # the portal copy starts from this browser's progress
 	pending_settlements.merge(pending)
 	for round_id: String in pending:
