@@ -4,6 +4,7 @@ Usage: python3 tests/web_online.py <Web Smoke export> <screenshot.png> [Chromium
 
 Through the real title buttons, with at most two game tabs alive at once (software rendering):
 1. A makes a room, B joins by its id; A leaves: B is back on the title, told the host left.
+   Then A's tab goes silent instead (an abrupt host loss): B is back on the title too.
 2. A makes a new room, B joins again; both ready, A starts: the raid runs for both.
 3. B's chalk line across the first gap is built by the host (A) and seen by B.
 4. The relay budget: at most 30 messages/s and 24 KB/s per player during the raid.
@@ -112,6 +113,21 @@ def verify(url, screenshot, chromium):
             click(a, "LeaveButton")
             wait_for(b, "sketchOnlineTest.state == 'OFFLINE'", timeout=20_000)
             assert state(b)["message"] == "The host disconnected.", state(b)["message"]
+
+            # 1b. The host's tab goes silent (no leave, no messages): the friend is back on the title.
+            wait_for(a, "sketchOnlineTest.state == 'OFFLINE' && sketchOnlineTest.MakeRoom")
+            room = make_room(a)
+            type_room(b, room)
+            wait_for(b, "sketchOnlineTest.state == 'WAITING'")
+            wait_for(a, "sketchOnlineTest.seats == 2")
+            a.evaluate("window.fakeRelayUnclean = true")
+            started = time.time()
+            wait_for(b, "sketchOnlineTest.state == 'OFFLINE'", timeout=20_000)
+            print(f"[WEB_ONLINE] silent host noticed after {time.time() - started:.1f} s: {state(b)['message']}", flush=True)
+            assert state(b)["message"] in ("Lost connection to the host.", "The host disconnected."), state(b)["message"]
+            wait_for(a, "sketchOnlineTest.seats == 1", timeout=15_000)
+            a.evaluate("window.fakeRelayUnclean = false")
+            click(a, "LeaveButton")
 
             # 2. A new room, the same friend: the raid starts for both.
             wait_for(a, "sketchOnlineTest.state == 'OFFLINE' && sketchOnlineTest.MakeRoom")

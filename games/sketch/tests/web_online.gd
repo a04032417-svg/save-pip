@@ -58,6 +58,10 @@ func _process(_delta: float) -> void:
 		data["bridges"] = game.chalk.get_bridges().size()
 		data["cooldowns"] = game.chalk.cooldowns.keys()
 		data["crew"] = game.players_root.get_child_count()
+		data["note"] = game.chalk.last_note
+		var me := game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as Node3D
+		if me != null:
+			data["position"] = [me.global_position.x, me.global_position.y, me.global_position.z]
 	JavaScriptBridge.eval("window.sketchOnlineTest = " + JSON.stringify(data), true)
 
 func _center(node: Control) -> Array:

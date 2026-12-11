@@ -81,15 +81,27 @@
         if (!room || m.room !== room.id || !room.players.includes(m.from)) return;
         const wanted = m.target === 'others' || (m.target === 'host' && room.host === me) || m.target === me;
         if (!wanted) return;
-        const now = performance.now();
-        nextAt = Math.max(nextAt, now + 20 + Math.random() * 100);
-        setTimeout(() => {
-          if (room && !silent()) emit('multiplayer_message_received', { type: m.type, data: m.data, from: m.from });
-        }, nextAt - now);
+        // One FIFO per tab: a random delay, but never out of order (two timers due in the same
+        // millisecond could otherwise fire the later message first).
+        nextAt = Math.max(nextAt, performance.now() + 20 + Math.random() * 100);
+        inbox.push({ due: nextAt, message: { type: m.type, data: m.data, from: m.from } });
+        if (inbox.length === 1) pump();
         return;
       }
     }
   };
+
+  const inbox = [];
+  function pump() {
+    if (!inbox.length) return;
+    setTimeout(() => {
+      while (inbox.length && inbox[0].due <= performance.now() + 1) {
+        const { message } = inbox.shift();
+        if (room && !silent()) emit('multiplayer_message_received', message);
+      }
+      pump();
+    }, Math.max(0, inbox[0].due - performance.now()));
+  }
 
   window.addEventListener('pagehide', () => mp.leaveRoom());
 

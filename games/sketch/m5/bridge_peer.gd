@@ -60,6 +60,7 @@ var _target := 0
 var _channel := 0
 var _mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
 var _refusing := false
+var _dropped: Array[int] = [] # peers this side disconnected, announced on the next poll
 
 static func peer_id_for(relay_id: String) -> int:
 	var value := relay_id.hash() & 0x7FFFFFFF
@@ -163,6 +164,8 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 	return OK
 
 func _poll() -> void:
+	while not _dropped.is_empty():
+		peer_disconnected.emit(_dropped.pop_front())
 	if relay == null or _status == MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return
 	var now: float = clock.call()
@@ -201,7 +204,11 @@ func _disconnect_peer(peer: int, _force: bool) -> void:
 		return
 	if _peers.has(peer):
 		_send("bye", {}, str(_peers[peer]))
-		_drop(peer)
+		# Told on the next poll, like ENet: SceneMultiplayer calls this while walking its pending
+		# peers, and an immediate peer_disconnected would change that list under its loop (it showed
+		# up as authentication failures for peers 0, 2 and garbage ids).
+		_drop(peer, false)
+		_dropped.append(peer)
 
 # --- relay side ---
 
@@ -313,14 +320,15 @@ func _on_host_changed(player: String) -> void:
 func _on_room_left() -> void:
 	_end("Left the room.")
 
-func _drop(id: int) -> void:
+func _drop(id: int, tell := true) -> void:
 	var from := str(_peers.get(id, ""))
 	_peers.erase(id)
 	_godot_ids.erase(from)
 	_heard.erase(id)
 	_parts.erase(id)
 	_last_batch.erase(from)
-	peer_disconnected.emit(id)
+	if tell:
+		peer_disconnected.emit(id)
 
 func _end(reason: String) -> void:
 	if _status == MultiplayerPeer.CONNECTION_DISCONNECTED:

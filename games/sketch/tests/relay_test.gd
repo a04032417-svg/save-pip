@@ -24,6 +24,7 @@ func _run() -> void:
 	_departures()
 	_closed_room()
 	await _scene_multiplayer()
+	await _auth_timeout()
 	print("[RELAY] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -288,6 +289,42 @@ func _scene_multiplayer() -> void:
 		hub.tick(Time.get_ticks_msec() / 1000.0)
 		await get_tree().process_frame
 	_check(lost[0], "the guest's SceneMultiplayer reports server_disconnected when the host closes")
+	guest_api.multiplayer_peer = null
+	host_api.multiplayer_peer = null
+	get_tree().set_multiplayer(null, a.get_path())
+	get_tree().set_multiplayer(null, b.get_path())
+
+## A guest that never finishes authenticating: the host times it out once, for that guest only.
+## (Disconnecting during SceneMultiplayer's walk of its pending peers used to corrupt that walk.)
+func _auth_timeout() -> void:
+	var hub := FakeRelay.new()
+	var a := Node.new()
+	a.name = "AuthA"
+	var b := Node.new()
+	b.name = "AuthB"
+	add_child(a)
+	add_child(b)
+	var host_api := SceneMultiplayer.new()
+	var guest_api := SceneMultiplayer.new()
+	get_tree().set_multiplayer(host_api, a.get_path())
+	get_tree().set_multiplayer(guest_api, b.get_path())
+	host_api.auth_callback = func(_id: int, _data: PackedByteArray) -> void: pass
+	host_api.auth_timeout = 0.6
+	guest_api.auth_callback = func(_id: int, _data: PackedByteArray) -> void: pass # never completes
+	guest_api.auth_timeout = 30.0
+	var failed: Array = []
+	host_api.peer_authentication_failed.connect(func(id: int) -> void: failed.append(id))
+	var host := SketchBridgePeer.new()
+	var guest := SketchBridgePeer.new()
+	host.start(hub.join("h0st"), true)
+	guest.start(hub.join("slow"), false)
+	host_api.multiplayer_peer = host
+	guest_api.multiplayer_peer = guest
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 2500:
+		hub.tick(Time.get_ticks_msec() / 1000.0)
+		await get_tree().process_frame
+	_check(failed == [guest.get_unique_id()], "an unfinished authentication fails once, for that guest only (%s)" % [failed])
 	guest_api.multiplayer_peer = null
 	host_api.multiplayer_peer = null
 	get_tree().set_multiplayer(null, a.get_path())
