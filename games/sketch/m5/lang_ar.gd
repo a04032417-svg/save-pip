@@ -275,4 +275,5 @@ const STRINGS := {
 	"LANTERN MARSH": "مستنقع الفوانيس",
 	"REED CROSSING": "معبر القصب",
 	"GLOW HOLLOW": "وادي الوهج",
+	"The tide surges — monsters are restless!": "المد يندفع — الوحوش هائجة!",
 }

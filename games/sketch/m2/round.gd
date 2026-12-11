@@ -14,6 +14,13 @@ const RAFT_SIZE := Vector2(4.1, 3.4)
 
 @export var phase: int = Phase.SCAVENGE
 @export var seconds_left: float = TIDE_SECONDS
+## SS-F7b (owner #44): with 40% of the tide left the tide surges: monsters move and recover 25% faster
+## (host-side; no new loot, the economy is untouched). Replicated so every player sees the banner.
+@export var surge := false
+const SURGE_SHARE := 0.4
+const SURGE_PACE := 1.25
+## The pace monsters run at right now (1.0, or SURGE_PACE during a surge). One raid per process.
+static var pace := 1.0
 @export var boarding_left: float = 0.0
 ## SS-F1: crew members still carrying treasure on the island, and how long the raft has waited for them.
 @export var waiting_for: int = 0
@@ -66,7 +73,7 @@ func _build_synchronizer() -> void:
 	var sync := MultiplayerSynchronizer.new()
 	sync.name = "RoundSync"
 	var config := SceneReplicationConfig.new()
-	for field in ["phase", "seconds_left", "boarding_left", "elapsed", "raft_drawn", "extracted_count", "extracted_loot",
+	for field in ["surge", "phase", "seconds_left", "boarding_left", "elapsed", "raft_drawn", "extracted_count", "extracted_loot",
 			"waiting_for", "crew_wait"]:
 		config.add_property(NodePath(".:" + field))
 	sync.replication_config = config
@@ -110,9 +117,13 @@ func _physics_process(delta: float) -> void:
 		raft.visible = raft_drawn
 		raft_collider.set_deferred("disabled", not raft_drawn)
 	if not Net.is_server_active() or phase >= Phase.ESCAPED:
+		if Net.is_server_active():
+			SketchRound.pace = 1.0
 		return
 	elapsed += delta
 	seconds_left = maxf(0.0, full_duration - elapsed)
+	surge = seconds_left <= full_duration * SURGE_SHARE
+	SketchRound.pace = SURGE_PACE if surge else 1.0
 	if seconds_left <= 0.0:
 		phase = Phase.FLOODED
 		return
@@ -282,6 +293,9 @@ func restart() -> void:
 func request_replay() -> void:
 	if Net.is_server_active() and phase >= Phase.ESCAPED:
 		_reset_round()
+
+func _exit_tree() -> void:
+	SketchRound.pace = 1.0
 
 func _reset_round() -> void:
 	for i in chests.size():

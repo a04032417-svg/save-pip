@@ -1,7 +1,7 @@
 extends Node
 
 const LOBBY_WAIT := 4.8
-const SYNC_WAIT := 2.5
+const SYNC_WAIT := 4.0 # 2.5 s flaked under CI netem (45 ms delay, 2% loss) on busy runners
 var entry: Node
 var role: String
 var root: String
@@ -774,7 +774,16 @@ func _solo() -> void:
 	if absf(music_raid.get_playback_position() - music_tide.get_playback_position()) > 0.1:
 		_finish(false, "the tide layer is out of step: %.2f vs %.2f" % [music_raid.get_playback_position(), music_tide.get_playback_position()])
 		return
+	# SS-F7b (owner #44): with 50 s of tide left the surge is on: faster monsters, a banner for everyone.
+	if not raid2.surge or not is_equal_approx(SketchRound.pace, SketchRound.SURGE_PACE):
+		_finish(false, "tide surge: surge %s pace %.2f" % [raid2.surge, SketchRound.pace])
+		return
 	raid2.elapsed = elapsed_before
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if raid2.surge or not is_equal_approx(SketchRound.pace, 1.0):
+		_finish(false, "the surge did not end with the tide reset: surge %s pace %.2f" % [raid2.surge, SketchRound.pace])
+		return
 	# SS-F10b: the raid screens in Arabic: HUD, pause menu, settings.
 	SketchPrefs.set_language("ar")
 	for i in 3:

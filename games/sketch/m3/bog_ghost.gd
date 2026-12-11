@@ -127,7 +127,7 @@ func step(delta: float) -> void:
 				rustles += 1
 				lunge_dir = to.normalized() if to.length() > 0.01 else Vector3.FORWARD
 				return
-			var next := global_position + to.normalized() * STALK_SPEED * delta
+			var next := global_position + to.normalized() * STALK_SPEED * SketchRound.pace * delta
 			if _lantern_over(next, LIGHT_MARGIN * 0.5) != null:
 				return # Lurk at the edge of the light.
 			global_position = next

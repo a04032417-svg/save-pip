@@ -38,9 +38,9 @@ func _ready() -> void:
 	add_child(_ambience)
 	apply_settings()
 
-static func play(sound: String, volume_db: float = 0.0) -> void:
+static func play(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if instance != null:
-		instance._play(sound, volume_db)
+		instance._play(sound, volume_db, pitch)
 
 static func muted() -> bool:
 	return bool(SketchSettings.get_value("muted", false))
@@ -56,13 +56,14 @@ static var portal_silenced := false
 func apply_settings() -> void:
 	AudioServer.set_bus_mute(0, muted() or portal_silenced)
 
-func _play(sound: String, volume_db: float) -> void:
+func _play(sound: String, volume_db: float, pitch: float = 1.0) -> void:
 	if not _streams.has(sound):
 		return
 	var voice := _voices[_next]
 	_next = (_next + 1) % _voices.size()
 	voice.stream = _streams[sound]
 	voice.volume_db = volume_db
+	voice.pitch_scale = pitch
 	voice.play()
 
 func _process(_delta: float) -> void:
@@ -83,7 +84,7 @@ func _process(_delta: float) -> void:
 	var me := game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	var now := {
 		"bridges": bridges, "others": others, "phase": round.phase,
-		"warned": round.seconds_left <= TIDE_WARNING,
+		"warned": round.seconds_left <= TIDE_WARNING, "surge": round.surge,
 		"carrying": me != null and me.is_carrying, "stunned": me != null and me.is_stunned,
 	}
 	if not _last.is_empty():
@@ -97,6 +98,8 @@ func _process(_delta: float) -> void:
 			play("hit")
 		if now.warned and not _last.warned and round.phase < SketchRound.Phase.ESCAPED:
 			play("horn")
+		if now.surge and not _last.surge and round.phase < SketchRound.Phase.ESCAPED:
+			play("horn", -1.0, 0.68) # SS-F7b: the surge is a deep horn, unlike the last-minute horn
 		if now.phase != _last.phase:
 			match now.phase:
 				SketchRound.Phase.BOARDING:
