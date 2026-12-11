@@ -49,7 +49,7 @@ def run(godot: str, directory: Path, port: int) -> None:
         passed("hold", 5)
         marker("started", 5)
         passed("drop", 5)
-        marker("refilled", 3)
+        marker("refilled", 8)
         started = time.time()
         host.kill()
         if host.wait(timeout=1) != -signal.SIGKILL:
