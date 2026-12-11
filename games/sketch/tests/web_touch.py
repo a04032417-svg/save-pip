@@ -71,6 +71,16 @@ def verify(url, screenshot, chromium):
             wait_for("sketchTouchTest.cross.length === 2")
             start, end = map(pixels, state()["cross"])
 
+            # Notify the game of focus loss while a finger is holding a chalk stroke.
+            touch("touchStart", start)
+            wait_for("sketchTouchTest.points > 0")
+            page.evaluate("window.sketchTouchBlur = true")
+            wait_for("window.sketchTouchBlur === false && sketchTouchTest.points === 0")
+            touch("touchEnd")
+            page.evaluate("window.sketchTouchFocus = true")
+            wait_for("window.sketchTouchFocus === false && sketchTouchTest.touch")
+            assert not state()["submitted_bridge"] and state()["bridges"] == 0
+
             touch("touchStart", start)
             wait_for("sketchTouchTest.points > 0")
             for step in range(1, 8):

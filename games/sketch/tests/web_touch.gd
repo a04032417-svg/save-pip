@@ -5,6 +5,12 @@ var entry: Node
 var _at_crossing := false
 
 func _process(_delta: float) -> void:
+	if JavaScriptBridge.eval("Boolean(window.sketchTouchBlur)", true):
+		JavaScriptBridge.eval("window.sketchTouchBlur = false", true)
+		Touch.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	elif JavaScriptBridge.eval("Boolean(window.sketchTouchFocus)", true):
+		JavaScriptBridge.eval("window.sketchTouchFocus = false", true)
+		Touch.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
 	var game: Node = entry.game
 	var data := {"ready": not Lobby.local_save_loading, "touch": Touch.visible}
 	if game == null and entry.menu != null:

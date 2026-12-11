@@ -202,7 +202,10 @@ func _update_camera_input(delta: float) -> void:
 	_update_aim_mark(controller_active)
 
 func joypad_aim() -> Vector2:
-	var bounds := get_viewport().get_visible_rect()
+	var viewport := get_viewport()
+	if not is_instance_valid(viewport):
+		return Vector2.ZERO
+	var bounds := viewport.get_visible_rect()
 	return _joy_aim.clamp(bounds.position, bounds.end) if _joy_aim.is_finite() else bounds.get_center()
 
 func _update_aim_mark(show_mark: bool) -> void:
