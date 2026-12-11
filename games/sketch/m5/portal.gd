@@ -23,6 +23,7 @@ var _seen_gadgets := {} # instance id -> true, this raid
 var _tutorial_step := ""
 var _upgrades := -1
 var _cosmetics := -1
+var _purchase_source := "" # "local" (title), "room", or "" (no save yet)
 var _last_seconds := 0
 
 func _ready() -> void:
@@ -106,7 +107,8 @@ func _watch_raid() -> void:
 	if chalk != null:
 		# Counted by identity: a replacement drawn at a cap (count unchanged) still counts (Codex P2 on #42).
 		var lists := {"bridge": chalk.get_bridges(), "ramp": chalk.get_ramps(), "shield": chalk.get_shields(),
-			"ground": chalk.get_ground_gadgets(), "lantern": chalk.get_lanterns(), "decoy": chalk.get_decoys()}
+			"slick": chalk.get_ground_gadgets("slick"), "spring": chalk.get_ground_gadgets("spring"),
+			"lantern": chalk.get_lanterns(), "decoy": chalk.get_decoys()} # slick and spring apart (Codex P2 on #42)
 		for kind: String in lists:
 			for thing in lists[kind]:
 				if not is_instance_valid(thing):
@@ -124,8 +126,19 @@ func _watch_raid() -> void:
 
 ## Workbench upgrades and wardrobe trims bought (ids are the game's own fixed names).
 func _watch_purchases() -> void:
-	var upgrades: Array = Lobby.airship.get("upgrades", [])
-	var cosmetics: Array = Lobby.airship.get("cosmetics", [])
+	# Codex P2s on #42: on the title the save is this device's own (Lobby.local_airship); in a room it is
+	# the host's. Switching between them (or to another host via the title) only sets a new baseline,
+	# so a different save's existing upgrades are never reported as purchases.
+	var local := Lobby.state == Lobby.State.OFFLINE
+	var save: Dictionary = Lobby.local_airship if local else Lobby.airship
+	var source := ("local" if local else "room") if not save.is_empty() else ""
+	var upgrades: Array = save.get("upgrades", [])
+	var cosmetics: Array = save.get("cosmetics", [])
+	if source != _purchase_source:
+		_purchase_source = source
+		_upgrades = upgrades.size() if not source.is_empty() else -1
+		_cosmetics = cosmetics.size() if not source.is_empty() else -1
+		return
 	# Every new one is reported, even when several arrive in one snapshot (Gemini on #42).
 	if _upgrades >= 0:
 		for i in range(_upgrades, upgrades.size()):
@@ -133,7 +146,7 @@ func _watch_purchases() -> void:
 	if _cosmetics >= 0:
 		for i in range(_cosmetics, cosmetics.size()):
 			track("trim_bought", {"id": str(cosmetics[i])})
-	if not Lobby.airship.is_empty():
+	if not source.is_empty():
 		_upgrades = upgrades.size()
 		_cosmetics = cosmetics.size()
 

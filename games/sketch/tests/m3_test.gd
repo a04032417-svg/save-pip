@@ -817,5 +817,12 @@ func _solo() -> void:
 	plank.pressed.emit()
 	var bought: bool = entry.airship.data["upgrades"].has("extra_bridge") \
 		and int(entry.airship.data["salvage"]) == salvage - 20 and plank.disabled
+	# SS-F12 (Codex P2 on #42): a purchase on the title (this device's own save) is reported once.
+	await _until(func(): return Lobby.local_airship.get("upgrades", []).has("extra_bridge"), 3.0)
+	await get_tree().process_frame
+	var title_bought: Array = get_node("/root/Portal").tracked.filter(func(t): return t["event"] == "upgrade_bought")
+	if title_bought.size() != 1 or title_bought[0]["data"]["id"] != "extra_bridge":
+		_finish(false, "analytics for a title purchase: %s" % [title_bought])
+		return
 	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought,
 		"solo: raid, settle, airship, raid again, buy an upgrade on the title")
