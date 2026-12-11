@@ -563,7 +563,7 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		if not note.is_empty():
 			if peer_id == Net.my_id():
 				show_note(note)
-			elif peer_id > 1:
+			elif peer_id > 1 and multiplayer.get_peers().has(peer_id): # bots have no screen (SS-F9)
 				_rpc_stroke_note.rpc_id(peer_id, note)
 	last_refusal = ""
 	return result
@@ -686,6 +686,8 @@ func _drawer_position(peer_id: int) -> Vector3:
 	if players_root == null:
 		return Vector3.INF
 	var player := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D
+	if player == null:
+		player = players_root.get_node_or_null("Bot_%d" % peer_id) as Node3D # SS-F9: the Guard draws too
 	return player.global_position if player != null else Vector3.INF
 
 ## "floor" if ground or chalk lies under the point, otherwise "gap".

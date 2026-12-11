@@ -84,6 +84,10 @@ def run(godot: str, directory: Path, port: int) -> None:
         start("solo", port + 4)
         passed("solo", 35)
 
+        # SS-F9: bots that play (Builder, Guard, Hauler) in a stage-2 solo raid.
+        start("bots", port + 5)
+        passed("bots", 100)
+
         # SS-M4: a purchase races a disconnect and a second buyer. Again its own port.
         race_port = port + 3
         start("race-host", race_port)
