@@ -47,6 +47,12 @@ func _run() -> void:
 			await _solo()
 		"bots":
 			await _bots()
+		"rejoin-host":
+			await _rejoin_host()
+		"rejoin-client":
+			await _rejoin_client()
+		"rejoin-stranger":
+			await _rejoin_stranger()
 		"race-host":
 			await _race_host()
 		"race-client":
@@ -1040,3 +1046,89 @@ func _bots() -> void:
 				return true
 		return false, 60.0)
 	_finish(aboard and round.raft_drawn, "hauler aboard %s, raft %s, bridges %d, hauler at %s" % [aboard, round.raft_drawn, game.chalk.get_bridges().size(), hauler.global_position])
+
+## SS-16 (owner #16): a guest that loses a running raid takes its seat back (same hero, a bot makes
+## room); a stranger is still turned away mid-raid; kept seats end with the raid.
+func _rejoin_host() -> void:
+	Lobby.host(port)
+	Lobby.set_ready(true)
+	_mark("rejoin-listening")
+	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), 8.0):
+		_finish(false, "the guest did not get ready")
+		return
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), SYNC_WAIT * 2):
+		_finish(false, "raid did not start")
+		return
+	var guest_id: int = Lobby.seats.keys().filter(func(id): return id != 1)[0]
+	var guest_hero := int(Lobby.heroes[guest_id])
+	_mark("rejoin-started")
+	if not await _until(func(): return Lobby.seats.size() == 1 and entry.game.players_root.get_child_count() == 4, 8.0):
+		_finish(false, "the drop was not noticed or no bot took the seat")
+		return
+	_mark("rejoin-dropped")
+	if not await _until(func(): return _marked("stranger-refused"), 15.0):
+		_finish(false, "the stranger check did not finish")
+		return
+	_mark("rejoin-open")
+	if not await _until(func(): return Lobby.seats.size() == 2, 15.0):
+		_finish(false, "the guest did not come back")
+		return
+	var back: int = Lobby.seats.keys().filter(func(id): return id != 1)[0]
+	if not await _until(func(): return _marked("rejoin-playing"), 10.0):
+		_finish(false, "the returning guest never saw its raid")
+		return
+	var players: Node = entry.game.players_root
+	var avatar := players.get_node_or_null("Player_%d" % back) as PlayerCharacter
+	var same_seat := int(Lobby.heroes.get(back, -1)) == guest_hero and avatar != null and avatar.visual_slot == guest_hero
+	var bots := players.get_children().filter(func(p): return p.is_bot).size()
+	if not same_seat or players.get_child_count() != 4 or bots != 2 or not Lobby._kept_seats.is_empty():
+		_finish(false, "rejoin seat: hero %s (was %d), avatar %s, crew %d, bots %d, kept %d, seats %s heroes %s players %s" % [Lobby.heroes.get(back), guest_hero, avatar != null, players.get_child_count(), bots, Lobby._kept_seats.size(), Lobby.seats, Lobby.heroes, players.get_children().map(func(p): return p.name)])
+		return
+	_mark("rejoin-checked")
+	_finish(true, "guest back in the same seat (hero %d), a bot made room, stranger refused" % guest_hero)
+
+func _rejoin_client() -> void:
+	if not await _until(func(): return _marked("rejoin-listening"), 8.0):
+		_finish(false, "no host")
+		return
+	Lobby.join("127.0.0.1:%d" % port)
+	if not await _until(func(): return Lobby.state == Lobby.State.WAITING, LOBBY_WAIT):
+		_finish(false, "could not join: %s" % Lobby.message)
+		return
+	Lobby.choose_hero(3)
+	Lobby.set_ready(true)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), SYNC_WAIT * 3):
+		_finish(false, "raid did not start for the guest")
+		return
+	# The connection drops (as when Wi-Fi goes): not a Leave, so the title offers Rejoin.
+	Net.close_session()
+	Lobby._return_to_lobby("Lost connection to the host.")
+	if not Lobby.can_rejoin() or Lobby.rejoin_endpoint != "127.0.0.1:%d" % port:
+		_finish(false, "no rejoin offer after losing the raid (%s)" % Lobby.rejoin_endpoint)
+		return
+	if not await _until(func(): return _marked("rejoin-open"), 20.0):
+		_finish(false, "host never opened for the rejoin")
+		return
+	Lobby.rejoin()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.has_node("Player_%d" % Net.my_id()), SYNC_WAIT * 4):
+		_finish(false, "rejoin failed: state %s, %s" % [Lobby.State.keys()[Lobby.state], Lobby.message])
+		return
+	await get_tree().create_timer(0.5).timeout
+	if entry.game.players_root.get_child_count() != 4 or entry.game.island_round == null:
+		_finish(false, "the returning guest's raid is incomplete (crew %d)" % entry.game.players_root.get_child_count())
+		return
+	_mark("rejoin-playing")
+	if not await _until(func(): return _marked("rejoin-checked"), 10.0):
+		_finish(false, "the host did not confirm the seat")
+		return
+	_finish(true, "rejoined the running raid as id %d" % Net.my_id())
+
+func _rejoin_stranger() -> void:
+	if not await _until(func(): return _marked("rejoin-dropped"), 20.0):
+		_finish(false, "no dropped seat to try")
+		return
+	Lobby.join("127.0.0.1:%d" % port)
+	var refused := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT * 2)
+	_mark("stranger-refused")
+	_finish(refused and Lobby.message == "This round has already started.", "stranger: %s" % Lobby.message)

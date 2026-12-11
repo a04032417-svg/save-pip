@@ -46,3 +46,9 @@ hero's ability come back. Carried treasure is not restored: a drop already put t
 - **Web relay**: rooms are closed to quick match during a raid. When a player drops mid-raid the host
   reopens the room for 2 minutes so the room id works again; a stranger who lands in it meanwhile is
   turned away by the lobby ("This round has already started."). After a rejoin or 2 minutes it closes.
+
+## Built (this PR)
+Desktop/ENet rejoin with the token, the HELLO-first admission, the island built before completion,
+the same hero and trim, and the Rejoin raid button. The web-relay part (reopen the room for a pending
+rejoin, rejoin by room id) lands right after #57 is merged into this chain, since it needs
+`SketchOnline` and `Lobby.room_code` from that PR.
