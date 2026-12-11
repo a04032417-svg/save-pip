@@ -29,6 +29,7 @@ var _start: Button
 var _leave: Button
 var _backdrop: ColorRect
 var _hero_row: HBoxContainer
+var _logo: TextureRect
 var _hero_buttons: Array[Button] = []
 var _how_to: Label
 var _online: VBoxContainer
@@ -80,10 +81,15 @@ func _ready() -> void:
 	_right_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.add_child(_right_gap)
 
-	var title := Label.new()
-	title.text = "Sketch & Scavenge"
-	title.add_theme_font_size_override("font_size", 30)
-	column.add_child(title)
+	# Gemini's logo, one per language (Chalk-Pop Craft: every screen shows one language).
+	_logo = TextureRect.new()
+	_logo.name = "Logo"
+	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_logo.custom_minimum_size = Vector2(0, 86)
+	_logo.tooltip_text = "Sketch & Scavenge"
+	_set_logo()
+	column.add_child(_logo)
 	# SS-M5.1: the adventurer you play, on the title and between raids (saved on this device).
 	_hero_row = HBoxContainer.new()
 	column.add_child(_hero_row)
@@ -364,7 +370,14 @@ func _pick_hero(hero: int) -> void:
 		Lobby.changed.emit() # the title deck shows the new adventurer
 
 ## SS-F10b: a new language from Settings re-labels everything built from code.
+func _set_logo() -> void:
+	if _logo != null:
+		var arabic := TranslationServer.get_locale().begins_with("ar")
+		_logo.texture = load("res://art/gemini/logo/logo_ar.png" if arabic else "res://art/gemini/logo/logo_en.png")
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_set_logo()
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_refresh()
 
