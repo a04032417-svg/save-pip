@@ -192,11 +192,18 @@ func _prefs() -> void:
 	_check(SketchPrefs.rebind("interact", KEY_T) == "" and SketchKeys.label("interact") == "T" and SketchSettings.HOW_TO.contains("Pick up / use: T"),
 		"a free key rebinds the action and the help follows (%s)" % SketchKeys.label("interact"))
 	_check(int(SketchSettings.get_value("bind_interact", 0)) == KEY_T, "the new key is saved")
+	# Codex P2 on #44: a fresh start with saved keys shows them in the help text at once.
+	SketchSettings.HOW_TO = "stale"
+	get_node("/root/Prefs")._ready()
+	_check(SketchSettings.HOW_TO.contains("Pick up / use: T"), "restored keys are in the help text from the start")
 	SketchPrefs.reset_bindings()
 	_check(SketchKeys.label("interact") == "E" and int(SketchSettings.get_value("bind_interact", 0)) == KEY_NONE, "Reset keys restores the defaults")
 	SketchPrefs.set_volume("Effects", 0.5)
 	_check(is_equal_approx(SketchPrefs.volume("Effects"), 0.5) and AudioServer.get_bus_index("Effects") >= 0, "the Effects volume is kept")
 	SketchPrefs.set_volume("Effects", 1.0)
+	# Codex P2 on #44: High restores this platform's MSAA (the web build overrides it in project.godot).
+	SketchPrefs.set_quality("high")
+	_check(get_tree().root.msaa_3d == int(ProjectSettings.get_setting_with_override("rendering/anti_aliasing/quality/msaa_3d")), "High uses this platform's MSAA")
 	SketchPrefs.set_quality("low")
 	var low := get_tree().root.scaling_3d_scale
 	SketchPrefs.set_quality("high")

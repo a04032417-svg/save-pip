@@ -36,6 +36,7 @@ func _ready() -> void:
 		var saved := int(SketchSettings.get_value("bind_" + action, KEY_NONE))
 		if saved != KEY_NONE:
 			_assign(action, saved)
+	_keys_changed() # the help text shows the restored keys from the start (Codex P2 on #44)
 
 static func ensure_buses() -> void:
 	for bus: String in ["Effects", "Music"]:
@@ -75,7 +76,8 @@ static func set_quality(level: String, save := true) -> void:
 			root.msaa_3d = Viewport.MSAA_DISABLED
 			root.scaling_3d_scale = 0.75
 		else:
-			root.msaa_3d = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", Viewport.MSAA_DISABLED) as Viewport.MSAA
+			# The value for this platform (project.godot overrides it for the web; Codex P2 on #44).
+			root.msaa_3d = int(ProjectSettings.get_setting_with_override("rendering/anti_aliasing/quality/msaa_3d")) as Viewport.MSAA
 			root.scaling_3d_scale = 1.0
 	if save:
 		SketchSettings.set_value("quality", level)
@@ -95,7 +97,7 @@ static func rebind(action: String, physical: Key) -> String:
 			return SketchLang.t("%s is already used for %s.") % [OS.get_keycode_string(physical), SketchLang.t(NAMES.get(other, other))]
 	_assign(action, physical)
 	SketchSettings.set_value("bind_" + action, int(physical))
-	SketchSettings.HOW_TO = SketchSettings._how_to()
+	_keys_changed()
 	return ""
 
 ## "" means automatic (the portal's or the system's language).
@@ -107,12 +109,19 @@ static func set_language(code: String) -> void:
 	SketchLang.apply(code)
 	SketchSettings.HOW_TO = SketchSettings._how_to()
 
+## The help text and any HUD key bar on screen show the new keys at once (Codex P2 on #44).
+static func _keys_changed() -> void:
+	SketchSettings.HOW_TO = SketchSettings._how_to()
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null:
+		tree.call_group("key_hints", "refresh_keys")
+
 static func reset_bindings() -> void:
 	for action: String in REBINDABLE:
 		if _defaults.has(action) and InputMap.has_action(action):
 			_assign(action, _defaults[action])
 		SketchSettings.set_value("bind_" + action, KEY_NONE)
-	SketchSettings.HOW_TO = SketchSettings._how_to()
+	_keys_changed()
 
 static func _physical(action: String) -> Key:
 	for event in InputMap.action_get_events(action):

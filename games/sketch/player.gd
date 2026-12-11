@@ -50,6 +50,8 @@ var synchronizer: MultiplayerSynchronizer
 
 # External override for bot or scripted test steering
 var override_input: Dictionary = {}
+## SS-46: the last jump count seen from this player's input stream (-1: none yet).
+var _last_jump_seq := -1
 
 ## Facing follows the movement direction at this rate (1/s); high enough to feel instant on a tap.
 const TURN_RATE := 16.0
@@ -57,6 +59,10 @@ const TURN_RATE := 16.0
 const ORBIT_SPEED := 0.006
 const PITCH_LIMITS := Vector2(-62.0, -14.0)
 const ZOOM_LIMITS := Vector2(6.5, 15.0)
+const JOYPAD_DEADZONE := 0.24
+var _joypad := -1
+var _joy_aim := Vector2.INF
+var _aim_mark: Label
 
 func _ready() -> void:
 	collision_layer = 2
@@ -139,41 +145,124 @@ func _build_synchronizer() -> void:
 	synchronizer.set_multiplayer_authority(1)
 	add_child(synchronizer)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_bot and peer_id == Net.my_id() and override_input.is_empty():
-		# SS-F4b (owner #19): behind an open menu (online the raid keeps running) the hero stands still.
+		# SS-F4b (owner #19): the hero stands still behind a menu while the online raid keeps running.
 		var live := not SketchRaidOverlay.menu_open
-		var move_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back") if live else Vector2.ZERO
-		var jump_pressed: bool = live and Input.is_action_just_pressed("jump")
-		var interact_pressed: bool = live and Input.is_action_just_pressed("interact")
+		var move_vec := Vector2.ZERO
+		if live:
+			move_vec = (Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+				+ Touch.move_vector).limit_length()
+		var jump_pressed := live and Input.is_action_just_pressed("jump")
+		var interact_pressed := live and Input.is_action_just_pressed("interact")
 		var yaw: float = spring_arm.rotation.y if spring_arm != null else 0.0
-		if Net.island_mode:
-			var turn := Input.get_axis("camera_left", "camera_right") if live else 0.0
-			if spring_arm != null:
-				spring_arm.rotation.y -= turn * _delta * 1.95
-				yaw = spring_arm.rotation.y
-				var motion := move_vec.length()
-				camera_phase += _delta * lerpf(2.2, 7.3, motion)
-				var smoothing := 1.0 - exp(-_delta * 7.0)
-				camera.fov = lerpf(camera.fov, 65.0 + motion * 2.0, smoothing)
-				camera.v_offset = lerpf(camera.v_offset, sin(camera_phase) * 0.052 * motion, smoothing)
-				camera.h_offset = lerpf(camera.h_offset, cos(camera_phase * 0.5) * 0.086 * motion, smoothing)
+		if Net.island_mode and spring_arm != null:
+			if live:
+				_update_camera_input(delta)
+			else:
+				_update_aim_mark(false)
+			yaw = spring_arm.rotation.y
+			var motion := move_vec.length()
+			camera_phase += delta * lerpf(2.2, 7.3, motion)
+			var smoothing := 1.0 - exp(-delta * 7.0)
+			camera.fov = lerpf(camera.fov, 65.0 + motion * 2.0, smoothing)
+			camera.v_offset = lerpf(camera.v_offset, sin(camera_phase) * 0.052 * motion, smoothing)
+			camera.h_offset = lerpf(camera.h_offset, cos(camera_phase * 0.5) * 0.086 * motion, smoothing)
 		Net.send_input_state(move_vec, jump_pressed, interact_pressed, yaw)
 
 	_apply_animation_visuals()
+
+func _input(event: InputEvent) -> void:
+	if spring_arm == null or not Net.island_mode or SketchRaidOverlay.menu_open:
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		_joypad = event.device
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > JOYPAD_DEADZONE:
+		_joypad = event.device
+	elif (event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION) 			or (event is InputEventScreenTouch and event.pressed):
+		_joypad = -1
+		_joy_aim = Vector2.INF
+
+func _update_camera_input(delta: float) -> void:
+	var turn := Input.get_axis("camera_left", "camera_right")
+	var pitch := 0.0
+	var bounds := get_viewport().get_visible_rect()
+	var controller_active := _joypad in Input.get_connected_joypads()
+	if controller_active:
+		var right_y := Input.get_joy_axis(_joypad, JOY_AXIS_RIGHT_Y)
+		pitch = signf(right_y) * inverse_lerp(JOYPAD_DEADZONE, 1.0, maxf(absf(right_y), JOYPAD_DEADZONE))
+		var stick := Vector2(turn, pitch).limit_length()
+		var game := get_parent().get_parent()
+		var chalk := game.get("chalk") as ChalkSystem
+		if chalk != null and chalk.is_joypad_stroke():
+			_joy_aim = (joypad_aim() + stick * delta * 500.0).clamp(bounds.position, bounds.end)
+			turn = 0.0
+			pitch = 0.0
+		elif stick != Vector2.ZERO:
+			_joy_aim = Vector2.INF
+	var orbit := Touch.take_orbit()
+	var rotation_delta := orbit * ORBIT_SPEED + Vector2(turn, pitch * 0.8) * delta * 1.95
+	if rotation_delta != Vector2.ZERO:
+		_orbit_camera(rotation_delta)
+	_update_aim_mark(controller_active)
+
+func joypad_aim() -> Vector2:
+	var viewport := get_viewport()
+	if not is_instance_valid(viewport):
+		return Vector2.ZERO
+	var bounds := viewport.get_visible_rect()
+	return _joy_aim.clamp(bounds.position, bounds.end) if _joy_aim.is_finite() else bounds.get_center()
+
+func _update_aim_mark(show_mark: bool) -> void:
+	if show_mark and _aim_mark == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 8
+		add_child(layer)
+		_aim_mark = Label.new()
+		_aim_mark.text = "+"
+		_aim_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_aim_mark.add_theme_color_override("font_color", Color("#fff2d3"))
+		_aim_mark.add_theme_color_override("font_outline_color", Color("#183140"))
+		_aim_mark.add_theme_constant_override("outline_size", 4)
+		layer.add_child(_aim_mark)
+	if _aim_mark != null:
+		_aim_mark.visible = show_mark
+		_aim_mark.position = joypad_aim() - _aim_mark.size * 0.5
+
+func _orbit_camera(rotation_delta: Vector2) -> void:
+	spring_arm.rotation.y -= rotation_delta.x
+	spring_arm.rotation_degrees.x = clampf(spring_arm.rotation_degrees.x - rad_to_deg(rotation_delta.y),
+		PITCH_LIMITS.x, PITCH_LIMITS.y)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if spring_arm == null or not Net.island_mode or SketchRaidOverlay.menu_open:
 		return
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
-		spring_arm.rotation.y -= event.relative.x * ORBIT_SPEED
-		var pitch := clampf(spring_arm.rotation_degrees.x - event.relative.y * ORBIT_SPEED * 57.3, PITCH_LIMITS.x, PITCH_LIMITS.y)
-		spring_arm.rotation_degrees.x = pitch
+		_orbit_camera(event.relative * ORBIT_SPEED)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var step := -0.8 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8
 		spring_arm.spring_length = clampf(spring_arm.spring_length + step, ZOOM_LIMITS.x, ZOOM_LIMITS.y)
 		get_viewport().set_input_as_handled()
+
+func _consume_jump_presses() -> void:
+	var inp: Dictionary = override_input if not override_input.is_empty() else Net.get_peer_input(peer_id)
+	if inp.has("jump_seq"):
+		_last_jump_seq = maxi(_last_jump_seq, int(inp["jump_seq"]))
+
+## SS-46: (jump now? 1/0, count to remember) for a press count from a player's input stream; a Vector2i,
+## so nothing is allocated per physics frame (Gemini on #50). The first packet seen (a new or rejoined
+## player) only sets the baseline, jumping if it carries the press itself. An older count is a late
+## packet and is ignored (Gemini on #50: no double jump on reordering); only a big drop means the
+## sender restarted its counter, which is a new baseline.
+const JUMP_RESTART_GAP := 64
+
+static func jump_edge(last_seq: int, seq: int, pressed: bool) -> Vector2i:
+	if last_seq < 0 or seq < last_seq - JUMP_RESTART_GAP:
+		return Vector2i(1 if pressed else 0, seq)
+	if seq <= last_seq:
+		return Vector2i(0, last_seq)
+	return Vector2i(1, seq)
 
 func _physics_process(delta: float) -> void:
 	if Net.is_server_active():
@@ -188,6 +277,11 @@ func _simulate_host_physics(delta: float) -> void:
 	if global_position.y < -8.0:
 		respawn_at_checkpoint()
 		return
+
+	# SS-46 (Codex P2 on #50): presses made while the player cannot jump (stunned, pulled by the hook)
+	# are used up now, so they never turn into a late jump afterwards.
+	if is_stunned or hook_target.is_finite():
+		_consume_jump_presses()
 
 	if is_stunned:
 		_spring_launch = Vector3.ZERO
@@ -204,6 +298,10 @@ func _simulate_host_physics(delta: float) -> void:
 	var inp: Dictionary = override_input if not override_input.is_empty() else Net.get_peer_input(peer_id)
 	var move_2d: Vector2 = inp.get("move", Vector2.ZERO)
 	var wants_jump: bool = inp.get("jump", false)
+	if inp.has("jump_seq"): # a human's stream: jump once per new press count, even if the press packet was lost
+		var edge := PlayerCharacter.jump_edge(_last_jump_seq, int(inp["jump_seq"]), wants_jump)
+		wants_jump = edge.x == 1
+		_last_jump_seq = edge.y
 	var cam_yaw: float = inp.get("yaw", 0.0)
 
 	if is_on_floor():
