@@ -34,6 +34,8 @@ var decoy_container: Node3D
 var level_ref: CanyonLevel
 var players_root: Node3D
 
+enum StrokeInput { NONE, POINTER, TOUCH, JOYPAD }
+var _stroke_input := StrokeInput.NONE
 var is_dragging_bridge: bool = false
 var chalk_stroke := PackedVector3Array()
 var _ghost: MeshInstance3D
@@ -130,70 +132,160 @@ func _process(delta: float) -> void:
 			_note_label.modulate.a = clampf(_note_time / 0.5, 0.0, 1.0)
 			_note_label.visible = _note_time > 0.0
 
-	if Net.is_test_mode or Net.island_test or not Net.shot_path.is_empty():
+	if not _can_sample():
+		# An online menu leaves the raid live. Discard any in-progress local stroke.
+		_cancel_input_stroke()
 		return
+	if _stroke_input == StrokeInput.POINTER or _stroke_input == StrokeInput.JOYPAD:
+		_sample_input_stroke(_input_cursor(_stroke_input == StrokeInput.JOYPAD))
+	if is_dragging_bridge:
+		tick_preview(delta, _drawer_position(Net.my_id()), Time.get_ticks_msec())
+		_update_ghost()
+
+func _can_sample() -> bool:
+	if Net.is_test_mode or Net.island_test or not Net.shot_path.is_empty():
+		return false
 	if island_round != null and island_round.phase >= island_round.Phase.ESCAPED:
-		is_dragging_bridge = false
+		return false
+	return not SketchRaidOverlay.menu_open
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_PAUSED:
+		_cancel_input_stroke()
+
+func _input(event: InputEvent) -> void:
+	if _stroke_input not in [StrokeInput.POINTER, StrokeInput.JOYPAD] or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var joypad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if joypad != is_joypad_stroke() or not event.is_action_released("draw_bridge"):
+		return
+	# Finish a captured stroke even if the pointer was released over a HUD control.
+	if _can_sample() and not event.is_canceled():
+		_end_input_stroke(_input_cursor(joypad))
+	else:
+		_cancel_input_stroke()
+	get_viewport().set_input_as_handled()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _can_sample() or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var joypad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if event.is_action_pressed("draw_bridge"):
+		var source := StrokeInput.JOYPAD if joypad else StrokeInput.POINTER
+		_begin_input_stroke(source, _input_cursor(joypad))
+	elif event.is_action_pressed("deploy_decoy"):
+		_deploy_decoy_at(_input_cursor(joypad))
+	elif joypad and event.is_action_pressed("ping"):
+		_ping_at(_input_cursor(true))
+		get_viewport().set_input_as_handled()
+
+func use_touch_action(action: StringName) -> void:
+	if not _can_sample():
+		return
+	var cursor := get_viewport().get_visible_rect().get_center()
+	if action == &"deploy_decoy":
+		_deploy_decoy_at(cursor)
+	elif action == &"ping":
+		_ping_at(cursor)
+
+func _input_cursor(joypad: bool) -> Vector2:
+	if joypad and players_root != null:
+		var me := players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
+		if me != null and Net.island_mode:
+			return me.joypad_aim()
+	if joypad:
+		return get_viewport().get_visible_rect().get_center()
+	return get_viewport().get_mouse_position()
+
+func _deploy_decoy_at(cursor: Vector2) -> void:
+	var hit := _raycast_cursor(cursor)
+	if not hit.is_empty():
+		request_decoy(hit["position"])
+
+# SS-F6 owns the ping and its replication. Give it the same ground hit and snap target
+# it uses for mouse pings, with a screen position suitable for touch or a controller.
+func _ping_at(cursor: Vector2) -> void:
+	if island_round == null:
+		return
+	var hit := _raycast_cursor(cursor, 120.0)
+	if not hit.is_empty():
+		var camera := get_viewport().get_camera_3d()
+		Feel.request_ping(Feel.snap_target(island_round.game, camera.project_ray_origin(cursor), hit.position))
+
+func is_joypad_stroke() -> bool:
+	return _stroke_input == StrokeInput.JOYPAD
+
+func begin_touch_stroke(cursor: Vector2) -> void:
+	_begin_input_stroke(StrokeInput.TOUCH, cursor)
+
+func drag_touch_stroke(cursor: Vector2) -> void:
+	if _stroke_input == StrokeInput.TOUCH:
+		_sample_input_stroke(cursor)
+
+func end_touch_stroke(cursor: Vector2) -> void:
+	if _stroke_input == StrokeInput.TOUCH:
+		_end_input_stroke(cursor)
+
+func cancel_touch_stroke() -> void:
+	if _stroke_input == StrokeInput.TOUCH:
+		_cancel_input_stroke()
+
+func _begin_input_stroke(source: StrokeInput, cursor: Vector2) -> void:
+	if _stroke_input != StrokeInput.NONE or not _can_sample():
+		return
+	var water_hit := _dock_water_cursor(cursor)
+	if water_hit.is_finite() and not island_round.raft_drawn:
+		_stroke_input = source
+		_sample_raft_point(water_hit)
+		return
+	var hit := _raycast_cursor(cursor)
+	if not hit.is_empty():
+		_stroke_input = source
+		is_dragging_bridge = true
 		chalk_stroke.clear()
 		reset_preview()
-		raft_stroke.clear()
-		_update_ghost()
-		return
+		_sample_stroke_point(hit["position"])
 
-	if Input.is_action_just_pressed("draw_bridge"):
-		var water_hit := _dock_water_cursor()
-		if water_hit.is_finite() and not island_round.raft_drawn:
-			_sample_raft_point(water_hit)
-			return
-		var hit: Dictionary = _raycast_mouse()
-		if not hit.is_empty():
-			is_dragging_bridge = true
-			chalk_stroke.clear()
-			reset_preview()
-			_sample_stroke_point(hit["position"])
-
+func _sample_input_stroke(cursor: Vector2, released: bool = false) -> void:
 	if not raft_stroke.is_empty():
-		var released := Input.is_action_just_released("draw_bridge")
-		_sample_raft_point(_dock_water_cursor(), released)
-		if released:
-			# The host checks the outline on its reference height; only x/z come from the live water
-			# (the drawn loop keeps the live height so it stays under the cursor, Codex P2 on #36).
-			var outline := PackedVector3Array()
-			for point in raft_stroke:
-				outline.append(Vector3(point.x, -1.1, point.z))
-			island_round.request_raft(outline)
-			raft_stroke.clear()
+		_sample_raft_point(_dock_water_cursor(cursor), released)
+	elif is_dragging_bridge:
+		var point := _stroke_cursor(cursor)
+		if point.is_finite():
+			_sample_stroke_point(point, released)
 
-	if is_dragging_bridge:
-		var released_stroke := Input.is_action_just_released("draw_bridge")
-		var sample := _stroke_cursor()
-		if sample.is_finite():
-			_sample_stroke_point(sample, released_stroke)
-		if released_stroke:
-			is_dragging_bridge = false
-			if not chalk_stroke.is_empty():
-				var simple := StrokeShape.simplify(chalk_stroke)
-				var guess := preview_stroke(simple, _drawer_position(Net.my_id()), Time.get_ticks_msec())
-				if guess != "" and guess != "cooling":
-					_local_sent[guess] = Time.get_ticks_msec()
-				elif guess == "cooling":
-					show_note("Recharging...")
-				else:
-					# Rejected on this screen already (Codex P2 on #39): say why right away.
-					var why := stroke_note(classify_stroke(simple, _drawer_position(Net.my_id())))
-					if not why.is_empty():
-						show_note(why)
-				request_stroke(simple)
-			chalk_stroke.clear()
-			reset_preview()
+func _end_input_stroke(cursor: Vector2) -> void:
+	_sample_input_stroke(cursor, true)
+	if not raft_stroke.is_empty():
+		# The host uses its reference height, while the live stroke follows the rising water.
+		var outline := PackedVector3Array()
+		for point in raft_stroke:
+			outline.append(Vector3(point.x, -1.1, point.z))
+		island_round.request_raft(outline)
+	elif not chalk_stroke.is_empty():
+		var simple := StrokeShape.simplify(chalk_stroke)
+		var drawer := _drawer_position(Net.my_id())
+		var guess := preview_stroke(simple, drawer, Time.get_ticks_msec())
+		if guess == "cooling":
+			show_note("Recharging...")
+		elif guess != "":
+			_local_sent[guess] = Time.get_ticks_msec()
 		else:
-			tick_preview(delta, _drawer_position(Net.my_id()), Time.get_ticks_msec())
-		_update_ghost()
+			var why := stroke_note(classify_stroke(simple, drawer))
+			if not why.is_empty():
+				show_note(why)
+		request_stroke(simple)
+	_cancel_input_stroke()
 
-	if Input.is_action_just_pressed("deploy_decoy"):
-		var hit_decoy: Dictionary = _raycast_mouse()
-		if not hit_decoy.is_empty():
-			request_decoy(hit_decoy["position"])
+func _cancel_input_stroke() -> void:
+	if _stroke_input == StrokeInput.NONE:
+		return
+	_stroke_input = StrokeInput.NONE
+	is_dragging_bridge = false
+	chalk_stroke.clear()
+	raft_stroke.clear()
+	reset_preview()
+	_update_ghost()
 
 func _sample_raft_point(point: Vector3, released: bool = false) -> void:
 	if not point.is_finite():
@@ -211,13 +303,12 @@ func _sample_raft_point(point: Vector3, released: bool = false) -> void:
 		raft_stroke = reduced
 	raft_stroke.append(point)
 
-func _stroke_cursor() -> Vector3:
+func _stroke_cursor(cursor: Vector2) -> Vector3:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null or chalk_stroke.is_empty():
 		return Vector3.INF
-	var mouse_pos := get_viewport().get_mouse_position()
-	return StrokeShape.drawing_point(_raycast_mouse(), chalk_stroke[0],
-		cam.project_ray_origin(mouse_pos), cam.project_ray_normal(mouse_pos))
+	return StrokeShape.drawing_point(_raycast_cursor(cursor), chalk_stroke[0],
+		cam.project_ray_origin(cursor), cam.project_ray_normal(cursor))
 
 func _sample_stroke_point(point: Vector3, released: bool = false) -> void:
 	if not chalk_stroke.is_empty():
@@ -318,11 +409,10 @@ func _update_ghost() -> void:
 			mesh.surface_add_vertex(v)
 	mesh.surface_end()
 
-func _dock_water_cursor() -> Vector3:
+func _dock_water_cursor(cursor: Vector2) -> Vector3:
 	var cam := get_viewport().get_camera_3d()
 	if island_round == null or cam == null:
 		return Vector3.INF
-	var cursor := get_viewport().get_mouse_position()
 	var local_player := island_round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	if local_player == null or local_player.global_position.distance_to(SketchIsland.DOCK_CENTER) > 8.0:
 		return Vector3.INF
@@ -336,13 +426,12 @@ func _dock_water_cursor() -> Vector3:
 		return Vector3.INF
 	return hit
 
-func _raycast_mouse() -> Dictionary:
+func _raycast_cursor(cursor: Vector2, distance: float = 60.0) -> Dictionary:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
 		return {}
-	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
-	var origin: Vector3 = cam.project_ray_origin(mouse_pos)
-	var end: Vector3 = origin + cam.project_ray_normal(mouse_pos) * 60.0
+	var origin: Vector3 = cam.project_ray_origin(cursor)
+	var end: Vector3 = origin + cam.project_ray_normal(cursor) * distance
 	var space: PhysicsDirectSpaceState3D = cam.get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(origin, end, 1)
 	return space.intersect_ray(query)

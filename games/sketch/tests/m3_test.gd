@@ -586,6 +586,10 @@ func _race_client() -> void:
 ## SS-M5: solo play (the web build's only mode) runs the full loop with no network: three bots fill the
 ## room, extraction settles to the save, the room returns to the airship deck, and a second raid starts.
 func _solo() -> void:
+	# SS-F4b (Gemini on #44): game sounds really go through the Effects bus (the Settings slider), not Master.
+	if SketchSound.instance == null or SketchSound.instance._voices[0].bus != &"Effects" or SketchSound.instance._ambience.bus != &"Effects":
+		_finish(false, "sounds are not on the Effects bus")
+		return
 	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
 	Lobby.start_solo_raid(2)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
@@ -711,6 +715,17 @@ func _solo() -> void:
 	# A real two-treasure clear with no help (Codex P1 on #32): stow one chest on the raft, fetch another,
 	# step aboard; the raft must not leave while nobody is aboard.
 	var raid2: SketchRound = entry.game.island_round
+	# SS-F4b (owner #40, #55, #19): Restart stage from the pause menu starts a fresh raid (new id);
+	# Leave asks first; the menu flag is up only while the menu is open.
+	var before_restart := raid2.round_id
+	entry.overlay.set_paused(true)
+	var flag_open := SketchRaidOverlay.menu_open
+	(entry.overlay.pause_panel.find_child("Leave", true, false) as Button).pressed.emit()
+	var asks: bool = entry.overlay._leave_confirm.visible and Lobby.state == Lobby.State.PLAYING
+	entry.overlay._restart()
+	if not flag_open or not asks or SketchRaidOverlay.menu_open or raid2.round_id == before_restart or raid2.phase != SketchRound.Phase.SCAVENGE:
+		_finish(false, "pause menu: flag %s, leave asks %s, flag after %s, new id %s" % [flag_open, asks, SketchRaidOverlay.menu_open, raid2.round_id != before_restart])
+		return
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true

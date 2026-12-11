@@ -143,7 +143,7 @@ func _physics_process(delta: float) -> void:
 			escape_with(names)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("interact") or not Net.peer_active():
+	if not event.is_action_pressed("interact") or not Net.peer_active() or SketchRaidOverlay.menu_open:
 		return
 	if Net.is_server_active():
 		_interact_for_peer(1)
@@ -272,6 +272,12 @@ func escape_with(names: PackedStringArray) -> void:
 ## SS-M5.2: the stage decides where the three chests lie (outside rooms: the original layout).
 static func chest_positions() -> Array:
 	return SketchStages.chests(Lobby.stage) if Net.lobby_enabled else SketchIsland.CHEST_POSITIONS
+
+## SS-F4b (owner #40): the host restarts the stage mid-raid from the pause menu (a new round id, so
+## nothing from the abandoned attempt can ever be settled).
+func restart() -> void:
+	if Net.is_server_active() and phase < Phase.ESCAPED:
+		_reset_round()
 
 func request_replay() -> void:
 	if Net.is_server_active() and phase >= Phase.ESCAPED:

@@ -54,6 +54,11 @@ func _ready() -> void:
 		var test: Node = load("res://tests/web_save.gd").new()
 		test.entry = self
 		add_child(test)
+	elif query.contains("smoke=touch"):
+		# The browser drives the normal title and raid input in the smoke build.
+		var test: Node = load("res://tests/web_touch.gd").new()
+		test.entry = self
+		add_child(test)
 	elif query.contains("smoke=check"):
 		_web_smoke_check.call_deferred()
 	elif query.contains("smoke"):
@@ -186,6 +191,19 @@ func _refresh_progress() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_node_ready() and Net.lobby_enabled:
 		_refresh_progress()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventJoypadButton or not event.is_action_pressed("jump"):
+		return
+	if menu == null or Lobby.state != Lobby.State.OFFLINE or SketchRaidOverlay.menu_open:
+		return
+	if get_viewport().gui_get_focus_owner() != null:
+		return
+	var play: Button = menu._play
+	if play != null and not play.disabled:
+		play.grab_focus()
+		play.pressed.emit()
+		get_viewport().set_input_as_handled()
 
 func _retry_settlements(delta: float) -> void:
 	if pending_settlements.is_empty() or not _owns_save():

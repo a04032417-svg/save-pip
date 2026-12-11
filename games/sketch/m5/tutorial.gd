@@ -38,6 +38,7 @@ static func lessons_done() -> bool:
 func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
+	layer.add_to_group("hidden_by_menu") # no half-covered lesson under the pause menu (Gemini on #44)
 	add_child(layer)
 	var anchor := Control.new()
 	anchor.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
