@@ -44,18 +44,11 @@ func _build_visuals() -> void:
 	add_child(mesh_inst)
 
 func _build_island_swarm() -> void:
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color("#593952")
-	var yellow := StandardMaterial3D.new()
-	yellow.albedo_color = Color("#ffbf36")
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color("#dcf8ec")
-	for i in 5:
-		var offset := Vector3(cos(i * TAU / 5.0) * 0.64, sin(i * 1.2) * 0.26, sin(i * TAU / 5.0) * 0.58)
-		_bee_piece(offset, Vector3(0.38, 0.25, 0.32), yellow)
-		_bee_piece(offset, Vector3(0.15, 0.267, 0.332), black)
-		_bee_piece(offset + Vector3(0, 0.17, 0.135), Vector3(0.23, 0.08, 0.24), white)
-		_bee_piece(offset + Vector3(0, 0.17, -0.135), Vector3(0.23, 0.08, 0.24), white)
+	for i in 3:
+		var bee := SketchCraft.billboard(SketchCraft.MONSTERS, 0, 1.05)
+		bee.name = "Bee_%d" % i
+		bee.position = Vector3(cos(i * TAU / 3.0) * 0.62, -0.35 + sin(i * 1.7) * 0.22, sin(i * TAU / 3.0) * 0.55)
+		add_child(bee)
 
 func _bee_piece(p: Vector3, dimensions: Vector3, mat: Material) -> void:
 	var instance := MeshInstance3D.new()

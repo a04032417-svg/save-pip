@@ -8,9 +8,25 @@ extends Node3D
 
 const AVATAR := preload("res://m2/avatar.gd")
 
-const PLANK := Color("#8c5f3d")
-const PLANK_DARK := Color("#5f402b")
-const CHALK := Color("#efe6cf")
+# Chalk-Pop Craft palette (Gemini, art/ART_BIBLE.md): warm papercraft wood, chalk white, navy ink.
+## SS-N11 (owner's negatives #11, Gemini chose "restyle the 3D deck"): the deck is painted like the
+## islands (Chalk-Pop Craft flat pigment, no toon shading). Gemini's only plank texture is the cyan chalk
+## bridge, which read as ice on the deck, so the planks stay painted wood.
+const CRAFT_PAINT := preload("res://art/craft_terrain.gdshader")
+static var _paints := {}
+
+static func _paint(color: Color) -> Material:
+	var key := color.to_html()
+	if not _paints.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = CRAFT_PAINT
+		mat.set_shader_parameter("pigment", color)
+		_paints[key] = mat
+	return _paints[key]
+
+const PLANK := Color("#D9A46C")
+const PLANK_DARK := Color("#9C6338")
+const CHALK := Color("#FFF7E6")
 const STEEL := Color("#9aa6b2")
 const DIM := Color("#6d7885")
 const AMBER := Color("#ffb347")
@@ -84,17 +100,18 @@ func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: Str
 
 func _build_stage() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#2f74b5")
-	sky_material.sky_horizon_color = Color("#cfe6ee")
-	sky_material.ground_horizon_color = Color("#cfe6ee")
-	sky_material.ground_bottom_color = Color("#8db8d6")
+	# Gemini (title critique): navy sky fading to a soft chalk-white horizon.
+	sky_material.sky_top_color = Color("#1D2440")
+	sky_material.sky_horizon_color = Color("#BFE9F0")
+	sky_material.ground_horizon_color = Color("#BFE9F0")
+	sky_material.ground_bottom_color = Color("#1D2440")
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#aab8c8")
+	environment.ambient_light_color = Color("#c9c2b8")
 	environment.ambient_light_energy = 0.55
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
@@ -151,10 +168,10 @@ func _build_stage() -> void:
 func _build_airship_frame() -> void:
 	# Low and far enough back that its lower half shows above the stations from the deck camera.
 	var balloon_at := Vector3(-0.6, 4.5, -10.5)
-	var balloon := _ball(self, 1.0, balloon_at, Color("#e8604c"))
+	var balloon := _ball(self, 1.0, balloon_at, Color("#FF4B72"))
 	balloon.scale = Vector3(9.0, 2.7, 3.2)
 	for i in 5:
-		var band := _ball(self, 1.0, balloon_at + Vector3((i - 2) * 3.2, 0, 0.02), Color("#f6e3c4") if i % 2 else Color("#e8604c"))
+		var band := _ball(self, 1.0, balloon_at + Vector3((i - 2) * 3.2, 0, 0.02), Color("#FFF7E6") if i % 2 else Color("#FF4B72"))
 		band.scale = Vector3(0.55, 2.68 - absf(i - 2) * 0.42, 3.22 - absf(i - 2) * 0.45)
 	for x: float in [-5.6, -1.9, 1.9, 5.6]:
 		_rope(Vector3(x, 1.05, -3.1), Vector3(x * 0.85 - 0.6, 2.6, -9.0))
@@ -184,7 +201,7 @@ func _build_airship_frame() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(600, 600)
 	sea.mesh = plane
-	sea.material_override = M3Look.toon(Color("#2f7fb0"))
+	sea.material_override = _paint(Color("#1D2440"))
 	sea.position = Vector3(0, -38, 0)
 	add_child(sea)
 
@@ -196,7 +213,7 @@ func _rope(a: Vector3, b: Vector3) -> void:
 	mesh.height = a.distance_to(b)
 	mesh.radial_segments = 6
 	rope.mesh = mesh
-	rope.material_override = M3Look.toon(Color("#d9c39a"))
+	rope.material_override = _paint(Color("#d9c39a"))
 	add_child(rope)
 	rope.look_at_from_position((a + b) * 0.5, b, Vector3.RIGHT if absf((b - a).normalized().dot(Vector3.UP)) > 0.99 else Vector3.UP)
 	rope.rotate_object_local(Vector3.RIGHT, PI * 0.5)
@@ -256,7 +273,7 @@ func _upgrade_prop(slot: Node3D, id: String) -> void:
 			torus.inner_radius = 0.07
 			torus.outer_radius = 0.17
 			ring.mesh = torus
-			ring.material_override = M3Look.toon(STEEL)
+			ring.material_override = _paint(STEEL)
 			ring.position = Vector3(0, 0.18, 0)
 			ring.rotation_degrees = Vector3(90, 0, 0)
 			slot.add_child(ring)
@@ -268,7 +285,7 @@ func _upgrade_prop(slot: Node3D, id: String) -> void:
 				torus.inner_radius = 0.12
 				torus.outer_radius = 0.2
 				ring.mesh = torus
-				ring.material_override = M3Look.toon(SHIELD)
+				ring.material_override = _paint(SHIELD)
 				ring.position = Vector3(0, 0.05 + i * 0.1, 0)
 				slot.add_child(ring)
 
@@ -318,7 +335,7 @@ func _build_wardrobe(shelf: Dictionary) -> void:
 		torus.outer_radius = 0.3
 		ring.mesh = torus
 		var color: Color = row["color"] if earned else DIM
-		ring.material_override = M3Look.toon(color)
+		ring.material_override = _paint(color)
 		ring.position = Vector3(x, 1.5, 0)
 		ring.rotation_degrees = Vector3(90, 0, 0)
 		rack.add_child(ring)
@@ -401,7 +418,7 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, turn: float
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	node.mesh = mesh
-	node.material_override = M3Look.toon(color)
+	node.material_override = _paint(color)
 	node.position = pos
 	node.rotation.y = turn
 	parent.add_child(node)
@@ -415,7 +432,7 @@ func _cyl(parent: Node3D, radius: float, height: float, pos: Vector3, color: Col
 	mesh.height = height
 	mesh.radial_segments = 24
 	node.mesh = mesh
-	node.material_override = M3Look.toon(color)
+	node.material_override = _paint(color)
 	node.position = pos
 	parent.add_child(node)
 	return node
@@ -426,7 +443,7 @@ func _ball(parent: Node3D, radius: float, pos: Vector3, color: Color) -> MeshIns
 	mesh.radius = radius
 	mesh.height = radius * 2.0
 	node.mesh = mesh
-	node.material_override = M3Look.toon(color)
+	node.material_override = _paint(color)
 	node.position = pos
 	parent.add_child(node)
 	return node

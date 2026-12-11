@@ -10,6 +10,8 @@ const LIST := [
 	["chapter_1", "Chapter 1", "Clear every stage of chapter 1."],
 	["chapter_2", "Chapter 2", "Clear every stage of chapter 2."],
 	["chapter_3", "Chapter 3", "Clear every stage of chapter 3."],
+	["chapter_4", "Chapter 4", "Clear every stage of chapter 4."],
+	["chapter_5", "Chapter 5", "Clear every stage of chapter 5."],
 	["shipwright", "Shipwright", "Build every airship upgrade."],
 	["chalk_master", "Chalk Master", "Draw all 8 chalk gadgets (practice counts)."],
 	["surge_runner", "Surge Runner", "Escape after the tide surge began."],
@@ -140,7 +142,7 @@ func _watch_raid() -> void:
 ## Airship feats from the room's airship (the host's progress, as everyone in the room sees it).
 func _check_airship() -> void:
 	var stages: Dictionary = Lobby.airship.get("stages", {})
-	for chapter in [1, 2, 3]:
+	for chapter in [1, 2, 3, 4, 5]:
 		var all_cleared := true
 		for i in SketchStages.count():
 			var row := SketchStages.row(i)

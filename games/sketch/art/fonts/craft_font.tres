@@ -1,0 +1,9 @@
+[gd_resource type="FontVariation" load_steps=4 format=3]
+
+[ext_resource type="FontFile" path="res://art/fonts/Fredoka-Bold.ttf" id="1_latin"]
+[ext_resource type="FontFile" path="res://art/fonts/BalooBhaijaan2-ExtraBold.ttf" id="2_arabic"]
+[ext_resource type="FontFile" path="res://assets/fonts/NotoSansArabic-SemiBold.woff2" id="3_noto"]
+
+[resource]
+base_font = ExtResource("1_latin")
+fallbacks = Array[Font]([ExtResource("2_arabic"), ExtResource("3_noto")])

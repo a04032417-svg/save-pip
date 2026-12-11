@@ -47,6 +47,8 @@ func rebuild_geometry() -> void:
 	if Net.island_mode:
 		var chalk := ShaderMaterial.new()
 		chalk.shader = preload("res://m2/chalk_surface.gdshader")
+		chalk.set_shader_parameter("planks", preload("res://art/gemini/ground/bridge.png"))
+		chalk.set_shader_parameter("width", width)
 		mesh_inst.material_override = chalk
 	else:
 		mesh_inst.material_override = mat

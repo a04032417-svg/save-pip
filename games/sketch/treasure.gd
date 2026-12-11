@@ -4,7 +4,6 @@ extends Area3D
 signal extracted
 
 const CARRY_SCALE := 0.76
-const CHEST_MATERIAL := preload("res://m2/chest.gdshader")
 
 @export var sync_position: Vector3 = Vector3(-7.0, 1.0, -1.5)
 @export var carrier_path: NodePath = NodePath("")
@@ -50,40 +49,23 @@ func _build_visuals() -> void:
 	mesh_inst.material_override = mat
 	add_child(mesh_inst)
 
+## Gemini's chest (art/gemini/props, Chalk-Pop Craft) as a billboard, lightly tinted by its loot.
 func _build_island_chest() -> void:
 	island_visual = Node3D.new()
 	add_child(island_visual)
-	var ironwood := Color("#8e5234").lerp(loot_color, 0.21)
-	var brass := Color("#f5c56e")
-	_chest_box(Vector3(1.02, 0.57, 0.70), Vector3(0, -0.035, 0), ironwood)
-	for row in 3:
-		var wood := ironwood.lerp(loot_color, 0.27 + row * 0.08)
-		_chest_box(Vector3(1.04, 0.15, 0.72), Vector3(0, -0.23 + row * 0.17, 0), wood)
-	_chest_box(Vector3(1.10, 0.14, 0.79), Vector3(0, 0.29, 0), ironwood.lerp(loot_color, 0.44))
-	_chest_box(Vector3(1.03, 0.10, 0.72), Vector3(0, 0.40, 0), ironwood.lerp(loot_color, 0.56))
-	for x: float in [-0.36, 0.36]:
-		_chest_box(Vector3(0.088, 0.07, 0.76), Vector3(x, 0.458, 0), brass, true)
-		for face: float in [-1.0, 1.0]:
-			_chest_box(Vector3(0.088, 0.68, 0.038), Vector3(x, 0.015, face * 0.372), brass, true)
-			for y: float in [-0.23, 0.08, 0.31]:
-				_chest_box(Vector3(0.04, 0.04, 0.036), Vector3(x, y, face * 0.40), brass.lightened(0.25), true)
-	for side: float in [-1.0, 1.0]:
-		_chest_box(Vector3(0.09, 0.065, 0.31), Vector3(side * 0.55, -0.13, -0.16), brass, true)
-	_chest_box(Vector3(0.18, 0.18, 0.07), Vector3(0, 0.22, -0.405), brass, true)
-	_chest_box(Vector3(0.035, 0.067, 0.018), Vector3(0, 0.21, -0.448), Color("#322620"))
-
-func _chest_box(size: Vector3, p: Vector3, color: Color, brass: bool = false) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var instance := MeshInstance3D.new()
-	var mat := ShaderMaterial.new()
-	mat.shader = CHEST_MATERIAL
-	mat.set_shader_parameter("pigment", color)
-	mat.set_shader_parameter("brass", brass)
-	instance.mesh = mesh
-	instance.position = p
-	instance.material_override = mat
-	island_visual.add_child(instance)
+	var frames: Array = preload("res://m2/avatar.gd").frames_for("res://art/gemini/props/p_atlas.png")
+	var chest := Sprite3D.new()
+	chest.name = "Chest"
+	chest.texture = frames[0]
+	chest.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	chest.shaded = false
+	chest.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+	chest.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	chest.pixel_size = 1.35 / chest.texture.get_height()
+	chest.offset = Vector2(0, chest.texture.get_height() * 0.5 - 8)
+	chest.position.y = -0.45
+	chest.modulate = Color.WHITE.lerp(loot_color.lightened(0.35), 0.22)
+	island_visual.add_child(chest)
 
 func _build_synchronizer() -> void:
 	synchronizer = MultiplayerSynchronizer.new()

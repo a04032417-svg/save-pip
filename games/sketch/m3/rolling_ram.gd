@@ -22,6 +22,7 @@ var _heading := Vector3.FORWARD
 var _vertical_speed := 0.0
 var _last_floor := 0.0
 var _body: Node3D
+var _doodle: Sprite3D
 var _warning: Node3D
 
 func _ready() -> void:
@@ -155,6 +156,11 @@ func _process(delta: float) -> void:
 	if _body == null:
 		return
 	_warning.visible = state == State.WINDUP
+	if _doodle != null:
+		var charging := state == State.ROLLING or state == State.SKIDDING or state == State.BOUNCING or state == State.WINDUP
+		SketchCraft.show_frame(_doodle, 5 if charging else 1)
+		SketchCraft.face(_doodle, self)
+		_doodle.position.y = absf(sin(Time.get_ticks_msec() * 0.02)) * 0.12 if state == State.ROLLING else 0.0
 	if state == State.ROLLING or state == State.SKIDDING or state == State.BOUNCING:
 		_body.rotation.x += delta * (15.0 if state == State.ROLLING else 10.0)
 		_body.rotation.z = 0.32 if state == State.SKIDDING else 0.0
@@ -166,29 +172,9 @@ func _build_visuals() -> void:
 	_body = Node3D.new()
 	_body.position.y = 0.92
 	add_child(_body)
-	var wool := _material(Color("#f2cf9c"))
-	var face := _material(Color("#80545b"))
-	var horn := _material(Color("#dca75f"))
-	var eye := _material(Color("#fffae8"))
-	var pupil := _material(Color("#30253d"))
-	_piece(_body, SphereMesh.new(), Vector3.ZERO, Vector3(1.55, 1.34, 1.78), wool)
-	for side: float in [-1.0, 1.0]:
-		for i in 3:
-			var tuft := Vector3(side * (0.45 + 0.04 * i), 0.22, 0.54 - 0.46 * i)
-			_piece(_body, SphereMesh.new(), tuft, Vector3(0.72, 0.82, 0.77), wool)
-		for z: float in [-0.51, 0.54]:
-			_piece(_body, SphereMesh.new(), Vector3(side * 0.43, -0.62, z), Vector3(0.33, 0.56, 0.35), face)
-	_piece(_body, SphereMesh.new(), Vector3(0, 0.08, -0.77), Vector3(0.84, 0.79, 0.72), face)
-	for side: float in [-1.0, 1.0]:
-		var coil := TorusMesh.new()
-		coil.inner_radius = 0.18
-		coil.outer_radius = 0.38
-		coil.rings = 18
-		coil.ring_segments = 10
-		var piece := _piece(_body, coil, Vector3(side * 0.47, 0.18, -0.71), Vector3(0.72, 1.0, 1.03), horn)
-		piece.rotation.z = PI * 0.41 * side
-		_piece(_body, SphereMesh.new(), Vector3(side * 0.19, 0.13, -1.06), Vector3(0.25, 0.23, 0.12), eye)
-		_piece(_body, SphereMesh.new(), Vector3(side * 0.19, 0.13, -1.11), Vector3(0.10, 0.12, 0.06), pupil)
+	_doodle = SketchCraft.billboard(SketchCraft.MONSTERS, 1, 2.3)
+	_doodle.name = "RamDoodle"
+	add_child(_doodle)
 	_warning = Node3D.new()
 	add_child(_warning)
 	_warning.hide()

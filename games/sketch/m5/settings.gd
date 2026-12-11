@@ -4,7 +4,7 @@ extends RefCounted
 ## were finished. Kept apart from the airship save, which belongs to whoever hosts the room.
 
 const PATH := "user://settings.cfg"
-const HEROES := ["Knight", "Mage", "Rogue", "Barbarian"] # the order of SketchAvatar.MODELS
+const HEROES := ["Knight", "Mage", "Scout", "Titan"] # the order of SketchAvatar.MODELS
 
 ## SS-F4a (owner #25): every key named for this player's keyboard (Z Q S D on AZERTY, and so on).
 static var HOW_TO := _how_to()
