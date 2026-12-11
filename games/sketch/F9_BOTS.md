@@ -29,3 +29,14 @@ first one draws bridges. Bots never carry, never shield, never help with the raf
 - run_m3 solo role and M2 still pass; one solo raid with stage 2 (goal 2) extracts with the Hauler's help.
 
 Owner: Claude (Codex reviews). Reviewers: Gemini (/gemini) first.
+
+## After Gemini's FIX FIRST on the plan
+- **Hauler never freezes**: it heads for the dock on its own route even if the leader stops or splits off;
+  with no progress for 6 s it sets the chest down and goes back to following. A fall into a gap uses
+  the existing respawn (the chest drops where it fell); the Hauler then plans again.
+- **No stealing**: it skips any chest a human is within 4 m of, or is at least 2 m closer to than the bot.
+- **Raft race**: the Builder waits 6 s after a carrier reaches the dock before drawing; the host's raft
+  check is atomic (`raft_drawn`), so a human's ring at the same moment simply finds the raft there.
+- **Danger stays real**: the Guard shields only when bees are within 3.5 m of a crewmate who has no
+  shield, at most once per 12 s for all bots together, never around a human who is drawing.
+- Extra tests: a Hauler that falls drops the chest and re-plans; the Guard never shields twice in 12 s.
