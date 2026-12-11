@@ -54,3 +54,5 @@ Chalk-Pop Craft game art style, chunky rounded toy and die-cut papercraft aesthe
 | ui_panel_ninepatch | 512² | transparent | papercraft card with chalk edge |
 | ui_btn_round_clean | 256² | transparent | round touch button, no text |
 | ui_icons_atlas | 1024² | transparent | pencil, spring, shield, hand, ping, chest, tide |
+
+Note: the Arabic logo came with a stray shadda (كنّز) twice; Claude painted it out in art/gemini/logo/logo_ar.png (source kept in art/gemini/src/logo_ar_v2.png).
