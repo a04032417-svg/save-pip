@@ -57,6 +57,11 @@ func _ready() -> void:
 		var test: Node = load("res://tests/web_touch.gd").new()
 		test.entry = self
 		add_child(test)
+	elif query.contains("smoke=online"):
+		# SS-F11a: two tabs play a web room over tests/fake_relay.js; the browser clicks the title.
+		var test: Node = load("res://tests/web_online.gd").new()
+		test.entry = self
+		add_child(test)
 	elif query.contains("smoke=check"):
 		_web_smoke_check.call_deferred()
 	elif query.contains("smoke"):
