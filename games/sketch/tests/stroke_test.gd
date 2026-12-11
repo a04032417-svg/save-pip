@@ -11,17 +11,22 @@ func _ready() -> void:
 func _jump_loss_checks() -> void:
 	# The guest's packets: idle (count 0), the press packet (count 1) is LOST, then two packets carrying
 	# count 1 without the press flag, then a second press (count 2) that arrives.
-	var stream := [[0, false], [1, false], [1, false], [2, true], [2, false]]
+	_check(_jumps([[0, false], [1, false], [1, false], [2, true], [2, false]]) == [false, true, false, true, false],
+		"a lost jump press arrives with the next packet, once")
+	# Gemini on #50: a late packet (count 1 after 2) neither jumps nor rewinds the count.
+	_check(_jumps([[0, false], [2, true], [1, true], [2, false]]) == [false, true, false, false], "a reordered late packet never double-jumps")
+	_check(PlayerCharacter.jump_edge(-1, 7, true) == Vector2i(1, 7) and PlayerCharacter.jump_edge(-1, 7, false) == Vector2i(0, 7),
+		"a rejoining player's first packet sets the count and keeps its own press")
+	_check(PlayerCharacter.jump_edge(900, 0, false) == Vector2i(0, 0), "a restarted counter becomes the new baseline without a jump")
+
+func _jumps(stream: Array) -> Array:
 	var last := -1
-	var jumps := []
+	var out := []
 	for packet: Array in stream:
 		var edge := PlayerCharacter.jump_edge(last, packet[0], packet[1])
-		jumps.append(edge[0])
-		last = edge[1]
-	_check(jumps == [false, true, false, true, false], "a lost jump press arrives with the next packet, once (%s)" % [jumps])
-	_check(PlayerCharacter.jump_edge(-1, 7, true)[0] and not PlayerCharacter.jump_edge(-1, 7, false)[0],
-		"a rejoining player's first packet sets the count and keeps its own press")
-	_check(PlayerCharacter.jump_edge(9, 0, false) == [false, 0], "a restarted counter becomes the new baseline without a jump")
+		out.append(edge.x == 1)
+		last = edge.y
+	return out
 
 func _check(ok: bool, label: String) -> void:
 	print(("PASS " if ok else "FAIL ") + label)
