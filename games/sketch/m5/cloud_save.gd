@@ -16,6 +16,7 @@ static var launch_checked := false
 static var _sending := false
 static var _queued := ""
 static var _send_token := 0
+static var _send_seq := 0
 const SET_SECONDS := 10.0
 
 ## How far a save has come: every committed write adds a settlement receipt or an upgrade. Fields of
@@ -57,7 +58,8 @@ static func push(save: Dictionary) -> void:
 	if not may_replace(read, save):
 		_finish_send()
 		return
-	var token := Time.get_ticks_msec()
+	_send_seq += 1 # a counter, never a clock reading: two sends can never share a token (Gemini on #51)
+	var token := _send_seq
 	_send_token = token
 	storage.call("set", KEY, text, func(_ok: bool) -> void:
 		if _send_token == token:
