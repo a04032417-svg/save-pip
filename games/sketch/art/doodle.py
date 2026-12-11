@@ -287,6 +287,17 @@ def cloud(seed=12):
     return s.image(seed)
 
 
+def shadow(seed=13):
+    """Soft scribbled contact shadow, laid flat under every doodle."""
+    s = Sheet(256, 128, seed)
+    s.f.set_source_rgba(0.06, 0.12, 0.10, 0.55)
+    s.f.save(); s.f.translate(128, 64); s.f.scale(1, 0.46); s.f.arc(0, 0, 118, 0, math.tau); s.f.restore(); s.f.fill()
+    for k in range(9):
+        y = 30 + k * 8
+        s.stroke([(60 + k * 3, y), (196 - k * 3, y + 4)], line="#1E322B", width=3, alpha=0.5)
+    return s.image(seed)
+
+
 def panel(w=96, h=96, seed=2):
     s = Sheet(w, h, seed)
     s.f.set_source_rgba(*rgb(SLATE, 0.96))
@@ -321,3 +332,4 @@ if __name__ == "__main__":
     save(bridge(), f"{out}/bridge.png")
     save(panel(), f"{out}/panel.png")
     save(cloud(), f"{out}/cloud.png")
+    save(shadow(), f"{out}/shadow.png")

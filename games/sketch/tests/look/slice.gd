@@ -12,6 +12,7 @@ var shot := ""
 var arabic := false
 var title := false
 var frames := 0
+var _shadow: ImageTexture
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -79,9 +80,16 @@ func doodle(parent: Node3D, texture: Texture2D, height: float, pos: Vector3, fra
 	sprite.offset = Vector2(0, texture.get_height() / float(frames_v) * 0.5)
 	sprite.position = pos
 	parent.add_child(sprite)
+	if pos.y < 1.0:
+		var width := height * texture.get_width() / float(frames_h) / (texture.get_height() / float(frames_v))
+		var under := decal(parent, _shadow, Vector2(width * 0.85, width * 0.34), pos + Vector3(0, 0.025, 0))
+		var soft := under.material_override as StandardMaterial3D
+		soft.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		soft.albedo_color = Color(1, 1, 1, 0.55)
 	return sprite
 
 func _world(world: Node3D) -> void:
+	_shadow = tex("shadow.png")
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
@@ -90,7 +98,21 @@ func _world(world: Node3D) -> void:
 	env.environment.ambient_light_color = Color.WHITE
 	world.add_child(env)
 	# the slate itself is the sea; chalk ripples scribbled on it
-	decal(world, tex("sea.png"), Vector2(240, 240), Vector3(0, -0.02, 0), Vector2(30, 30))
+	var sea := decal(world, tex("sea.png"), Vector2(240, 240), Vector3(0, -0.02, 0), Vector2(30, 30))
+	var ripple := ShaderMaterial.new()
+	ripple.shader = Shader.new()
+	ripple.shader.code = """shader_type spatial;
+render_mode unshaded;
+uniform sampler2D ripples : source_color, filter_linear_mipmap, repeat_enable;
+void fragment() {
+	vec2 uv = UV * 30.0;
+	uv += vec2(TIME * 0.05, sin(TIME * 0.7 + uv.x * 0.8) * 0.03);
+	vec4 c = texture(ripples, uv);
+	if (c.a < 0.25) { discard; }
+	ALBEDO = c.rgb;
+}"""
+	ripple.set_shader_parameter("ripples", tex("sea.png"))
+	sea.material_override = ripple
 	decal(world, tex("island.png"), Vector2(26, 26), Vector3(0, 0, -2))
 	decal(world, tex("island.png"), Vector2(15, 15), Vector3(6, 0.01, -25), Vector2.ONE, 1.2)
 	decal(world, tex("island.png"), Vector2(9, 9), Vector3(-17, 0.01, -18), Vector2.ONE, 2.4)
