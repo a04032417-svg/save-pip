@@ -90,6 +90,8 @@ func _ready() -> void:
 	summary.hide()
 
 func _process(_delta: float) -> void:
+	# SS-F5b: on a touch screen the stick and buttons replace the key bar (they sat on top of it).
+	keys.visible = not Touch.visible and not SketchRaidOverlay.menu_open
 	if round.surge and not _surge_seen:
 		_surge_left = SURGE_BANNER_SECONDS
 	_surge_seen = round.surge
@@ -145,7 +147,8 @@ func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 	var action := ""
 	if player.global_position.x > 29 and player.global_position.x < 37:
 		anchor = SketchIsland.RAFT_CENTER + Vector3.UP * 0.8
-		action = "BOARD THE RAFT" if round.raft_drawn else "LMB   DRAW A LOOP"
+		# SS-F5b (Gemini on #56): touch players have no mouse buttons or keys to read about.
+		action = "BOARD THE RAFT" if round.raft_drawn else ("DRAW A LOOP" if SketchSettings.touch_wording else "LMB   DRAW A LOOP")
 	elif not player.is_carrying:
 		var nearest := 2.25
 		for chest in round.chests:
@@ -155,7 +158,8 @@ func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 			if distance < nearest:
 				nearest = distance
 				anchor = chest.global_position + Vector3.UP * 0.95
-				action = SketchKeys.label("interact") + "   " + tr(chest.loot_label).to_upper()
+				var grab := tr("Grab").to_upper() if SketchSettings.touch_wording else SketchKeys.label("interact")
+				action = grab + "   " + tr(chest.loot_label).to_upper()
 	if action.is_empty() or camera.is_position_behind(anchor):
 		return
 	var pixel := camera.unproject_position(anchor)

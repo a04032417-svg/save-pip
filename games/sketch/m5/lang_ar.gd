@@ -378,4 +378,14 @@ const STRINGS := {
 	"Could not reach the room service. Try again.": "تعذّر الوصول إلى خدمة الغرف. حاول مجددًا.",
 	"Could not reach the room's host.": "تعذّر الوصول إلى مضيف الغرفة.",
 	"The room moved to another player.": "انتقلت الغرفة إلى لاعب آخر.",
+	# SS-F5b: touch wording (Claude).
+	"Move: the stick at the bottom left   ·   Jump and Grab: the buttons at the bottom right": "المشي: العصا أسفل اليسار   ·   القفز والالتقاط: الأزرار أسفل اليمين",
+	"Camera: drag with two fingers": "الكاميرا: اسحب بإصبعين",
+	"Chalk: draw with one finger on the right half of the screen.": "الطباشير: ارسم بإصبع واحد في نصف الشاشة الأيمن.",
+	"More treasure? Tap Grab on the raft to set a chest down, fetch the next, then step aboard.": "كنز أكثر؟ اضغط «التقط» على الطوف لتضع الصندوق، ثم أحضر التالي واصعد.",
+	"Decoy and Ping buttons: they work at the middle of the screen   ·   Spring: draw a V   ·   Oval on the ground = slippery patch": "زرّا الطُعم والإشارة: يعملان في وسط الشاشة   ·   النابض: ارسم V   ·   شكل بيضاوي على الأرض = بقعة زلقة",
+	"Pause: the button with two bars, top right": "الإيقاف: الزر ذو الخطين، أعلى اليمين",
+	"Draw a line across the gap with your finger: it becomes a bridge.": "ارسم بإصبعك خطًا فوق الفجوة: يصير جسرًا.",
+	"At the dock, draw a loop on the water: a raft. Step on with treasure to sail (Grab sets a chest down).": "عند الرصيف ارسم دائرة على الماء: تصير طوفًا. اصعد بالكنز لتبحر («التقط» يضع الصندوق).",
+	"DRAW A LOOP": "ارسم حلقة",
 }
