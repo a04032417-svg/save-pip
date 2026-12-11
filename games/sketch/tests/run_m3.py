@@ -88,6 +88,10 @@ def run(godot: str, directory: Path, port: int) -> None:
         start("bots", port + 5)
         passed("bots", 100)
 
+        # SS-F8b: today's daily raid (solo).
+        start("daily", port + 7)
+        passed("daily", 30)
+
         # SS-16: a guest that loses a running raid comes back to its seat; a stranger may not.
         rejoin_port = port + 6
         start("rejoin-host", rejoin_port)

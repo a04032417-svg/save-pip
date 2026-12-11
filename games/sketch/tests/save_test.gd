@@ -29,6 +29,7 @@ func _ready() -> void:
 	_simultaneous_stores()
 	await _journal_restart()
 	_stage_times()
+	_daily()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -45,9 +46,41 @@ func _heroes_and_feats() -> void:
 	var almost := not SketchFeats.has("chalk_master")
 	SketchFeats.drew(SketchFeats.GADGETS[7])
 	_check(almost and SketchFeats.has("chalk_master"), "Chalk Master needs all 8 gadgets")
-	_check(SketchFeats.LIST.size() == 10, "ten feats")
+	_check(SketchFeats.LIST.size() == 12, "twelve feats (ten + two daily, SS-F8b)")
 	SketchSettings.set_value("feats", [])
 	SketchSettings.set_value("drawn_gadgets", [])
+
+## SS-F8b (owner #11): the daily raid's pick, score, best of the day and streak; it records no stars.
+func _daily() -> void:
+	var a := SketchDaily.pick("2026-12-11")
+	_check(a == SketchDaily.pick("2026-12-11"), "the daily pick is the same all day")
+	var days := {}
+	var twists_ok := true
+	for d in 30:
+		var date := Time.get_date_string_from_unix_time(Time.get_unix_time_from_datetime_string("2026-12-01T00:00:00") + d * 86400)
+		var p := SketchDaily.pick(date)
+		days[str(p["stage"]) + str(p["twist"])] = true
+		twists_ok = twists_ok and not (SketchStages.row(p["stage"])["mods"] as Array).has(p["twist"])
+	_check(days.size() >= 12 and twists_ok, "30 days give varied raids (%d kinds), never a twist the stage already has" % days.size())
+	_check(SketchDaily.score(2, 61.9) == 2061 and SketchDaily.score(1, 299.0) < SketchDaily.score(2, 0.0), "treasure outweighs any tide left")
+	_check(SketchDaily.yesterday("2026-03-01") == "2026-02-28", "yesterday crosses months")
+	SketchSettings.set_value("daily", {})
+	SketchSettings.set_value("feats", [])
+	var first := SketchDaily.record("2026-12-10", 1050)
+	var again := SketchDaily.record("2026-12-10", 900)
+	var next := SketchDaily.record("2026-12-11", 2100)
+	var third := SketchDaily.record("2026-12-12", 10)
+	_check(first["streak"] == 1 and again["best"] == 1050 and not again["new_best"] and again["streak"] == 1, "a second try the same day keeps the best and the streak")
+	_check(next["streak"] == 2 and third["streak"] == 3 and SketchFeats.has("daily_raider") and SketchFeats.has("daily_streak"), "three days in a row: streak 3 and both daily feats")
+	_check(SketchDaily.record("2026-12-14", 5)["streak"] == 1, "a missed day starts the streak again")
+	_check(SketchDaily.status("2026-12-16")["streak"] == 0 and SketchDaily.status("2026-12-14")["best"] == 5, "the title shows a broken streak as 0 and today's best")
+	_check(SketchDaily.board_type() == "not_available", "no leaderboard off the portal")
+	SketchStages.daily_twist = "night"
+	var night := SketchStages.has_mod(0, "night")
+	SketchStages.daily_twist = ""
+	_check(night and not SketchStages.has_mod(0, "night"), "the twist applies only while a daily raid runs")
+	SketchSettings.set_value("daily", {})
+	SketchSettings.set_value("feats", [])
 
 func _check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)

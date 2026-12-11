@@ -337,4 +337,22 @@ const STRINGS := {
 	# SS-16: rejoin (Claude).
 	"Rejoin raid": "عُد إلى الغارة",
 	"Rejoining the raid…": "نعود إلى الغارة…",
+	# SS-F8b: daily raid (Claude).
+	"Daily · %s": "اليومية · %s",
+	"Daily · %s · %s": "اليومية · %s · %s",
+	"Daily · ": "اليومية · ",
+	"more bees": "نحل أكثر",
+	"fast ram": "كبش سريع",
+	"night": "ليل",
+	"Daily raid": "الغارة اليومية",
+	"Washed out: no daily score.": "جرفك المد: لا نتيجة يومية.",
+	"Daily score %d   ·   best today %d   ·   streak %d days": "نتيجة اليوم %d   ·   الأفضل اليوم %d   ·   أيام متتالية %d",
+	"Brought home: %s": "أحضرت إلى البيت: %s",
+	"Saved · Salvage +%d": "حُفظ · خردة +%d",
+	"Best today %d": "الأفضل اليوم %d",
+	"Streak %d days": "أيام متتالية %d",
+	"Daily Raider": "غازي اليوم",
+	"Finish a daily raid.": "أنهِ غارة يومية.",
+	"Three in a Row": "ثلاثة على التوالي",
+	"Play the daily raid 3 days in a row.": "العب الغارة اليومية ٣ أيام متتالية.",
 }

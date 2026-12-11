@@ -116,6 +116,15 @@ func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1, stag
 			stage_id = SketchStages.row(Lobby.stage)["id"]
 			stars = SketchStages.stars(Lobby.stage, loot.size(), round.seconds_left, round.full_duration)
 			seconds = maxf(round.full_duration - round.seconds_left, 0.0)
+	if Lobby.daily and is_instance_valid(game) and game.island_round != null and game.island_round.round_id == round_id:
+		# SS-F8b: a daily raid pays salvage but records no stars, best time or unlock; its score is
+		# this device's (and the platform board's).
+		stage_id = ""
+		stars = 0
+		if Lobby.daily_result.is_empty():
+			var points := SketchDaily.score(loot.size(), game.island_round.seconds_left)
+			Lobby.daily_result = SketchDaily.record(SketchDaily.today(), points)
+			SketchDaily.submit(points)
 	if not pending_settlements.has(round_id):
 		pending_settlements[round_id] = SketchSave.settlement(loot.size() * per_chest, trophies, stage_id, stars, seconds)
 	return await _save_settlement(round_id)

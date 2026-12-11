@@ -161,6 +161,17 @@ func _fill_card(round: SketchRound) -> void:
 	card_wait.visible = not host
 	next_button.visible = _next_index() >= 0
 	_retry_button.visible = true
+	if Net.lobby_enabled and Lobby.daily:
+		# SS-F8b: the daily raid's score instead of stars; no next stage from here.
+		var result := Lobby.daily_result
+		card_title.text = tr("Daily raid") + " · " + SketchDaily.label().trim_prefix(tr("Daily · "))
+		var line := tr("Washed out: no daily score.") if result.is_empty() else tr("Daily score %d   ·   best today %d   ·   streak %d days") % [int(result["score"]), int(result["best"]), int(result["streak"])]
+		if round.phase == SketchRound.Phase.ESCAPED:
+			var paid := Lobby.raid_receipt if Lobby.receipt_round == round.round_id else {}
+			var saved := tr("Not saved yet") if paid.is_empty() else tr("Saved · Salvage +%d") % int(paid["total"])
+			line += "\n" + tr("Brought home: %s") % SketchLang.list(round.extracted_loot) + "\n" + saved
+		card_body.text = line
+		next_button.visible = false
 	if Net.lobby_enabled and Lobby.practice:
 		# SS-F7c: the practice cove has no stage result, no stars and saves nothing.
 		card_title.text = tr("Practice cove")
