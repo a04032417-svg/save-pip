@@ -1,0 +1,345 @@
+class_name SketchBridgePeer
+extends MultiplayerPeerExtension
+## SS-F11a (owner #4, #5): Godot's high-level multiplayer over a room relay (SketchRelay).
+## The game's RPCs and synchronizers stay as they are; only the transport changes, like ENet.
+##
+## - The relay's host is Godot peer 1. A guest's Godot id comes from its relay id, so both sides
+##   agree on it without a round trip. Guests talk to the host only; the host relays between
+##   guests (server relay, as with ENet).
+## - A guest says "hi" until the host answers "ok" (or "no" for a full or closed room).
+## - Packets are batched: at most FLUSH_HZ relay messages per second per player, each one
+##   message "p" = {s: batch number, b: base64 frames}. A frame is
+##   [target i32][channel u8][mode u8][part u8][length u32][bytes]. The host sends one batch to
+##   every guest; a guest keeps only the frames meant for it. A packet over CHUNK bytes is sent
+##   in parts, which the relay's ordering puts back together.
+## - The relay is reliable and ordered, so nothing is resent (Gemini on #55). A batch number at
+##   or below the last one seen is a duplicate and is dropped.
+## - Silence: every player sends at least every KEEPALIVE seconds; a player not heard from for
+##   SILENCE seconds is gone, even when the relay never says so (an unclean disconnect).
+
+const FLUSH_HZ := 30.0
+const KEEPALIVE := 1.0
+const SILENCE := 8.0
+const HELLO_EVERY := 1.0
+const CHUNK := 36000 # raw bytes per batch: about 48 KB of base64, under the relay's 64 KB message
+const PART_WHOLE := 0
+const PART_MORE := 1
+const FRAME_HEADER := 11
+
+## Seconds; tests replace it to drive time.
+var clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0
+## Relay messages and payload bytes sent, for the CI budget (30 messages/s, 24 KB/s per peer).
+var sent_messages := 0
+var sent_bytes := 0
+## Game packets in and out, for the same budget report.
+var packets_out := 0
+var packets_in := 0
+## Why the room ended, for the lobby message ("" while it is open).
+var end_reason := ""
+
+var relay: SketchRelay
+var _host := false
+var _status := MultiplayerPeer.CONNECTION_DISCONNECTED
+var _id := 0
+var _peers := {} # Godot id -> relay id (the host's guests, or {1: host} on a guest)
+var _godot_ids := {} # relay id -> Godot id
+var _heard := {} # Godot id -> clock() of the last message
+var _last_batch := {} # relay id -> last batch number
+var _parts := {} # Godot id -> bytes of a packet still arriving in parts
+var _inbox: Array = [] # [from, channel, mode, bytes]
+var _out := StreamPeerBuffer.new()
+var _batch := 0
+var _flushed_at := -INF
+var _sent_at := -INF
+var _hello_at := -INF
+var _started_at := 0.0
+var _target := 0
+var _channel := 0
+var _mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
+var _refusing := false
+
+static func peer_id_for(relay_id: String) -> int:
+	var value := relay_id.hash() & 0x7FFFFFFF
+	return value if value > 1 else value + 2
+
+## The relay must already be in a room. host: whether the relay made this player its host.
+func start(room: SketchRelay, host: bool) -> void:
+	relay = room
+	_host = host
+	_started_at = clock.call()
+	relay.message.connect(_on_message)
+	relay.player_left.connect(_on_player_left)
+	relay.host_changed.connect(_on_host_changed)
+	relay.room_left.connect(_on_room_left)
+	if host:
+		_id = 1
+		_status = MultiplayerPeer.CONNECTION_CONNECTED
+	else:
+		_id = peer_id_for(relay.my_id())
+		_status = MultiplayerPeer.CONNECTION_CONNECTING
+		_peers[1] = relay.host_id()
+		_godot_ids[relay.host_id()] = 1
+
+func guest_ids() -> Array:
+	return _peers.keys() if _host else []
+
+# --- MultiplayerPeer ---
+
+func _get_unique_id() -> int:
+	return _id
+
+func _is_server() -> bool:
+	return _host
+
+func _is_server_relay_supported() -> bool:
+	return true
+
+func _get_connection_status() -> MultiplayerPeer.ConnectionStatus:
+	return _status
+
+func _get_max_packet_size() -> int:
+	return 1 << 24
+
+func _set_target_peer(peer: int) -> void:
+	_target = peer
+
+func _set_transfer_channel(channel: int) -> void:
+	_channel = channel
+
+func _get_transfer_channel() -> int:
+	return _channel
+
+func _set_transfer_mode(mode: MultiplayerPeer.TransferMode) -> void:
+	_mode = mode
+
+func _get_transfer_mode() -> MultiplayerPeer.TransferMode:
+	return _mode
+
+func _set_refuse_new_connections(enable: bool) -> void:
+	_refusing = enable
+
+func _is_refusing_new_connections() -> bool:
+	return _refusing
+
+func _get_available_packet_count() -> int:
+	return _inbox.size()
+
+# Godot asks for the sender, channel and mode of the next packet before taking it.
+func _get_packet_peer() -> int:
+	return int(_inbox[0][0]) if not _inbox.is_empty() else 0
+
+func _get_packet_channel() -> int:
+	return int(_inbox[0][1]) if not _inbox.is_empty() else 0
+
+func _get_packet_mode() -> MultiplayerPeer.TransferMode:
+	var mode := int(_inbox[0][2]) if not _inbox.is_empty() else int(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+	return mode as MultiplayerPeer.TransferMode
+
+func _get_packet_script() -> PackedByteArray:
+	return _inbox.pop_front()[3] if not _inbox.is_empty() else PackedByteArray()
+
+func _put_packet_script(buffer: PackedByteArray) -> Error:
+	if _status != MultiplayerPeer.CONNECTION_CONNECTED:
+		return ERR_UNCONFIGURED
+	packets_out += 1
+	var target := _target if _host else 1
+	var offset := 0
+	while true:
+		var length := mini(CHUNK, buffer.size() - offset)
+		var last := offset + length >= buffer.size()
+		_out.put_32(target)
+		_out.put_u8(_channel)
+		_out.put_u8(_mode)
+		_out.put_u8(PART_WHOLE if last else PART_MORE)
+		_out.put_u32(length)
+		_out.put_data(buffer.slice(offset, offset + length))
+		offset += length
+		if _out.get_size() >= CHUNK:
+			_flush()
+		if last:
+			break
+	return OK
+
+func _poll() -> void:
+	if relay == null or _status == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		return
+	var now: float = clock.call()
+	if _status == MultiplayerPeer.CONNECTION_CONNECTING:
+		if now - _started_at > SILENCE:
+			_end("Could not reach the room's host.")
+		elif now - _hello_at >= HELLO_EVERY:
+			_hello_at = now
+			_send("hi", {}, SketchRelay.HOST)
+		return
+	if _out.get_size() > 0 and now - _flushed_at >= 1.0 / FLUSH_HZ - 0.002: # 2 ms slack: frame times jitter
+		_flush()
+	elif now - _sent_at >= KEEPALIVE:
+		_send("k", {}, SketchRelay.OTHERS if _host else SketchRelay.HOST)
+	for id: int in _heard.keys():
+		if now - float(_heard[id]) > SILENCE:
+			if _host:
+				_drop(id)
+			else:
+				_end("The host disconnected.")
+				return
+
+func _close() -> void:
+	if relay == null:
+		return
+	if _status != MultiplayerPeer.CONNECTION_DISCONNECTED:
+		_flush()
+		_send("bye", {}, SketchRelay.OTHERS if _host else SketchRelay.HOST)
+	_status = MultiplayerPeer.CONNECTION_DISCONNECTED
+	_release()
+
+func _disconnect_peer(peer: int, _force: bool) -> void:
+	if not _host:
+		if peer == 1:
+			_close()
+		return
+	if _peers.has(peer):
+		_send("bye", {}, str(_peers[peer]))
+		_drop(peer)
+
+# --- relay side ---
+
+func _flush() -> void:
+	if _out.get_size() == 0:
+		return
+	_batch += 1
+	_send("p", {"s": _batch, "b": Marshalls.raw_to_base64(_out.data_array)}, SketchRelay.OTHERS if _host else SketchRelay.HOST)
+	_out.clear()
+	_flushed_at = clock.call()
+
+func _send(type: String, data: Dictionary, to: String) -> void:
+	if _host and to == SketchRelay.OTHERS and _peers.is_empty():
+		return
+	relay.send(type, data, to)
+	sent_messages += 1
+	sent_bytes += type.length() + (str(data.get("b", "")).length() if data.has("b") else 0) + 16
+	_sent_at = clock.call()
+
+func _on_message(from: String, type: String, data: Dictionary) -> void:
+	if _status == MultiplayerPeer.CONNECTION_DISCONNECTED or from == relay.my_id():
+		return
+	if _host:
+		_host_message(from, type, data)
+	elif from == str(_peers.get(1, "")):
+		_guest_message(type, data)
+
+func _host_message(from: String, type: String, data: Dictionary) -> void:
+	var id := int(_godot_ids.get(from, 0))
+	if type == "hi":
+		if id == 0:
+			id = peer_id_for(from)
+			if _refusing or _peers.has(id):
+				relay.send("no", {}, from) # closed to new players, or (vanishingly rare) a clashing id
+				return
+			_peers[id] = from
+			_godot_ids[from] = id
+			_heard[id] = clock.call()
+			peer_connected.emit(id)
+		relay.send("ok", {}, from)
+		return
+	if id == 0:
+		return
+	_heard[id] = clock.call()
+	if type == "p":
+		_read_batch(from, id, data)
+	elif type == "bye":
+		_drop(id)
+
+func _guest_message(type: String, data: Dictionary) -> void:
+	_heard[1] = clock.call()
+	match type:
+		"ok":
+			if _status == MultiplayerPeer.CONNECTION_CONNECTING:
+				_status = MultiplayerPeer.CONNECTION_CONNECTED
+				peer_connected.emit(1)
+		"no":
+			_end("The room is full.")
+		"bye":
+			_end("The host disconnected.")
+		"p":
+			if _status == MultiplayerPeer.CONNECTION_CONNECTED:
+				_read_batch(str(_peers[1]), 1, data)
+
+func _read_batch(from: String, sender: int, data: Dictionary) -> void:
+	var number := int(data.get("s", 0))
+	if number <= int(_last_batch.get(from, 0)):
+		return # a duplicate after the relay reconnected
+	_last_batch[from] = number
+	var bytes := Marshalls.base64_to_raw(str(data.get("b", "")))
+	var stream := StreamPeerBuffer.new()
+	stream.data_array = bytes
+	while stream.get_available_bytes() >= FRAME_HEADER:
+		var target := stream.get_32()
+		var channel := stream.get_u8()
+		var mode := stream.get_u8()
+		var part := stream.get_u8()
+		var length := stream.get_u32()
+		if length > stream.get_available_bytes():
+			return # a damaged batch: never read past its end
+		var payload: PackedByteArray = stream.get_data(length)[1]
+		if not _host and not _for_me(target):
+			continue
+		var whole: PackedByteArray = _parts.get(sender, PackedByteArray()) + payload
+		if part == PART_MORE:
+			_parts[sender] = whole
+			continue
+		_parts.erase(sender)
+		packets_in += 1
+		_inbox.append([sender, channel, mode, whole])
+
+func _for_me(target: int) -> bool:
+	return target == 0 or target == _id or (target < 0 and -target != _id)
+
+func _on_player_left(player: String) -> void:
+	if _host and _godot_ids.has(player):
+		_drop(int(_godot_ids[player]))
+	elif not _host and player == str(_peers.get(1, "")):
+		_end("The host disconnected.")
+
+func _on_host_changed(player: String) -> void:
+	# No host migration (F11 plan): the raid lives on the host, so a new host ends the room.
+	if not _host and player != str(_peers.get(1, "")):
+		_end("The host disconnected.")
+	elif _host and player != relay.my_id():
+		_end("The room moved to another player.")
+
+func _on_room_left() -> void:
+	_end("Left the room.")
+
+func _drop(id: int) -> void:
+	var from := str(_peers.get(id, ""))
+	_peers.erase(id)
+	_godot_ids.erase(from)
+	_heard.erase(id)
+	_parts.erase(id)
+	_last_batch.erase(from)
+	peer_disconnected.emit(id)
+
+func _end(reason: String) -> void:
+	if _status == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		return
+	end_reason = reason
+	var was_connected := _status == MultiplayerPeer.CONNECTION_CONNECTED
+	_status = MultiplayerPeer.CONNECTION_DISCONNECTED
+	if _host:
+		for id: int in _peers.keys():
+			_drop(id)
+	elif was_connected:
+		peer_disconnected.emit(1)
+	_release()
+
+func _release() -> void:
+	if relay == null:
+		return
+	relay.message.disconnect(_on_message)
+	relay.player_left.disconnect(_on_player_left)
+	relay.host_changed.disconnect(_on_host_changed)
+	relay.room_left.disconnect(_on_room_left)
+	relay.leave()
+	relay = null
+	_inbox.clear()
+	_out.clear()

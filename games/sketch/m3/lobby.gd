@@ -35,6 +35,8 @@ var stage := 0
 ## SS-F7c (owner #41): this solo raid is the practice cove (no monsters, no tide, nothing saved).
 var practice := false
 var message := ""
+## SS-F11a: the relay room's own id while in a web room, shown to share as-is (Gemini on #55).
+var room_code := ""
 var _authenticating: Dictionary = {}
 var _loading: Dictionary = {}
 var _deadline: int = 0
@@ -78,6 +80,31 @@ func host(port: int) -> void:
 	heroes = {1: SketchSettings.hero()}
 	state = State.WAITING
 	_set_message(SketchLang.t("Hosting on port %d.") % port)
+
+## SS-F11a (owner #4, #5): host a web room. SketchOnline already put the relay in the room as its host.
+func host_online(relay: SketchRelay) -> void:
+	if state != State.OFFLINE:
+		relay.leave()
+		return
+	_open_admission()
+	Net.start_relay(relay, true)
+	room_code = relay.room_id()
+	seats = {1: false}
+	heroes = {1: SketchSettings.hero()}
+	state = State.WAITING
+	_set_message("Share the room id with your friends.")
+
+## SS-F11a: join a web room as a guest; the same admission as an IP join follows.
+func join_online(relay: SketchRelay) -> void:
+	if state != State.OFFLINE:
+		relay.leave()
+		return
+	_open_admission()
+	room_code = relay.room_id()
+	state = State.CONNECTING
+	_renew_deadline()
+	_set_message("Connecting…")
+	Net.start_relay(relay, false)
 
 ## SS-M5: play alone with three bots. Same room states, deck, save and settlement as online play.
 func play_solo() -> void:
@@ -138,8 +165,14 @@ func _return_to_lobby(reason: String) -> void:
 	_loading.clear()
 	_deadline = 0
 	_close_admission()
+	room_code = ""
 	Net.close_session()
 	_set_message(reason)
+
+## SS-F11a: a line on the title while SketchOnline looks for a room (the title only).
+func title_note(value: String) -> void:
+	if state == State.OFFLINE:
+		_set_message(value)
 
 func _set_message(value: String) -> void:
 	message = value
@@ -153,6 +186,8 @@ func _process(delta: float) -> void:
 		if _heartbeat_time >= HEARTBEAT_SECONDS:
 			_heartbeat_time = 0.0
 			_heartbeat.rpc()
+			if not room_code.is_empty():
+				SketchOnline.keep_open(is_gathering() and seats.size() + _authenticating.size() < ROOM_SIZE)
 		if state == State.STARTING and Time.get_ticks_msec() >= _deadline:
 			_return_to_lobby("Round start timed out.")
 	elif Time.get_ticks_msec() >= _deadline:
@@ -197,11 +232,16 @@ func _authentication_failed(id: int) -> void:
 
 func _connection_failed() -> void:
 	if state == State.CONNECTING:
-		_return_to_lobby.call_deferred("Could not connect to that room.")
+		_return_to_lobby.call_deferred(_relay_reason("Could not connect to that room."))
 
 func _host_lost() -> void:
 	if not Net.is_host and state != State.OFFLINE:
-		_return_to_lobby.call_deferred("The host disconnected.")
+		_return_to_lobby.call_deferred(_relay_reason("The host disconnected."))
+
+## SS-F11a: a relay room says why it ended (full, host gone); ENet rooms keep the old line.
+func _relay_reason(fallback: String) -> String:
+	var reason := Net.relay_end_reason()
+	return reason if not reason.is_empty() else fallback
 
 func _peer_joined(id: int) -> void:
 	if Net.is_server_active() and _authenticating.erase(id):

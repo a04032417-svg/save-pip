@@ -37,6 +37,12 @@ var _practice: Button
 var _hero_note: Label
 var _left_gap: Control
 var _right_gap: Control
+## SS-F11a: web rooms on the Playgama relay.
+var _web_buttons: Array[Button] = []
+var _room_field: LineEdit
+var _code_row: HBoxContainer
+var _code_label: Label
+var _invite: Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -139,8 +145,10 @@ func _ready() -> void:
 			var settings := SketchSettingsPanel.new()
 			settings.name = "Settings"
 			add_child(settings)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if not OS.has_feature("web"):
-		_button(extras, "Play with friends", func(): _online.visible = not _online.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# SS-F11a (owner #4): the web build offers friends too, through the Playgama relay.
+	var friends := _button(extras, "Play with friends", func(): _online.visible = not _online.visible)
+	friends.name = "FriendsButton"
+	friends.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_how_to = Label.new()
 	_how_to.visible = false
 	_how_to.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -151,35 +159,24 @@ func _ready() -> void:
 	online.visible = false
 	_online = online
 	_connect_panel.add_child(online)
-	var host_row := HBoxContainer.new()
-	online.add_child(host_row)
-	_port = SpinBox.new()
-	_port.min_value = 1024
-	_port.max_value = 65535
-	_port.value = Net.DEFAULT_PORT
-	_port.prefix = "Port"
-	host_row.add_child(_port)
-	_button(host_row, "Host room", func(): Lobby.host(int(_port.value)))
-	_address = LineEdit.new()
-	_address.placeholder_text = "127.0.0.1:24567"
-	_address.text_submitted.connect(func(value): Lobby.join(value))
-	online.add_child(_address)
-	var address_row := HBoxContainer.new()
-	online.add_child(address_row)
-	_button(address_row, "Join", func(): Lobby.join(_address.text))
-	_button(address_row, "Save address", _save_address)
-	_button(address_row, "Remove saved", _remove_address)
-	_saved = ItemList.new()
-	_saved.custom_minimum_size.y = 90
-	_saved.item_selected.connect(func(index): _address.text = _saved.get_item_text(index))
-	online.add_child(_saved)
-	_save.load(SAVED_PATH)
-	for endpoint: String in _save.get_value("rooms", "addresses", PackedStringArray()):
-		_saved.add_item(endpoint)
+	if OS.has_feature("web"):
+		_build_web_online(online)
+	else:
+		_build_ip_online(online)
 
 	_roster = Label.new()
 	_roster.add_theme_font_size_override("font_size", 14)
 	column.add_child(_roster)
+	# SS-F11a: the room's own id, to copy and share as-is (Gemini on #55), and the portal's invite.
+	_code_row = HBoxContainer.new()
+	column.add_child(_code_row)
+	_code_label = Label.new()
+	_code_label.name = "RoomCode"
+	_code_row.add_child(_code_label)
+	_button(_code_row, "Copy room id", func():
+		DisplayServer.clipboard_set(Lobby.room_code)
+		_status.text = tr("Room id copied.")).name = "CopyRoomId"
+	_invite = _button(_code_row, "Invite friends", SketchOnline.invite)
 	_room_actions = HBoxContainer.new()
 	column.add_child(_room_actions)
 	_ready_button = _button(_room_actions, "Ready", func(): Lobby.set_ready(not Lobby.seats.get(Net.my_id(), false)))
@@ -228,6 +225,66 @@ func _ready() -> void:
 	column.add_child(_status)
 	Lobby.changed.connect(_refresh)
 	_refresh()
+
+## Desktop: ENet rooms by IP and port, with saved addresses.
+func _build_ip_online(online: VBoxContainer) -> void:
+	var host_row := HBoxContainer.new()
+	online.add_child(host_row)
+	_port = SpinBox.new()
+	_port.min_value = 1024
+	_port.max_value = 65535
+	_port.value = Net.DEFAULT_PORT
+	_port.prefix = "Port"
+	host_row.add_child(_port)
+	_button(host_row, "Host room", func(): Lobby.host(int(_port.value)))
+	_address = LineEdit.new()
+	_address.placeholder_text = "127.0.0.1:24567"
+	_address.text_submitted.connect(func(value): Lobby.join(value))
+	online.add_child(_address)
+	var address_row := HBoxContainer.new()
+	online.add_child(address_row)
+	_button(address_row, "Join", func(): Lobby.join(_address.text))
+	_button(address_row, "Save address", _save_address)
+	_button(address_row, "Remove saved", _remove_address)
+	_saved = ItemList.new()
+	_saved.custom_minimum_size.y = 90
+	_saved.item_selected.connect(func(index): _address.text = _saved.get_item_text(index))
+	online.add_child(_saved)
+	_save.load(SAVED_PATH)
+	for endpoint: String in _save.get_value("rooms", "addresses", PackedStringArray()):
+		_saved.add_item(endpoint)
+
+## SS-F11a (owner #4, #5): web rooms. Without the relay (anywhere but Playgama with the game's token)
+## the panel says so in one line and the web game stays solo.
+func _build_web_online(online: VBoxContainer) -> void:
+	if not SketchOnline.supported():
+		var note := Label.new()
+		note.name = "NoRelay"
+		note.text = "Playing with friends opens on Playgama. Here you raid with three bots."
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.add_theme_font_size_override("font_size", 13)
+		online.add_child(note)
+		return
+	var row := HBoxContainer.new()
+	online.add_child(row)
+	_web_buttons.append(_button(row, "Quick match", SketchOnline.quick_match))
+	_web_buttons.append(_button(row, "Make a room", SketchOnline.make_room))
+	var join_row := HBoxContainer.new()
+	online.add_child(join_row)
+	_room_field = LineEdit.new()
+	_room_field.name = "RoomField"
+	_room_field.placeholder_text = "Room id"
+	_room_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_room_field.text_submitted.connect(SketchOnline.join)
+	join_row.add_child(_room_field)
+	_web_buttons.append(_button(join_row, "Join room", func(): SketchOnline.join(_room_field.text)))
+	for button in _web_buttons:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_web_buttons[0].name = "QuickMatch"
+	_web_buttons[1].name = "MakeRoom"
+	_web_buttons[2].name = "JoinRoom"
+	# A friend's invite link opens the game straight into their room.
+	SketchOnline.join_from_invite.call_deferred()
 
 func _button(parent: Control, label: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -378,6 +435,11 @@ func _refresh() -> void:
 		button.text = label + (tr(" · built") if owned.has(row["id"]) else ("" if refusal.is_empty() else " · " + refusal))
 		button.disabled = (title and Lobby.local_save_loading) or not refusal.is_empty()
 	_leave.text = tr("Cancel") if Lobby.state == Lobby.State.CONNECTING else tr("Leave")
+	for button in _web_buttons:
+		button.disabled = SketchOnline.busy or Lobby.local_save_loading
+	_code_row.visible = not Lobby.room_code.is_empty() and not title
+	_code_label.text = tr("Room id: %s") % Lobby.room_code
+	_invite.visible = SketchOnline.can_invite()
 	var lines := PackedStringArray()
 	for id: int in Lobby.seats:
 		var name := tr("Host") if id == 1 else tr("Player %d") % (lines.size() + 1)
