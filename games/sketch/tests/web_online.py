@@ -9,7 +9,8 @@ Through the real title buttons, with at most two game tabs alive at once (softwa
 3. B's chalk line across the first gap is built by the host (A) and seen by B.
 4. The relay budget: at most 30 messages/s and 24 KB/s per player during the raid.
 5. B's tab vanishes without a word: A drops B within 10 s and the raid goes on.
-6. C tries A's room id mid-raid: the room is closed to it, with a plain reason.
+2b. C tries A's room id mid-raid: the room is closed to it, with a plain reason.
+4b. B's connection drops: Rejoin raid on B's title puts B back in its seat (SS-16b).
 """
 
 import functools
@@ -147,6 +148,14 @@ def verify(url, screenshot, chromium):
                 for name, page in [("A", a), ("B", b)]:
                     st = state(page)
                     print(f"[WEB_ONLINE] perf {name}: fps {st['fps']} process {st['process_ms']:.0f} ms physics {st['physics_ms']:.0f} ms out {st.get('packets_out')} in {st.get('packets_in')} objects {st['objects']}", flush=True)
+            # 2b. Mid-raid, with no seat kept, the room is closed: a late friend is turned away with a reason.
+            c = open_tab("C")
+            wait_for(c, "sketchOnlineTest.ready && sketchOnlineTest.FriendsButton", timeout=180_000)
+            type_room(c, room)
+            wait_for(c, "sketchOnlineTest.message == 'That raid has already started. Try again between raids.'", timeout=20_000)
+            assert state(c)["state"] == "OFFLINE"
+            c.close()
+
             # 3. The friend's line across the first gap is built by the host and seen by both.
             a.evaluate("window.sketchOnlineCmd = 'gather'")
             time.sleep(1.5)
@@ -162,6 +171,20 @@ def verify(url, screenshot, chromium):
                 assert messages <= MAX_MESSAGES, f"{name} sent {messages:.1f} messages/s"
                 assert payload <= MAX_BYTES, f"{name} sent {payload:.0f} bytes/s"
 
+            # 4b. SS-16b: the friend's connection drops (the tab stays): back on the title with Rejoin raid;
+            # the host keeps the seat and reopens the room; Rejoin puts the friend back with the same hero.
+            hero = state(b)["hero"]
+            b.evaluate("window.fakeRelayUnclean = true")
+            wait_for(b, "sketchOnlineTest.state == 'OFFLINE' && sketchOnlineTest.can_rejoin && sketchOnlineTest.RejoinButton", timeout=20_000)
+            wait_for(a, "sketchOnlineTest.seats == 1", timeout=15_000)
+            b.evaluate("window.fakeRelayUnclean = false")
+            time.sleep(1.0)
+            click(b, "RejoinButton")
+            wait_for(b, "sketchOnlineTest.state == 'PLAYING' && sketchOnlineTest.bridges !== undefined", timeout=60_000)
+            wait_for(a, "sketchOnlineTest.seats == 2", timeout=15_000)
+            assert state(b)["hero"] == hero, (state(b)["hero"], hero)
+            print(f"[WEB_ONLINE] friend rejoined the running raid with hero {hero}", flush=True)
+
             # 5. A tab that vanishes without leaving: dropped within 10 s, the raid goes on.
             b.evaluate("window.fakeRelayUnclean = true")
             b.close()
@@ -172,13 +195,7 @@ def verify(url, screenshot, chromium):
             assert waited <= 10.5, f"the silent friend was dropped after {waited:.1f} s"
             assert state(a)["state"] == "PLAYING"
 
-            # 6. Mid-raid the room is closed: a late friend is turned away with a reason.
-            c = open_tab("C")
-            wait_for(c, "sketchOnlineTest.ready && sketchOnlineTest.FriendsButton", timeout=180_000)
-            type_room(c, room)
-            wait_for(c, "sketchOnlineTest.message == 'That raid has already started. Try again between raids.'", timeout=20_000)
-            assert state(c)["state"] == "OFFLINE"
-            c.screenshot(path=screenshot)
+            a.screenshot(path=screenshot)
         except Exception:
             for name, page in pages.items():
                 if not page.is_closed():

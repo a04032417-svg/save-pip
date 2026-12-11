@@ -29,6 +29,8 @@ func _process(_delta: float) -> void:
 		"id": Net.my_id(),
 		"host": Net.is_host,
 		"fps": Engine.get_frames_per_second(),
+		"hero": int(Lobby.heroes.get(Net.my_id(), -1)),
+		"can_rejoin": Lobby.can_rejoin(),
 	}
 	var peer := multiplayer.multiplayer_peer as SketchBridgePeer
 	if peer != null:
@@ -42,7 +44,7 @@ func _process(_delta: float) -> void:
 	data["objects"] = Performance.get_monitor(Performance.OBJECT_COUNT)
 	var menu: Control = entry.menu
 	if menu != null:
-		for name in ["FriendsButton", "QuickMatch", "MakeRoom", "JoinRoom", "RoomField", "RoomCode", "NoRelay"]:
+		for name in ["FriendsButton", "QuickMatch", "MakeRoom", "JoinRoom", "RoomField", "RoomCode", "NoRelay", "RejoinButton"]:
 			var node := menu.find_child(name, true, false) as Control
 			if node != null and node.is_visible_in_tree():
 				data[name] = _center(node)

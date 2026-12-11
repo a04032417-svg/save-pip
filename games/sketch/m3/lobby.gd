@@ -114,6 +114,7 @@ func join_online(relay: SketchRelay) -> void:
 		return
 	_open_admission()
 	room_code = relay.room_id()
+	_last_endpoint = "room:" + room_code # SS-16b: a lost web raid is rejoined by its room id
 	state = State.CONNECTING
 	_renew_deadline()
 	_set_message("Connecting…")
@@ -172,7 +173,18 @@ func rejoin() -> void:
 	if can_rejoin():
 		var endpoint := rejoin_endpoint
 		rejoin_endpoint = ""
-		join(endpoint)
+		if endpoint.begins_with("room:"):
+			SketchOnline.join(endpoint.trim_prefix("room:")) # SS-16b: the web room, by its id
+		else:
+			join(endpoint)
+
+## SS-16b: a seat kept for a dropped player keeps the web room joinable by id (quick match may land a
+## stranger meanwhile; the admission turns them away).
+func _has_kept_seats() -> bool:
+	for kept: Dictionary in _kept_seats.values():
+		if Time.get_ticks_msec() < int(kept.get("until", 0)):
+			return true
+	return false
 
 ## A random 128-bit token kept on this device; only ever sent to a host in the admission exchange.
 static func player_token() -> String:
@@ -229,7 +241,7 @@ func _process(delta: float) -> void:
 			_heartbeat_time = 0.0
 			_heartbeat.rpc()
 			if not room_code.is_empty():
-				SketchOnline.keep_open(is_gathering() and seats.size() + _authenticating.size() < ROOM_SIZE)
+				SketchOnline.keep_open((is_gathering() or _has_kept_seats()) and seats.size() + _authenticating.size() < ROOM_SIZE)
 		if state == State.STARTING and Time.get_ticks_msec() >= _deadline:
 			_return_to_lobby("Round start timed out.")
 	elif Time.get_ticks_msec() >= _deadline:
