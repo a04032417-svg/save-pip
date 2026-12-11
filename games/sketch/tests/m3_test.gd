@@ -370,6 +370,11 @@ func _hub_host() -> void:
 	var reloaded := SketchSave.new(entry.airship.path)
 	reloaded.load_save()
 	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orphans_before
+	# SS-F12 (Gemini on #42): the upgrade bought between raids is reported once, by its fixed id.
+	var bought: Array = get_node("/root/Portal").tracked.filter(func(t): return t["event"] == "upgrade_bought")
+	if bought.size() != 1 or bought[0]["data"]["id"] != "extra_bridge":
+		_finish(false, "analytics upgrade_bought: %s" % [bought])
+		return
 	_finish(int(reloaded.data["salvage"]) == 35 and reloaded.data["upgrades"] == ["extra_bridge"] and int(reloaded.data["trophies"]["Sun Coin"]) == 1 and orphans <= 0,
 		"two raids, one upgrade, Ram Ridge, salvage %s on disk, orphan delta %d" % [reloaded.data["salvage"], orphans])
 
@@ -765,6 +770,15 @@ func _solo() -> void:
 	if portal_log.count("gameplay_started") < 3 or portal_log.count("gameplay_started") != portal_log.count("gameplay_stopped"):
 		_finish(false, "portal raid starts/stops do not pair up: %s" % [portal_log])
 		return
+	# SS-F12 (owner #13): anonymous analytics for each raid, numbers and fixed names only.
+	var tracked: Array = get_node("/root/Portal").tracked
+	var events: Array = tracked.map(func(t): return t["event"])
+	var ends: Array = tracked.filter(func(t): return t["event"] == "raid_end")
+	var clean := ends.all(func(t): return ["cleared", "short", "flooded"].has(t["data"]["result"]) \
+		and t["data"]["stage"] is int and t["data"]["treasures"] is int and t["data"]["gadgets"] is Dictionary)
+	if not events.has("raid_start") or ends.size() < 3 or not clean:
+		_finish(false, "analytics: %s" % [tracked])
+		return
 	# A portal pause (ad) and the player's pause menu combine: the raid runs only when both resumed.
 	var portal := get_node("/root/Portal")
 	var states := []
@@ -803,5 +817,12 @@ func _solo() -> void:
 	plank.pressed.emit()
 	var bought: bool = entry.airship.data["upgrades"].has("extra_bridge") \
 		and int(entry.airship.data["salvage"]) == salvage - 20 and plank.disabled
+	# SS-F12 (Codex P2 on #42): a purchase on the title (this device's own save) is reported once.
+	await _until(func(): return Lobby.local_airship.get("upgrades", []).has("extra_bridge"), 3.0)
+	await get_tree().process_frame
+	var title_bought: Array = get_node("/root/Portal").tracked.filter(func(t): return t["event"] == "upgrade_bought")
+	if title_bought.size() != 1 or title_bought[0]["data"]["id"] != "extra_bridge":
+		_finish(false, "analytics for a title purchase: %s" % [title_bought])
+		return
 	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought,
 		"solo: raid, settle, airship, raid again, buy an upgrade on the title")
