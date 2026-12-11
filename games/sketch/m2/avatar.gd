@@ -18,7 +18,7 @@ const STRIDES: Array[String] = [
 	"res://art/gemini/ranger/ranger_stride.png",
 	"res://art/gemini/smith/smith_stride.png",
 ]
-const HEIGHT := 2.15 # metres covered by one 320 px frame (the figure fills ~90% of it)
+const HEIGHT := 2.45 # metres covered by one 320 px frame (~90% figure); SS-N18: was 2.15, too small from above
 const SHADOW_TINT := Color(0.05, 0.07, 0.16, 0.5)
 
 static var _frames := {} # atlas path -> Array[ImageTexture], shared by every hero

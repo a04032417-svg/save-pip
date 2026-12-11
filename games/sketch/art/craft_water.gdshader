@@ -17,8 +17,11 @@ void vertex() {
 void fragment() {
 	vec2 p = world_pos.xz / tile;
 	vec3 sea = texture(ocean, p + vec2(TIME * 0.012, TIME * 0.006)).rgb;
-	vec3 slow = texture(ocean, p * 0.53 - vec2(TIME * 0.007, -TIME * 0.004)).rgb;
-	vec3 col = mix(sea, slow, 0.35);
+	// SS-N26 (owner's negatives #26, Gemini): the second layer is turned ~37 degrees at an uneven scale and
+	// blended half and half, so the tile grid no longer lines up into a visible repeat.
+	mat2 turn = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
+	vec3 slow = texture(ocean, turn * p * 0.37 - vec2(TIME * 0.007, -TIME * 0.004)).rgb;
+	vec3 col = mix(sea, slow, 0.5);
 	vec2 suv = (world_pos.xz - shore_bounds.xy) / shore_bounds.zw;
 	float d = 1.0;
 	if (suv.x > 0.0 && suv.y > 0.0 && suv.x < 1.0 && suv.y < 1.0) {

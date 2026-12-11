@@ -36,6 +36,7 @@ var _home := Vector3.ZERO
 var _sprite: Sprite3D
 var _ring: MeshInstance3D
 var _announced := false # this raid's first warning was shown on the HUD
+var _heard := -1 # the state whose sound already played (on every peer; Gemini critic on #63)
 
 func setup(a: Vector3, b: Vector3) -> void:
 	gap_a = a
@@ -97,6 +98,12 @@ func _process(_delta: float) -> void:
 	if state != State.WARN:
 		_sprite.position.x = 0.0
 	SketchCraft.show_frame(_sprite, frame)
+	if state != _heard:
+		if state == State.WARN:
+			SketchSound.play("horn", -8.0, 1.6)
+		elif state == State.CHEER:
+			SketchSound.play("hit", -4.0, 1.3)
+		_heard = state
 	_ring.visible = state == State.WARN
 	if _ring.visible and not _announced:
 		_announced = true
@@ -129,7 +136,6 @@ func step(delta: float) -> void:
 				return
 			state = State.WARN
 			timer = WARN_SECONDS
-			SketchSound.play("horn", -8.0, 1.6)
 		State.WARN:
 			if not is_instance_valid(target) or target.is_queued_for_deletion():
 				_back_to_wait(SNIP_EVERY)
@@ -147,7 +153,6 @@ func step(delta: float) -> void:
 				snips += 1
 				state = State.CHEER
 				timer = CHEER_SECONDS
-				SketchSound.play("hit", -4.0, 1.3)
 		State.DUCK:
 			global_position = global_position.move_toward(_home, 3.0 * delta)
 			if timer <= 0.0:

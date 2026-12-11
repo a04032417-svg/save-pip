@@ -135,6 +135,10 @@ static func star_reason(index: int, extracted: int, seconds_left: float, tide: f
 			return SketchLang.t("third star: all three treasures with %d%% of the tide left") % int(FAST_SHARE * 100)
 	return SketchLang.t("perfect run")
 
+## SS-N7 (owner's negatives #7): the star rules, shown before the raid.
+static func star_rules_text() -> String:
+	return SketchLang.t("2 stars: fast (%d%% of the tide left) or one treasure beyond the goal · 3 stars: all 3 treasures, fast") % int(FAST_SHARE * 100)
+
 static func star_text(count_stars: int) -> String:
 	return SketchLang.t("%d/3 stars") % count_stars
 

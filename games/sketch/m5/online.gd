@@ -9,7 +9,7 @@ const WAIT_SECONDS := 15.0
 const ERRORS := {
 	"MULTIPLAYER_ROOM_NOT_FOUND": "No room with that id. Check it with your friend.",
 	"MULTIPLAYER_ROOM_FULL": "That room is full.",
-	"MULTIPLAYER_ROOM_CLOSED": "That raid has already started. Try again between raids.",
+	"MULTIPLAYER_ROOM_CLOSED": "That crew is mid-raid. Quick match finds an open crew, or try this code again in a few minutes.",
 	"MULTIPLAYER_ALREADY_IN_ROOM": "Still leaving the last room. Try again in a moment.",
 }
 
