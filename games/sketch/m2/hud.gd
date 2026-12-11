@@ -22,21 +22,25 @@ func _ready() -> void:
 	title_font.base_font = ThemeDB.fallback_font
 	title_font.variation_embolden = 1.0
 	title_font.variation_transform = Transform2D(Vector2(0.96, 0), Vector2(-0.16, 1), Vector2.ZERO)
-	var crest := _label("✦  SUNBREAK COVE", 25, INK, true)
-	var title := _badge(crest, GOLD, Vector2(26, 25), Vector2(286, 45))
+	# SS-M5.3: the crest names the island actually raided (and no glyph the web font lacks).
+	var island_name := String(SketchIslands.resolve(Lobby.island)["name"]).to_upper() if Net.lobby_enabled else "SUNBREAK COVE"
+	var crest := _label(island_name, 25, INK, true)
+	var title := _badge(crest, GOLD, Vector2(26, 25), Vector2(maxf(286.0, 40.0 + island_name.length() * 17.0), 45))
 	title.rotation = -0.025
 
-	objective = _label("", 18, CREAM)
+	objective = _label("", 20, CREAM)
 	_panel(Vector2(26, 79), objective)
 	timer = _label("", 28, INK, true)
 	clock = _badge(timer, SEAFOAM, Vector2.ZERO, Vector2(175, 51))
 	clock.rotation = 0.026
 
-	var controls := "WASD  Move     RMB drag / Q R  Camera     Wheel  Zoom     E  Interact     LMB  Chalk     F  Decoy"
-	if Net.lobby_enabled:
-		controls += "     Oval  Slick     V  Spring"
-	var hint := _label(controls, 14, CREAM)
-	keys = _panel(Vector2.ZERO, hint)
+	# SS-F4a (owner #33, #25): five essentials as key caps, named for this player's keyboard; the rest
+	# (zoom, decoy, slick, spring) lives in How to play.
+	_key_row = HBoxContainer.new()
+	_key_row.add_theme_constant_override("separation", 14)
+	_key_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fill_keys()
+	keys = _panel(Vector2.ZERO, _key_row)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 
@@ -76,10 +80,21 @@ func _process(_delta: float) -> void:
 	timer.text = "TIDE   %d:%02d" % [seconds / 60, seconds % 60]
 	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else "Carry treasure to Tidebreak Dock"
 	var player := round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
+	# SS-F1 (Codex #20): at the dock the stage goal stays on screen, with what is already aboard.
+	var goal := int(SketchStages.row(Lobby.stage)["goal"]) if Net.lobby_enabled else 1
+	var aboard := round._boarded_cargo().size() if round.raft_drawn else 0
 	if player != null and player.global_position.x > 27:
-		objective.text = "Chalk a closed loop in the shallows" if not round.raft_drawn else "Board with your loot"
+		objective.text = ("Chalk a closed loop in the shallows   ·   goal: %d treasure" % goal) if not round.raft_drawn \
+			else ("Board with your loot   ·   on the raft: %d / %d" % [aboard, goal])
+	if round.waiting_for > 0 and round.phase == SketchRound.Phase.SCAVENGE and aboard > 0:
+		objective.text = "Waiting for %d crew with treasure (%d s)   ·   on the raft: %d / %d" % [round.waiting_for,
+			ceili(SketchRound.CREW_WAIT_SECONDS - round.crew_wait), aboard, goal]
 	if round.phase == SketchRound.Phase.BOARDING:
-		objective.text = "Raft departs in %d" % ceili(round.boarding_left)
+		objective.text = "Raft departs in %d   ·   on the raft: %d / %d" % [ceili(round.boarding_left), aboard, goal]
+	# SS-F1: the last minute of tide is shown, not only heard (players who muted the game see it too).
+	var urgent := round.seconds_left <= 60.0 and round.phase < SketchRound.Phase.ESCAPED
+	timer.add_theme_color_override("font_color", Color("#b3261e") if urgent and int(round.seconds_left * 2.0) % 2 == 0 else INK)
+	clock.scale = Vector2.ONE * (1.08 if urgent else 1.0)
 
 	var cam := get_viewport().get_camera_3d()
 	var projected := PackedVector2Array()
@@ -127,8 +142,53 @@ func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 func _layout() -> void:
 	var size := get_viewport().get_visible_rect().size
 	clock.position = Vector2(size.x - 204, 29)
-	keys.position = Vector2(26, size.y - 57)
-	keys.visible = size.x >= 640.0
+	# Centred along the bottom; on narrow embeds (from 360 px wide) it scales down instead of hiding.
+	keys.reset_size()
+	var fit := clampf((size.x - 24.0) / maxf(keys.size.x, 1.0), 0.62, 1.0)
+	keys.scale = Vector2.ONE * fit
+	keys.position = Vector2((size.x - keys.size.x * fit) * 0.5, size.y - (keys.size.y + 14.0) * fit)
+
+var _key_row: HBoxContainer
+
+func _fill_keys() -> void:
+	for child in _key_row.get_children():
+		_key_row.remove_child(child) # out of the row now, so the new size is measured right away
+		child.queue_free()
+	var essentials := [[SketchKeys.move_label(), "Move"], ["RMB", "Orbit"], [SketchKeys.label("draw_bridge"), "Draw"],
+		[SketchKeys.label("interact"), "Grab"]]
+	if InputMap.has_action("ping"):
+		essentials.append([SketchKeys.label("ping"), "Ping"])
+	for pair: Array in essentials:
+		_key_row.add_child(_key_cap(str(pair[0]), str(pair[1])))
+
+## On the web the layout is learned from real presses: an AZERTY player's first Z shows "ZQSD" here.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and SketchKeys.learn(event as InputEventKey) and _key_row != null:
+		_fill_keys()
+		_layout.call_deferred()
+
+## A small framed key ("[E]") followed by its one-word action ("Grab").
+func _key_cap(key: String, action: String) -> Control:
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 6)
+	pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#fff3d6")
+	style.border_color = Color("#2a1d14")
+	style.set_border_width_all(2)
+	style.border_width_bottom = 4
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 7
+	style.content_margin_right = 7
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	cap.add_theme_stylebox_override("panel", style)
+	cap.add_child(_label(key, 15, INK, true))
+	pair.add_child(cap)
+	pair.add_child(_label(action, 16, CREAM))
+	return pair
 
 func _label(caption: String, points: int, color: Color, display: bool = false) -> Label:
 	var label := Label.new()

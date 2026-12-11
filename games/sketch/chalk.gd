@@ -55,6 +55,12 @@ var lantern_lifetime := ChalkLantern.LIFETIME
 var hook_cooldown := HOOK_COOLDOWN
 var island_round: Node3D
 var raft_stroke := PackedVector3Array()
+## SS-F1b: why the last stroke built nothing (host side, for the drawer) and the note on screen.
+const NOTE_SECONDS := 1.8
+var last_refusal := ""
+var last_note := ""
+var _note_time := 0.0
+var _note_label: Label
 
 func setup(p_level: CanyonLevel) -> void:
 	level_ref = p_level
@@ -118,6 +124,11 @@ func _custom_spawn(data: Variant) -> Node:
 func _process(delta: float) -> void:
 	for k in cooldowns.keys():
 		cooldowns[k] = maxf(0.0, float(cooldowns[k]) - delta)
+	if _note_time > 0.0:
+		_note_time -= delta
+		if _note_label != null:
+			_note_label.modulate.a = clampf(_note_time / 0.5, 0.0, 1.0)
+			_note_label.visible = _note_time > 0.0
 
 	if Net.is_test_mode or Net.island_test or not Net.shot_path.is_empty():
 		return
@@ -145,7 +156,12 @@ func _process(delta: float) -> void:
 		var released := Input.is_action_just_released("draw_bridge")
 		_sample_raft_point(_dock_water_cursor(), released)
 		if released:
-			island_round.request_raft(raft_stroke)
+			# The host checks the outline on its reference height; only x/z come from the live water
+			# (the drawn loop keeps the live height so it stays under the cursor, Codex P2 on #36).
+			var outline := PackedVector3Array()
+			for point in raft_stroke:
+				outline.append(Vector3(point.x, -1.1, point.z))
+			island_round.request_raft(outline)
 			raft_stroke.clear()
 
 	if is_dragging_bridge:
@@ -160,6 +176,13 @@ func _process(delta: float) -> void:
 				var guess := preview_stroke(simple, _drawer_position(Net.my_id()), Time.get_ticks_msec())
 				if guess != "" and guess != "cooling":
 					_local_sent[guess] = Time.get_ticks_msec()
+				elif guess == "cooling":
+					show_note("Recharging...")
+				else:
+					# Rejected on this screen already (Codex P2 on #39): say why right away.
+					var why := stroke_note(classify_stroke(simple, _drawer_position(Net.my_id())))
+					if not why.is_empty():
+						show_note(why)
 				request_stroke(simple)
 			chalk_stroke.clear()
 			reset_preview()
@@ -228,6 +251,14 @@ func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
 	_preview_dirty = false
 	return preview_kind
 
+## SS-F1 (Codex #14): every gadget the host can build has a cooldown here, so lantern, hook, slick
+## and spring strokes get the same live recognition and "recharging" feedback as the others.
+func cooldown_for(kind: String) -> float:
+	var cooldowns := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN,
+		"ramp": RAMP_COOLDOWN, "slick": GROUND_GADGET_COOLDOWN, "spring": GROUND_GADGET_COOLDOWN,
+		"lantern": LANTERN_COOLDOWN, "hook": hook_cooldown}
+	return float(cooldowns.get(kind, 0.0))
+
 ## Client-side guess of what the host will build, using the same rules on the local copy of the level.
 ## Returns a gadget kind, "cooling" if this client asked for that kind too recently, or "" if invalid.
 func preview_stroke(points: PackedVector3Array, drawer: Vector3, now_msec: int) -> String:
@@ -235,7 +266,7 @@ func preview_stroke(points: PackedVector3Array, drawer: Vector3, now_msec: int) 
 	var kind: String = result.kind
 	if kind == "":
 		return ""
-	var cooldown := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN, "ramp": RAMP_COOLDOWN}[kind] as float
+	var cooldown := cooldown_for(kind)
 	if _local_sent.has(kind) and now_msec - int(_local_sent[kind]) < int(cooldown * 1000.0):
 		return "cooling"
 	return kind
@@ -295,7 +326,12 @@ func _dock_water_cursor() -> Vector3:
 	var local_player := island_round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	if local_player == null or local_player.global_position.distance_to(SketchIsland.DOCK_CENTER) > 8.0:
 		return Vector3.INF
-	var hit: Variant = Plane(Vector3.UP, -1.1).intersects_ray(cam.project_ray_origin(cursor), cam.project_ray_normal(cursor))
+	# SS-F1 (Codex #8): the water (and the raft guide) rise with the tide, so the loop is traced on the
+	# water as it is now, not on its starting height.
+	var water_y := -1.1
+	if island_round.island != null and island_round.island.ocean != null:
+		water_y = island_round.island.ocean.global_position.y + 0.12
+	var hit: Variant = Plane(Vector3.UP, water_y).intersects_ray(cam.project_ray_origin(cursor), cam.project_ray_normal(cursor))
 	if hit == null or absf(hit.x - SketchIsland.RAFT_CENTER.x) > 3.1 or absf(hit.z) > 2.6:
 		return Vector3.INF
 	return hit
@@ -397,6 +433,7 @@ func _ledge_rim(low: Vector3, high: Vector3) -> Vector3:
 func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dictionary:
 	if not Net.is_server_active():
 		return {"kind": "", "reason": "host required", "spawned": false}
+	last_refusal = ""
 	var result := classify_stroke(points, _drawer_position(peer_id))
 	var spawned := false
 	match result.kind:
@@ -420,7 +457,96 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		"hook":
 			spawned = _fire_hook(peer_id, result.anchor)
 	result["spawned"] = spawned
+	# Shape and reach rejections are already explained on the drawer's own screen at release; the host
+	# only reports what the drawer cannot know (a cap it cannot clear, a cooldown it did not see).
+	if not spawned and str(result.get("kind", "")) != "":
+		var note := stroke_note(result, last_refusal)
+		if not note.is_empty():
+			if peer_id == Net.my_id():
+				show_note(note)
+			elif peer_id > 1:
+				_rpc_stroke_note.rpc_id(peer_id, note)
+	last_refusal = ""
 	return result
+
+## SS-F1b (Codex #48): a short, player-facing reason for a stroke that built nothing.
+static func stroke_note(result: Dictionary, refusal: String = "") -> String:
+	if not refusal.is_empty():
+		return "Can't remove it: " + refusal
+	var reason := str(result.get("reason", ""))
+	if str(result.get("kind", "")) != "":
+		return "Recharging..." if reason.is_empty() else ""
+	if reason.is_empty() or reason == "host required":
+		return ""
+	return {
+		"invalid points": "Draw a longer stroke",
+		"stroke out of reach": "Too far away: draw closer to you",
+		"ramp is too steep to walk": "Too steep for a ramp",
+		"gadget needs level ground": "Needs level ground",
+		"loop is not round enough": "Make the loop rounder",
+		"loop does not go around once": "Go around once, then close the loop",
+		"loop size is between a lantern and a shield": "Draw a smaller loop (lantern) or a bigger one (shield)",
+		"loop size out of range": "That loop is too small or too big",
+		"loop needs ground": "Draw the loop on the ground",
+		"tap needs ground": "Tap on the ground",
+		"both ends need ground": "Start and end the bridge on solid ground",
+		"bridge ends are uneven": "The two ends must be at about the same height",
+		"bridge span out of range": "Too short or too long for a bridge",
+		"line needs a gap below or a ledge to climb": "Draw across a gap, or up to a ledge",
+		"hook anchor out of reach": "Draw the hook to a ring you can reach",
+		"hook needs ground to start from": "Start the hook from the ground",
+		"stroke has no ground extent": "Draw on the ground",
+		"stroke is neither straight nor closed": "Draw a straight line or a closed loop",
+	}.get(reason, "Not a gadget: try a line across a gap or a loop")
+
+@rpc("authority", "reliable")
+func _rpc_stroke_note(note: String) -> void:
+	show_note(note)
+
+## Shown next to the pointer for a moment.
+func show_note(note: String) -> void:
+	last_note = note
+	_note_time = NOTE_SECONDS
+	if _note_label == null and is_inside_tree():
+		var layer := CanvasLayer.new()
+		layer.name = "StrokeNote"
+		layer.layer = 6
+		add_child(layer)
+		_note_label = Label.new()
+		_note_label.add_theme_font_size_override("font_size", 17)
+		_note_label.add_theme_constant_override("outline_size", 7)
+		_note_label.add_theme_color_override("font_outline_color", Color(0.12, 0.06, 0.05))
+		_note_label.add_theme_color_override("font_color", Color("#ffb4a8"))
+		layer.add_child(_note_label)
+	if _note_label != null:
+		_note_label.text = note
+		_note_label.position = get_viewport().get_mouse_position() + Vector2(18, 4)
+		_note_label.modulate.a = 1.0
+		_note_label.visible = true
+
+## SS-F1b: is a player standing on (or crossing) this bridge / ramp right now?
+func _someone_on_bridge(bridge: ChalkBridge) -> bool:
+	return _someone_on_segment(bridge.start_point, bridge.end_point)
+
+func _someone_on_ramp(ramp: ChalkRamp) -> bool:
+	return _someone_on_segment(ramp.low, ramp.high)
+
+func _someone_on_segment(a: Vector3, b: Vector3) -> bool:
+	if players_root == null:
+		return false
+	var flat_a := Vector2(a.x, a.z)
+	var flat_b := Vector2(b.x, b.z)
+	for child in players_root.get_children():
+		var p := child as Node3D
+		if p == null:
+			continue
+		var at := Vector2(p.global_position.x, p.global_position.z)
+		var closest := Geometry2D.get_closest_point_to_segment(at, flat_a, flat_b)
+		var y_floor := minf(a.y, b.y) - 0.6
+		var y_top := maxf(a.y, b.y) + 2.2
+		if at.distance_to(closest) <= 1.2 and p.global_position.y > y_floor and p.global_position.y < y_top:
+			return true
+	return false
 
 ## The hook anchor whose base is within reach of the point, if any.
 func anchor_near(point: Vector3) -> HookAnchor:
@@ -482,7 +608,17 @@ func _spawn_capped(peer_id: int, kind: String, cooldown: float, existing: Array,
 	if float(cooldowns.get(cd_key, 0.0)) > 0.0:
 		return false
 	if existing.size() >= cap:
-		existing[0].queue_free()
+		var oldest: Node3D = existing[0]
+		if kind == "ramp":
+			oldest = null
+			for ramp: ChalkRamp in existing:
+				if not _someone_on_ramp(ramp):
+					oldest = ramp
+					break
+			if oldest == null:
+				last_refusal = "someone is on every ramp"
+				return false
+		oldest.queue_free()
 	cooldowns[cd_key] = cooldown
 	data["kind"] = kind
 	data["name"] = "%s_%d_%d" % [kind.capitalize(), peer_id, Time.get_ticks_usec()]
@@ -520,7 +656,17 @@ func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vecto
 
 	var existing: Array[ChalkBridge] = get_bridges()
 	if existing.size() >= max_bridges:
-		existing[0].queue_free()
+		# SS-F1b (Codex #47): the oldest bridge nobody is crossing makes room; if every bridge is in
+		# use the new one is refused instead of dropping a crewmate (maybe carrying treasure).
+		var free_one: ChalkBridge = null
+		for bridge in existing:
+			if not _someone_on_bridge(bridge):
+				free_one = bridge
+				break
+		if free_one == null:
+			last_refusal = "someone is on every bridge"
+			return false
+		free_one.queue_free()
 
 	cooldowns[cd_key] = BRIDGE_COOLDOWN
 	var bridge_name: String = "Bridge_%d" % (existing.size() + 1)

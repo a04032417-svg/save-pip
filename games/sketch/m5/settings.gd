@@ -6,15 +6,21 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const HEROES := ["Knight", "Mage", "Rogue", "Barbarian"] # the order of SketchAvatar.MODELS
 
-const HOW_TO := ("Move: W A S D   ·   Jump: Space   ·   Pick up / use: E\n"
-	+ "Camera: hold the right mouse button and drag (or Q / R)   ·   Zoom: mouse wheel\n"
-	+ "Chalk: hold the left mouse button and draw.\n"
-	+ "  A line across a gap = bridge.   A ring around you = shield.\n"
-	+ "  A loop on the water by the dock = raft. Step onto it with treasure and it sails.\n"
-	+ "  More treasure? Press E on the raft to set a chest down, fetch the next, then step aboard.\n"
-	+ "Decoy: F (at the mouse pointer)   ·   Spring: V   ·   Oval on the ground = slippery patch\n"
-	+ "Pause: Esc or P\n"
-	+ "Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.")
+## SS-F4a (owner #25): every key named for this player's keyboard (Z Q S D on AZERTY, and so on).
+static var HOW_TO := _how_to()
+
+static func _how_to() -> String:
+	var k := func(action: String) -> String: return SketchKeys.label(action)
+	return ("Move: %s   ·   Jump: %s   ·   Pick up / use: %s\n" % [SketchKeys.move_label(), k.call("jump"), k.call("interact")]
+		+ "Camera: hold the right mouse button and drag (or %s / %s)   ·   Zoom: mouse wheel\n" % [k.call("camera_left"), k.call("camera_right")]
+		+ "Chalk: hold the left mouse button and draw.\n"
+		+ "  A line across a gap = bridge.   A ring around you = shield.\n"
+		+ "  A loop on the water by the dock = raft. Step onto it with treasure and it sails.\n"
+		+ "  More treasure? Press %s on the raft to set a chest down, fetch the next, then step aboard.\n" % k.call("interact")
+		+ "Decoy: %s (at the mouse pointer)   ·   Spring: V   ·   Oval on the ground = slippery patch\n" % k.call("deploy_decoy")
+		+ ("Ping: %s or the middle mouse button   ·   " % k.call("ping") if InputMap.has_action("ping") else "")
+		+ "Pause: Esc or P\n"
+		+ "Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.")
 
 static var _cfg: ConfigFile
 

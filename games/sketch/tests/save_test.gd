@@ -12,6 +12,7 @@ func _ready() -> void:
 	_settle_twice()
 	_interrupted_write()
 	_damaged_main_file()
+	_web_backup_failure()
 	_migrate_v0()
 	_future_schema()
 	_snapshot_hides_bookkeeping()
@@ -20,6 +21,11 @@ func _ready() -> void:
 	_islands()
 	_wardrobe()
 	_stage_stars()
+	_key_names()
+	_clarity()
+	_simultaneous_stores()
+	await _journal_restart()
+	_stage_times()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -95,6 +101,44 @@ func _damaged_main_file() -> void:
 	var third := SketchSave.new(s.path)
 	_check(third.load_save() and int(third.data["salvage"]) == 12 and third.load_note.is_empty(), "the next restart loads the new main file")
 
+## SS-M5.4 (Codex release blocker): on the web the main file is truncated in place, so it may only be
+## overwritten after its backup copy succeeded and reads back as a save.
+func _web_backup_failure() -> void:
+	var s := _store("webbak")
+	s.force_direct = true
+	s.load_save()
+	_check(s.settle(SketchSave.new_round_id(), 9, {"pearl": 1}), "web path: first settle writes the main file")
+	var before := FileAccess.get_file_as_string(s.path)
+	var bak_abs := ProjectSettings.globalize_path(s.path + ".bak")
+	DirAccess.remove_absolute(bak_abs)
+	DirAccess.make_dir_absolute(bak_abs) # the backup cannot be written: its path is taken by a folder
+	var rid := SketchSave.new_round_id()
+	_check(not s.settle(rid, 50, {"pearl": 1}), "web path: a write whose backup failed is refused")
+	_check(FileAccess.get_file_as_string(s.path) == before, "web path: the main file is untouched when the backup failed")
+	_check(int(s.data["salvage"]) == 9 and not s.is_settled(rid), "web path: nothing is credited when the write is refused")
+	var again := SketchSave.new(s.path)
+	_check(again.load_save() and int(again.data["salvage"]) == 9 and again.load_note.is_empty(), "web path: the untouched main file still loads")
+	DirAccess.remove_absolute(bak_abs)
+	_check(s.settle(rid, 50, {"pearl": 1}) and int(s.data["salvage"]) == 59, "web path: the retry pays once the backup works again")
+	var bak: Variant = JSON.parse_string(FileAccess.get_file_as_string(s.path + ".bak"))
+	_check(bak is Dictionary and int(bak["salvage"]) == 9, "web path: the backup holds the last good save")
+
+## SS-F4a (owner #25): key names follow the player's layout; on the web it is learned from real presses.
+func _key_names() -> void:
+	_check(SketchKeys.move_label() == "WASD" and SketchKeys.label("interact") == "E", "keys default to the QWERTY names here")
+	var z := InputEventKey.new()
+	z.physical_keycode = KEY_W
+	z.key_label = KEY_Z
+	var q := InputEventKey.new()
+	q.physical_keycode = KEY_A
+	q.key_label = KEY_Q
+	_check(SketchKeys.learn(z) and SketchKeys.learn(q) and not SketchKeys.learn(z), "a pressed key teaches its printed name once")
+	_check(SketchKeys.move_label() == "ZQSD", "an AZERTY player sees ZQSD (%s)" % SketchKeys.move_label())
+	_check(SketchSettings.HOW_TO.begins_with("Move: ZQSD") and SketchTutorial.text_for("raft").contains("(E sets"),
+		"How to play (and the lessons) follow the learned names")
+	SketchKeys.learned.clear()
+	SketchSettings.HOW_TO = SketchSettings._how_to()
+
 func _migrate_v0() -> void:
 	var s := _store("v0")
 	var old := FileAccess.open(s.path, FileAccess.WRITE)
@@ -119,7 +163,7 @@ func _snapshot_hides_bookkeeping() -> void:
 	s.load_save()
 	s.settle(SketchSave.new_round_id(), 1, {})
 	var view := s.snapshot()
-	_check(not view.has("settled_rounds") and int(view["salvage"]) == 1, "client snapshot omits settlement bookkeeping")
+	_check(not view.has("settled_rounds") and not view.has("receipts") and int(view["salvage"]) == 1, "client snapshot omits settlement bookkeeping")
 	view["salvage"] = 999
 	_check(int(s.data["salvage"]) == 1, "editing a snapshot cannot change the host save")
 
@@ -204,3 +248,71 @@ func _stage_stars() -> void:
 	var again := SketchSave.new(s.path)
 	again.load_save()
 	_check(int(again.data["stages"]["s1"]) == 3, "stars survive a restart")
+
+func _clarity() -> void:
+	# SS-M5.3: 2x MSAA on the web build only (Viewport.MSAA_2X == 1; Codex P2), and the objective rule.
+	_check(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d.web", -1)) == Viewport.MSAA_2X, "web build uses 2x MSAA")
+	_check(SketchMarkers.objective_for(Vector3.ZERO, false, [Vector3(9, 0, 0), Vector3(-3, 0, 1)], Vector3(35, 0, 0)) == Vector3(-3, 0, 1), "the arrow points at the nearest open chest")
+	_check(SketchMarkers.objective_for(Vector3.ZERO, true, [Vector3(1, 0, 0)], Vector3(35, 0, 0)) == Vector3(35, 0, 0), "carrying, the arrow points at the raft")
+	_check(SketchMarkers.objective_for(Vector3.ZERO, false, [], Vector3(35, 0, 0)) == Vector3(35, 0, 0), "nothing left: the arrow points at the raft")
+	_check(SketchStages.star_reason(1, 1, 300.0, 360.0).begins_with("the goal is 2"), "the card says what the goal was")
+
+
+func _simultaneous_stores() -> void:
+	var a := _store("concurrent")
+	var b := SketchSave.new(a.path)
+	a.load_save()
+	b.load_save()
+	var ready := Semaphore.new()
+	var threads: Array[Thread] = [Thread.new(), Thread.new()]
+	threads[0].start(func():
+		ready.wait()
+		return a.settle("a", 10, {"pearl": 1}, "s1", 1))
+	threads[1].start(func():
+		ready.wait()
+		return b.settle("b", 20, {"pearl": 1}, "s1", 2))
+	ready.post(2)
+	for thread in threads:
+		_check(bool(thread.wait_to_finish()), "each concurrent store credits its own round")
+	var fresh := SketchSave.new(a.path)
+	fresh.load_save()
+	_check(int(fresh.data["salvage"]) == 40 and int(fresh.data["trophies"]["pearl"]) == 2,
+		"simultaneous stores keep both deltas and pay each new star once")
+	_check(not a.settle("b", 20, {}), "a stale store cannot credit a committed round a second time")
+	_check(a.buy("lantern_oil").is_empty() and b.buy("extra_bridge") == "needs 20 salvage",
+		"purchases use the latest balance even in a stale store")
+
+func _journal_restart() -> void:
+	var s := _store("journal")
+	var award := SketchSave.settlement(20, {"pearl": 2}, "s1", 2, 25.0)
+	_check(await s.queue_settlement("interrupted", award), "the award is durable before credit is attempted")
+	var fresh := SketchSave.new(s.path)
+	var pending := await fresh.refresh()
+	_check(pending.has("interrupted") and int(fresh.data["salvage"]) == 0, "restart discovers the unapplied award")
+	var blocked := ProjectSettings.globalize_path(s.path)
+	DirAccess.make_dir_absolute(blocked)
+	var failed := await fresh.commit_settlement("interrupted")
+	_check(failed.is_empty() and int(fresh.data["salvage"]) == 0, "write failure keeps the pending award uncredited")
+	DirAccess.remove_absolute(blocked)
+	var applied := await fresh.commit_settlement("interrupted")
+	var receipt: Dictionary = applied.get("receipt", {})
+	_check(applied.get("credited", false) and int(receipt.get("total", 0)) == 30 and int(receipt.get("bonus", 0)) == 10,
+		"replay credits loot and star bonus in the same receipt")
+	var again := SketchSave.new(s.path)
+	_check((await again.refresh()).is_empty(), "committed work is removed from the journal")
+	var duplicate := await again.commit_settlement("interrupted")
+	_check(not duplicate.get("credited", true) and duplicate.get("receipt") == receipt and int(again.data["salvage"]) == 30,
+		"a replay after credit returns the original receipt without paying again")
+
+func _stage_times() -> void:
+	var s := _store("times")
+	s.settle("fast-miss", 10, {}, "s2", 0, 1.0)
+	s.settle("first", 20, {}, "s2", 2, 35.0)
+	s.settle("slower", 30, {}, "s2", 3, 45.0)
+	s.settle("faster", 20, {}, "s2", 1, 25.0)
+	s.settle("other", 10, {}, "s1", 1, 12.0)
+	s.load_save()
+	_check(s.data["best_times"] == {"s1": 12.0, "s2": 25.0} and int(s.data["stages"]["s2"]) == 3,
+		"each stage keeps its own fastest qualifying time independently of best stars")
+	_check(not SketchStages.star_reason(2, 3, 1.0, 330.0).contains("more treasure")
+		and SketchStages.star_reason(2, 3, 1.0, 330.0).contains("tide left"), "a three-chest clear only asks for a faster escape")

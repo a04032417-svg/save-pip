@@ -8,11 +8,14 @@ extends Node3D
 ## "Skip tips" ends the lessons; finishing a raid also ends them.
 
 const STEPS := ["bridge", "shield", "raft"]
-const TEXT := {
-	"bridge": "Hold the left mouse button and draw a line across the gap: it becomes a bridge.",
-	"shield": "Bees! Draw a ring around yourself to make a shield.",
-	"raft": "Carry the treasure to the dock and draw a loop on the water by it: that is your raft. Step onto it with the treasure and it sails by itself. To bring more, press E to set a chest down on the raft and fetch the next.",
-}
+## SS-F4a (owner #33): short enough for two lines in the pill; keys named for this keyboard (#25).
+## Built when shown, so a key learned mid-session (web, AZERTY) is named right (Gemini on #43).
+static func text_for(step: String) -> String:
+	return {
+		"bridge": "Hold the left mouse button and draw a line across the gap: it becomes a bridge.",
+		"shield": "Bees! Draw a ring around yourself: it becomes a shield.",
+		"raft": "At the dock, draw a loop on the water: a raft. Step on with treasure to sail (%s sets a chest down)." % SketchKeys.label("interact"),
+	}.get(step, "")
 const SHIELD_AFTER := 25.0 # seconds after the bridge, if the bees have not come close yet
 const BEE_NEAR := 9.0
 
@@ -38,7 +41,8 @@ func _ready() -> void:
 	add_child(layer)
 	var anchor := Control.new()
 	anchor.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	anchor.position.y -= 150 # clear of the controls bar
+	anchor.offset_top -= 64 # the pill's bottom edge sits just above the controls bar (an offset: holds on resize)
+	anchor.offset_bottom -= 64
 	layer.add_child(anchor)
 	banner = PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -46,12 +50,15 @@ func _ready() -> void:
 	style.border_color = Color("#f2a93b")
 	style.set_border_width_all(3)
 	style.set_corner_radius_all(14)
-	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		style.set_content_margin(side, 12)
+	for side in [SIDE_LEFT, SIDE_RIGHT]:
+		style.set_content_margin(side, 14)
+	for side in [SIDE_TOP, SIDE_BOTTOM]:
+		style.set_content_margin(side, 7)
+	style.set_corner_radius_all(22) # SS-F4a (owner #33): a compact pill instead of a wide box
 	banner.add_theme_stylebox_override("panel", style)
-	banner.custom_minimum_size.x = 620
-	banner.position.x = -310
 	anchor.add_child(banner)
+	_fit_banner.call_deferred()
+	get_viewport().size_changed.connect(_fit_banner)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	banner.add_child(row)
@@ -59,15 +66,32 @@ func _ready() -> void:
 	banner_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	banner_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	banner_text.add_theme_color_override("font_color", Color("#3a2a17"))
-	banner_text.add_theme_font_size_override("font_size", 17)
+	banner_text.add_theme_font_size_override("font_size", 16)
+	# Two lines at normal widths; narrow embeds wrap to more lines instead of cutting the lesson off.
 	row.add_child(banner_text)
 	var skip := Button.new()
-	skip.text = "Skip tips"
+	skip.text = "Skip"
+	skip.flat = true
+	skip.add_theme_font_size_override("font_size", 15)
+	skip.add_theme_color_override("font_color", Color("#8a5a1c"))
 	skip.pressed.connect(finish)
 	row.add_child(skip)
 	_ghost_line = _ghost_mesh(_line_mesh(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1]))
 	_ghost_ring = _ghost_mesh(_ring_mesh(SketchIsland.RAFT_CENTER + Vector3(0, -0.78, 0), 1.6))
 	_set_step("bridge")
+
+## SS-F4a (owner #22, #33): about 46% of the window wide (300-560 px), centred above the controls bar.
+func _fit_banner() -> void:
+	if banner == null or not is_inside_tree():
+		return
+	var width := clampf(get_viewport().get_visible_rect().size.x * 0.46, 300.0, 560.0)
+	width = minf(width, get_viewport().get_visible_rect().size.x - 24.0)
+	banner.custom_minimum_size.x = width
+	banner_text.custom_minimum_size.x = width - 90.0 # wrap width known up front, so the height is right
+	banner.reset_size()
+	banner.size.x = width
+	# Grows upward from just above the controls bar, whatever its line count.
+	banner.position = Vector2(-width * 0.5, -banner.size.y)
 
 func finish() -> void:
 	SketchSettings.set_value("lessons_done", true)
@@ -76,8 +100,9 @@ func finish() -> void:
 func _set_step(next: String) -> void:
 	step = next
 	holding_first_gap = step == "bridge"
-	banner.visible = not step.is_empty()
-	banner_text.text = TEXT.get(step, "")
+	banner.visible = not step.is_empty() and step != "flooded"
+	banner_text.text = text_for(step)
+	_fit_banner.call_deferred()
 	_ghost_line.visible = step == "bridge"
 	_ghost_ring.visible = step == "raft"
 	if step.is_empty():
@@ -87,9 +112,16 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(game) or game.island_round == null:
 		return
 	var round: SketchRound = game.island_round
-	if round.phase >= SketchRound.Phase.ESCAPED:
-		finish() # a finished raid means the basics are known
+	if round.phase == SketchRound.Phase.ESCAPED:
+		finish() # sailing home needs the raft, so the basics are known
 		return
+	if round.phase == SketchRound.Phase.FLOODED:
+		# SS-F1 (Codex #17): running out of tide is not learning; hide the tips for this raid only.
+		if step != "flooded":
+			_set_step("flooded")
+		return
+	if step == "flooded":
+		_set_step("bridge") # the same island raided again (Retry): the tips start over (Codex P2 on #36)
 	_pulse += delta
 	var glow := 0.55 + 0.45 * sin(_pulse * 4.0)
 	for ghost: MeshInstance3D in [_ghost_line, _ghost_ring]:

@@ -75,6 +75,10 @@ func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: Str
 	_build_map(owned, island)
 	_build_wardrobe(shelf)
 	_build_crew(seats, trims, my_id, heroes)
+	# SS-M5.3 (Gemini on #33/#34): on the title the station labels are hidden so the title card reads alone;
+	# the crew labels ("You") stay.
+	for node in _props.find_children("*", "Label3D", true, false):
+		(node as Label3D).visible = my_id != 0
 
 # --- stage -------------------------------------------------------------------------------------
 
@@ -118,6 +122,8 @@ func _build_stage() -> void:
 	camera.fov = 52.0
 	# The menu takes the right third of the screen; shift the view so the stations stay in the rest.
 	camera.h_offset = 2.6
+	# SS-F4a (owner #34): frame a little higher so the balloon's crown is not cut by the top edge.
+	camera.v_offset = 0.9
 	add_child(camera)
 	camera.look_at_from_position(CAMERA_AT, CAMERA_LOOK, Vector3.UP)
 	camera.make_current()

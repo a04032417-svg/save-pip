@@ -250,6 +250,19 @@ func _hub_host() -> void:
 		_finish(false, "client never entered raid 1")
 		return
 	var first: SketchRound = entry.game.island_round
+	# SS-F6 (owner #43): a ping on a chest reads "Treasure!" for everyone; near nothing it reads "Here!".
+	var feel := get_node("/root/Feel")
+	feel.request_ping(first.chests[0].global_position)
+	await get_tree().process_frame
+	var ping_text := ""
+	if feel.pings.size() == 1:
+		for child in feel.pings[0].get_children():
+			if child is Label3D:
+				ping_text = child.text
+	var ram_label := SketchFeel.ping_label(entry.game, entry.game.ram.global_position) if entry.game.get("ram") != null else "Danger!"
+	if ping_text != "Treasure!" or SketchFeel.ping_label(entry.game, Vector3(200, 0, 200)) != "Here!" or ram_label != "Danger!":
+		_finish(false, "ping on a chest: %d markers, text %s" % [feel.pings.size(), ping_text])
+		return
 	var first_id := first.round_id
 	# The disk refuses the first write: the loot must be kept and retried, never dropped.
 	var save_path: String = entry.airship.path
@@ -263,9 +276,12 @@ func _hub_host() -> void:
 		_finish(false, "pending settlement never retried")
 		return
 	# A duplicate signal (retry) must not pay twice.
-	var paid_again: bool = entry.settle(first_id, PackedStringArray(["Sun Coin", "River Jade"]))
+	var paid_again: bool = await entry.settle(first_id, PackedStringArray(["Sun Coin", "River Jade"]))
 	if int(entry.airship.data["salvage"]) != 30 or paid_again:
 		_finish(false, "raid 1 settled %s, retry paid=%s" % [entry.airship.data["salvage"], paid_again])
+		return
+	if not await _until(func(): return _marked("hub-client-save-card"), SYNC_WAIT * 2):
+		_finish(false, "client never saw a saved result for the current raid")
 		return
 	Lobby.return_to_hub()
 	if not await _until(func(): return entry.game == null and Lobby.state == Lobby.State.HUB and _marked("hub-client-on-airship"), SYNC_WAIT * 2):
@@ -375,6 +391,10 @@ func _hub_client() -> void:
 		return
 	var first: int = entry.game.get_instance_id() # an id, not the node: the node is freed on the airship
 	_mark("hub-client-raid1")
+	if not await _until(func(): return entry.overlay.card_body.text.contains("Saved · Salvage +30"), SYNC_WAIT * 3):
+		_finish(false, "client card did not show the committed receipt: %s" % entry.overlay.card_body.text)
+		return
+	_mark("hub-client-save-card")
 	if not await _until(func(): return Lobby.state == Lobby.State.HUB and entry.game == null, SYNC_WAIT * 2):
 		_finish(false, "client kept its island on the airship")
 		return
@@ -575,6 +595,32 @@ func _solo() -> void:
 		_finish(false, "hero or island wrong: island %s, mine %d, all %s" % [Lobby.island, me.visual_slot, slots])
 		return
 	var first: SketchRound = entry.game.island_round
+	# SS-F6 (#35): later checks compare by id; capturing the freed round made Godot print "Lambda capture ... freed".
+	var solo_first_id := first.get_instance_id()
+	# SS-F6: a ping works in solo too (no network peer to relay through), and the hitstop always ends.
+	var solo_feel := get_node("/root/Feel")
+	solo_feel.request_ping(first.chests[1].global_position)
+	await get_tree().process_frame
+	solo_feel.hitstop()
+	await get_tree().create_timer(0.2, true, false, true).timeout
+	if solo_feel.pings.is_empty() or not is_equal_approx(Engine.time_scale, 1.0):
+		_finish(false, "solo ping %d markers, time scale %.2f" % [solo_feel.pings.size(), Engine.time_scale])
+		return
+	# SS-M5.3: a beacon over each of the three chests, the raft spot marked, rings under the monsters.
+	var markers := entry.game.get_node_or_null("Markers") as SketchMarkers
+	for i in 3:
+		await get_tree().process_frame
+	if markers == null or markers.beacons.values().filter(func(b): return b.visible).size() != 3 or not markers.raft_ring.visible or markers.monster_rings.is_empty():
+		_finish(false, "objective markers missing: %s beacons %s raft %s rings %d" % [markers != null,
+			markers.beacons.values().map(func(b): return b.visible) if markers else [], markers.raft_ring.visible if markers else false, markers.monster_rings.size() if markers else -1])
+		return
+	first.chests[0].pickup(entry.game.players_root.get_node("Player_1") as PlayerCharacter)
+	for i in 3:
+		await get_tree().process_frame
+	if markers.beacons[first.chests[0]].visible or markers.beacons.values().filter(func(b): return b.visible).size() != 2:
+		_finish(false, "a carried chest kept its beacon")
+		return
+	first.chests[0].drop()
 	# First-minute lessons: the bridge tip shows first and moves on once a bridge stands.
 	var lessons := entry.game.get_node_or_null("Tutorial") as SketchTutorial
 	if lessons == null or lessons.step != "bridge" or not lessons.banner.visible:
@@ -612,7 +658,7 @@ func _solo() -> void:
 	await get_tree().process_frame
 	var card: SketchRaidOverlay = entry.overlay
 	if not card.card.visible or not card.card_title.text.begins_with("Stage 1 cleared") or not card.card_body.text.contains("Sun Coin") \
-			or not card.card_body.text.contains("+10") or not card.card_buttons.visible:
+			or not card.card_body.text.contains("Saved · Salvage +20 (10 loot + 10 star bonus)") or not card.card_buttons.visible:
 		_finish(false, "end-of-raid card: %s / %s" % [card.card_title.text, card.card_body.text])
 		return
 	if not SketchTutorial.lessons_done():
@@ -648,7 +694,7 @@ func _solo() -> void:
 		return
 	Lobby.set_ready(true)
 	Lobby.start_round()
-	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != first, SYNC_WAIT):
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and is_instance_valid(entry.game.island_round) and entry.game.island_round.get_instance_id() != solo_first_id, SYNC_WAIT):
 		_finish(false, "second solo raid did not start")
 		return
 	if (entry.game.players_root.get_node("Player_1") as PlayerCharacter).visual_slot != 0:
@@ -663,8 +709,17 @@ func _solo() -> void:
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true
+	# SS-F1b (Codex #51): a carrier who falls off the island leaves the chest where the raid put it.
 	raid2.chests[0].pickup(player)
-	player.global_position = deck_spot
+	player.global_position = Vector3(-20.0, -7.5, 0.0)
+	for i in 3:
+		await get_tree().physics_frame
+	if not raid2.chests[0].carrier_path.is_empty() or raid2.chests[0].global_position.distance_to(raid2.chests[0].home_position) > 0.05:
+		_finish(false, "a chest followed its falling carrier: carried %s at %s home %s" % [not raid2.chests[0].carrier_path.is_empty(), raid2.chests[0].global_position, raid2.chests[0].home_position])
+		return
+	raid2.chests[0].pickup(player)
+	# SS-F1 (Codex #9): set down from the raft's -Z edge, where the old 0.55 m drop missed the cargo area.
+	player.global_position = deck_spot + Vector3(0, 0, -1.4)
 	for i in 3:
 		await get_tree().physics_frame
 	raid2.interact(player) # set it down on the raft
@@ -676,15 +731,77 @@ func _solo() -> void:
 		return
 	raid2.chests[1].pickup(player)
 	player.global_position = deck_spot + Vector3(0.6, 0, 0)
+	# SS-F1 (Codex #15): a teammate still carrying treasure ashore holds the raft (bounded wait).
+	var mate: PlayerCharacter
+	for p: PlayerCharacter in entry.game.players_root.get_children():
+		if p.is_bot and not p.is_carrying:
+			mate = p
+	mate.global_position = Vector3(-7.0, 0.9, 1.5)
+	raid2.chests[2].pickup(mate)
+	for i in 12:
+		await get_tree().physics_frame
+	if raid2.phase != SketchRound.Phase.SCAVENGE or raid2.waiting_for != 1 or raid2.crew_wait <= 0.0:
+		_finish(false, "the raft did not wait for a carrying teammate: phase %d waiting %d wait %.2f" % [raid2.phase, raid2.waiting_for, raid2.crew_wait])
+		return
+	# The wait is bounded: a teammate stuck with treasure cannot keep the raft in port (Gemini on #36).
+	raid2.crew_wait = SketchRound.CREW_WAIT_SECONDS - 0.05
 	if not await _until(func(): return raid2.phase == SketchRound.Phase.ESCAPED, SketchRound.DEPARTURE_SECONDS + 3.0):
 		_finish(false, "the raft never left with the crew aboard (phase %d)" % raid2.phase)
 		return
-	if raid2.extracted_count != 2 or int((entry.airship.data["stages"] as Dictionary).get("s2", 0)) < 1:
+	if raid2.extracted_count < 2 or int((entry.airship.data["stages"] as Dictionary).get("s2", 0)) < 1:
 		_finish(false, "two-treasure clear: extracted %d, stages %s" % [raid2.extracted_count, entry.airship.data["stages"]])
 		return
 	if spots != SketchStages.chests(1) or not is_equal_approx(entry.game.island_round.full_duration, float(SketchStages.row(1)["tide"])):
 		_finish(false, "stage 2 layout or tide: %s / %s" % [spots, entry.game.island_round.full_duration])
 		return
+	# SS-F3a: the web portal heard every raid start and end (Playgama Bridge lifecycle messages).
+	for i in 3:
+		await get_tree().process_frame
+	var portal_log: Array = get_node("/root/Portal").sent
+	for message: String in ["gameplay_started", "level_started", "level_completed", "gameplay_stopped"]:
+		if not portal_log.has(message):
+			_finish(false, "portal message %s missing: %s" % [message, portal_log])
+			return
+	if portal_log.count("gameplay_started") < 3 or portal_log.count("gameplay_started") != portal_log.count("gameplay_stopped"):
+		_finish(false, "portal raid starts/stops do not pair up: %s" % [portal_log])
+		return
+	# A portal pause (ad) and the player's pause menu combine: the raid runs only when both resumed.
+	var portal := get_node("/root/Portal")
+	var states := []
+	portal._on_portal_pause(true)
+	states.append(get_tree().paused)
+	entry.overlay.set_paused(true)
+	portal._on_portal_pause(false)
+	states.append(get_tree().paused)
+	entry.overlay.set_paused(false)
+	states.append(get_tree().paused)
+	portal._on_portal_pause(true)
+	entry.overlay.set_paused(true)
+	entry.overlay.set_paused(false)
+	states.append(get_tree().paused)
+	portal._on_portal_pause(false)
+	states.append(get_tree().paused)
+	if states != [true, true, false, true, false]:
+		_finish(false, "portal and player pause do not combine: %s" % [states])
+		return
+	# Leaving during a portal pause, then the portal resumes: the title must not stay frozen.
+	portal._on_portal_pause(true)
 	Lobby.leave()
+	portal._on_portal_pause(false)
+	if get_tree().paused:
+		_finish(false, "the title stayed frozen after leaving during a portal pause")
+		return
 	await get_tree().process_frame
-	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null, "solo: raid, settle, airship, raid again, leave")
+	var title_menu := preload("res://m3/lobby_menu.gd").new()
+	add_child(title_menu)
+	title_menu._tab_buttons["workbench"].pressed.emit()
+	var plank: Button = title_menu._upgrade_buttons["extra_bridge"]
+	if not plank.is_visible_in_tree() or plank.disabled:
+		_finish(false, "title workbench does not offer the affordable plank")
+		return
+	var salvage := int(entry.airship.data["salvage"])
+	plank.pressed.emit()
+	var bought: bool = entry.airship.data["upgrades"].has("extra_bridge") \
+		and int(entry.airship.data["salvage"]) == salvage - 20 and plank.disabled
+	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought,
+		"solo: raid, settle, airship, raid again, buy an upgrade on the title")

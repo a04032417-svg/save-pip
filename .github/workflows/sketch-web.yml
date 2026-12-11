@@ -12,9 +12,44 @@ permissions:
   contents: read
 
 jobs:
-  web:
+  # SS-F3b (owner list #1): a slimmer Godot 4.7.2 web engine. The official template's engine file is
+  # 37.7 MiB, above YouTube Playables' 30 MiB per-file limit. This builds the release web template
+  # from source with games/sketch/web/template.flags (size-optimized, unused modules off) once, then
+  # reuses it from the Actions cache until the flags change.
+  template:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: games/sketch/web
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/slim-template
+          key: godot-4.7.2-web-template-${{ hashFiles('games/sketch/web/template.flags') }}
+      - name: Build the web template (Emscripten 4.0.20, as the official 4.7.2 build)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 -b 4.7.2-stable https://github.com/godotengine/godot.git "$RUNNER_TEMP/godot"
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          cd "$RUNNER_TEMP/emsdk" && ./emsdk install 4.0.20 >/dev/null && ./emsdk activate 4.0.20 >/dev/null
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          pip install --quiet scons
+          cd "$RUNNER_TEMP/godot"
+          scons -j"$(nproc)" $(tr '\n' ' ' < "$GITHUB_WORKSPACE/games/sketch/web/template.flags")
+          mkdir -p ~/slim-template
+          cp bin/godot.web.template_release.wasm32.nothreads.zip ~/slim-template/web_nothreads_release.zip
+          ls -l ~/slim-template
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slim-web-template
+          path: ~/slim-template/web_nothreads_release.zip
+
+  web:
+    needs: template
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
       - name: Install Godot 4.7.2 and only its web export templates
@@ -30,22 +65,51 @@ jobs:
           url=https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
           python3 "$GITHUB_WORKSPACE/.github/scripts/fetch_zip_members.py" "$url" web_nothreads_release.zip web_nothreads_debug.zip
           test -s web_nothreads_release.zip
-      - name: Import and export the web build (Compatibility renderer, no threads)
+      - uses: actions/download-artifact@v4
+        with:
+          name: slim-web-template
+          path: ${{ runner.temp }}/slim
+      - name: Use the slim engine for both web exports (CI only; local exports keep the official one)
+        run: |
+          test -s "$RUNNER_TEMP/slim/web_nothreads_release.zip"
+          sed -i "s|^custom_template/release=\"\"|custom_template/release=\"$RUNNER_TEMP/slim/web_nothreads_release.zip\"|" games/sketch/export_presets.cfg
+          grep -c "slim/web_nothreads_release.zip" games/sketch/export_presets.cfg
+      - name: Import and export the web builds (Compatibility renderer, no threads)
+        # Two exports (SS-M5.4): "Web Smoke" carries the CI-only "smoke" feature that unlocks the
+        # ?smoke test hook; "Web" is the distributable and never has it.
         run: |
           timeout -k 5 120 "$GODOT_BIN" --headless --editor --path games/sketch --import
-          mkdir -p build/web
+          mkdir -p build/web build/web-smoke
+          timeout -k 5 300 "$GODOT_BIN" --headless --path games/sketch --export-release "Web Smoke" ../../build/web-smoke/index.html
           timeout -k 5 300 "$GODOT_BIN" --headless --path games/sketch --export-release "Web" ../../build/web/index.html
-          test -s build/web/index.wasm && test -s build/web/index.pck
-      - name: Start a solo raid in headless Chromium (software WebGL2)
+          test -s build/web/index.wasm && test -s build/web/index.pck && test -s build/web-smoke/index.pck
+      - name: Engine size against YouTube Playables (30 MiB per file, initial download 30 MiB, 15 MiB advised)
+        run: |
+          wasm=$(stat -c %s build/web/index.wasm); pck=$(stat -c %s build/web/index.pck)
+          gz=$(( $(gzip -9 -c build/web/index.wasm | wc -c) + $(gzip -9 -c build/web/index.pck | wc -c) ))
+          echo "index.wasm $((wasm/1048576)).$(( (wasm%1048576)*10/1048576 )) MiB raw · index.pck $((pck/1048576)) MiB · wasm+pck gzip $((gz/1048576)).$(( (gz%1048576)*10/1048576 )) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Hard gates (YouTube Playables): every file < 30 MiB; initial download < 30 MiB (advised 15).
+          if [ "$wasm" -ge $((30*1048576)) ]; then echo "::error::index.wasm is above YouTube's 30 MiB per-file limit"; exit 1; fi
+          if [ "$gz" -ge $((15*1048576)) ]; then echo "::warning::the compressed initial download is above the advised 15 MiB"; fi
+      - name: Smoke build - solo raid, settlement and save reload in headless Chromium (software WebGL2)
         run: |
           pip install --quiet playwright==1.*
-          python3 games/sketch/tests/web_smoke.py build/web "$RUNNER_TEMP/web-smoke.png" "$(command -v google-chrome)"
-      - name: Package for itch.io (index.html at the zip root)
-        run: cd build/web && zip -q -r "$RUNNER_TEMP/sketch-and-scavenge-web.zip" .
+          python3 games/sketch/tests/web_smoke.py build/web-smoke "$RUNNER_TEMP/web-smoke.png" "$(command -v google-chrome)"
+      - name: Distributable build - ?smoke is ignored and the Play button starts a raid
+        run: python3 games/sketch/tests/web_start.py build/web "$RUNNER_TEMP/web-start.png" "$(command -v google-chrome)"
+      - name: Package the distributable for itch.io (index.html at the zip root) and check its contents
+        run: |
+          cd build/web && zip -q -r "$RUNNER_TEMP/sketch-and-scavenge-web.zip" .
+          unzip -Z1 "$RUNNER_TEMP/sketch-and-scavenge-web.zip" | sort > "$RUNNER_TEMP/zip.txt"
+          printf '%s\n' index.apple-touch-icon.png index.audio.position.worklet.js index.audio.worklet.js \
+            index.html index.icon.png index.js index.pck index.png index.wasm \
+            playgama-bridge-config.json playgama-bridge.js | sort > "$RUNNER_TEMP/want.txt"
+          diff "$RUNNER_TEMP/want.txt" "$RUNNER_TEMP/zip.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: sketch-and-scavenge-web
           path: |
             ${{ runner.temp }}/sketch-and-scavenge-web.zip
             ${{ runner.temp }}/web-smoke.png
+            ${{ runner.temp }}/web-start.png
       # Publishing (GitHub Pages / itch.io) is added only after the owner approves it.
