@@ -235,7 +235,21 @@ def main():
         models = pick_models(k)
     except urllib.error.HTTPError as e:
         models, errors = list(FALLBACK_MODELS), [f"model list: HTTP {e.code}"]
-    model, answer = ask(k, models, parts, errors)
+    model, answer = ask(k, models[:1], parts, errors)
+    if not isinstance(answer, dict) and len(models) > 1:
+        # Flash refused the full context (429 on the free per-minute token limit): give the strongest
+        # model a third of it (notes, then the changed files) before falling back to the lighter models.
+        compact, size = [], 0
+        for part in parts:
+            size += len(part.get("text", ""))
+            if "inline_data" in part or size > BUDGET_CHARS // 3:
+                break
+            compact.append(part)
+        compact.append({"text": "(Context shortened to fit the free tier: judge only what is shown.)"})
+        time.sleep(RETRY_AFTER)
+        model, answer = ask(k, models[:1], compact, errors)
+        if not isinstance(answer, dict):
+            model, answer = ask(k, models[1:], parts, errors)
     if not isinstance(answer, dict):
         return finish(repo, pr, head, marker, None, "Gemini reviewer could not get an answer: " + "; ".join(errors or ["none"]), [], "error")
 
