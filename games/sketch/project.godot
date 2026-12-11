@@ -130,6 +130,10 @@ occlusion_on={
 "type": "float",
 "value": 0.0
 }
+sketch_grain={
+"type": "float",
+"value": 1.0
+}
 
 [display]
 
