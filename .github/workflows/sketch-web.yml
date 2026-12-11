@@ -97,6 +97,8 @@ jobs:
           python3 games/sketch/tests/web_smoke.py build/web-smoke "$RUNNER_TEMP/web-smoke.png" "$(command -v google-chrome)"
       - name: Distributable build - ?smoke is ignored and the Play button starts a raid
         run: python3 games/sketch/tests/web_start.py build/web "$RUNNER_TEMP/web-start.png" "$(command -v google-chrome)"
+      - name: Touch input and focus cancellation in the smoke export
+        run: python3 games/sketch/tests/web_touch.py build/web-smoke "$RUNNER_TEMP/web-touch.png" "$(command -v google-chrome)"
       - name: Package the distributable for itch.io (index.html at the zip root) and check its contents
         run: |
           cd build/web && zip -q -r "$RUNNER_TEMP/sketch-and-scavenge-web.zip" .
