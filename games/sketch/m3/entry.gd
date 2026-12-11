@@ -19,6 +19,8 @@ var airship := SketchSave.new()
 var _hub_timer := 0.0
 ## In-memory fallback for awards whose journal write failed, and durable awards awaiting credit.
 var pending_settlements: Dictionary = {}
+## SS-27: the portal copy is checked once per launch.
+var _cloud_checked := false
 var _retry_timer := 0.0
 var _saving: Dictionary = {}
 var _refreshing := false
@@ -177,6 +179,20 @@ func _refresh_progress() -> void:
 		return
 	_refreshing = true
 	var pending := await airship.refresh()
+	if not _cloud_checked and OS.has_feature("web"):
+		# SS-27: once per launch, before the first raid (Lobby.local_save_loading is still on).
+		_cloud_checked = true
+		var read: Dictionary = await SketchCloud.pull()
+		var remote: Dictionary = read.get("save", {})
+		var unreadable := not remote.is_empty() and SketchSave.migrate(remote).is_empty()
+		if bool(read.get("ok", false)) and not unreadable:
+			if SketchCloud.should_adopt(airship.data, remote):
+				await airship.adopt(remote)
+			# Uploads start only after a real read (Codex P1 on #51): a failed or slow read, or a portal copy
+			# from a newer version (Gemini on #51), leaves them off for this launch.
+			SketchCloud.launch_checked = true
+			if airship.available and SketchCloud.progress(airship.data) > 0 and SketchCloud.may_replace(read, airship.data):
+				SketchCloud.push(airship.data) # the portal copy starts from this browser's progress
 	pending_settlements.merge(pending)
 	for round_id: String in pending:
 		await _save_settlement(round_id)
