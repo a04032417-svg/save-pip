@@ -10,6 +10,67 @@ const CHEST_POSITIONS := [
 	Vector3(-7.4, 0.49, 0), Vector3(-7.8, 0.49, -3.2), Vector3(-10.2, 0.49, -4.5)
 ]
 const DOCK_CENTER := Vector3(31.4, -0.46, 0)
+## SS-F7a (owner #10, #45): each island has its own coastline, colours, props and landmark. The play
+## spine is shared so every stage stays fair: the two chalk gaps (x -2.5..2.5 and 13..17, z -1.7..1.6),
+## the dock edge at x 31, and every chest, monster, hook anchor and spawn spot (see REQUIRED_SPOTS).
+## Ram Ridge: long jagged north-south ridges, stone colours, boulder fields, a ram-horn arch beside the path.
+## Lantern Marsh: low scalloped lobes and a crescent, dusk greens, reeds, still pools, lanterns, a lantern shrine.
+const SHAPES := {
+	"ram_ridge": [
+		[Vector2(-20, -3), Vector2(-19.5, -8), Vector2(-17, -11.5), Vector2(-15.5, -9.5), Vector2(-13.5, -12),
+			Vector2(-11, -9.8), Vector2(-8.5, -11.2), Vector2(-6.2, -8.0), Vector2(-3.4, -7.0), Vector2(-2.5, -1.75),
+			Vector2(-2.5, 1.55), Vector2(-3.8, 5.2), Vector2(-5.5, 8.6), Vector2(-8.0, 10.8), Vector2(-10.6, 8.9),
+			Vector2(-13.2, 11.4), Vector2(-15.8, 9.0), Vector2(-18.6, 10.2), Vector2(-20.6, 6.0), Vector2(-21.2, 2.0)],
+		[Vector2(2.5, -1.7), Vector2(3.0, -5.5), Vector2(4.2, -9.5), Vector2(6.4, -12.2), Vector2(8.4, -10.0),
+			Vector2(10.8, -11.6), Vector2(12.4, -8.0), Vector2(13.8, -4.6), Vector2(13, -1.48), Vector2(13, 1.56),
+			Vector2(14.0, 5.0), Vector2(12.6, 8.6), Vector2(10.6, 11.8), Vector2(8.2, 9.6), Vector2(5.8, 11.2),
+			Vector2(3.8, 7.8), Vector2(2.9, 4.6), Vector2(2.5, 1.45)],
+		[Vector2(17, -1.68), Vector2(17.6, -6.0), Vector2(19.4, -10.4), Vector2(21.8, -8.2), Vector2(24.2, -11.0),
+			Vector2(26.6, -7.4), Vector2(29.0, -5.6), Vector2(30.6, -3.2), Vector2(31.0, -1.7), Vector2(31.0, 1.7),
+			Vector2(30.4, 4.4), Vector2(28.0, 6.6), Vector2(25.6, 10.6), Vector2(22.8, 8.2), Vector2(20.4, 10.8),
+			Vector2(18.4, 6.4), Vector2(17, 1.62)],
+	],
+	"lantern_marsh": [
+		[Vector2(-21.5, -1.5), Vector2(-20.8, -5.0), Vector2(-18.6, -7.8), Vector2(-15.2, -9.4), Vector2(-11.6, -9.6),
+			Vector2(-8.2, -8.6), Vector2(-5.2, -8.0), Vector2(-3.0, -6.6), Vector2(-2.5, -1.75), Vector2(-2.5, 1.55),
+			Vector2(-3.2, 4.4), Vector2(-5.0, 6.4), Vector2(-7.6, 7.9), Vector2(-10.8, 8.6), Vector2(-14.2, 8.4),
+			Vector2(-17.4, 7.2), Vector2(-19.8, 5.0), Vector2(-21.3, 2.2)],
+		[Vector2(2.5, -1.7), Vector2(2.9, -4.0), Vector2(4.0, -5.6), Vector2(5.6, -5.2), Vector2(6.8, -3.6),
+			Vector2(8.6, -3.9), Vector2(10.2, -5.8), Vector2(12.2, -6.0), Vector2(13.6, -3.6), Vector2(13, -1.48),
+			Vector2(13, 1.56), Vector2(13.4, 4.6), Vector2(12.0, 7.0), Vector2(9.6, 7.6), Vector2(7.8, 6.4),
+			Vector2(6.2, 7.8), Vector2(4.0, 7.0), Vector2(2.8, 4.4), Vector2(2.5, 1.45)],
+		[Vector2(17, -1.68), Vector2(17.2, -4.4), Vector2(18.8, -6.4), Vector2(21.0, -6.0), Vector2(22.6, -7.8),
+			Vector2(25.0, -7.2), Vector2(26.4, -5.4), Vector2(28.8, -5.0), Vector2(30.4, -3.4), Vector2(31, -1.7),
+			Vector2(31, 1.7), Vector2(30.2, 3.6), Vector2(28.4, 4.4), Vector2(27.0, 6.4), Vector2(24.6, 6.8),
+			Vector2(22.8, 5.4), Vector2(20.6, 6.6), Vector2(18.4, 5.2), Vector2(17, 1.62)],
+	],
+}
+## Per island: landmass titles, top colours, cliff colours, path colour and the three signs.
+const LOOKS := {
+	"sunbreak_cove": {"titles": ["Sunbreak Cove", "Painted Cliffs", "Tidebreak Point"],
+		"tops": [Color("#65b85c"), Color("#88be55"), Color("#79b85c")],
+		"cliffs": [Color("#ae745c"), Color("#c58c64"), Color("#ba7d60"), Color("#92636b")], "path": Color("#ecc38c"),
+		"signs": ["SUNBREAK COVE", "CHALK CROSSING", "TIDEBREAK RIVER"]},
+	"ram_ridge": {"titles": ["Ram Ridge", "Horn Pass", "Boulder Run"],
+		"tops": [Color("#a7a35c"), Color("#b5a560"), Color("#9c9a5a")],
+		"cliffs": [Color("#8d7f74"), Color("#a3938a"), Color("#7c6e66"), Color("#6d6370")], "path": Color("#dcc095"),
+		"signs": ["RAM RIDGE", "HORN PASS", "BOULDER RUN"]},
+	"lantern_marsh": {"titles": ["Lantern Marsh", "Reed Crossing", "Glow Hollow"],
+		"tops": [Color("#5f9e6e"), Color("#6aa877"), Color("#58956b")],
+		"cliffs": [Color("#5f6d5a"), Color("#6f7d63"), Color("#56614f"), Color("#4c5a56")], "path": Color("#cdbb8f"),
+		"signs": ["LANTERN MARSH", "REED CROSSING", "GLOW HOLLOW"]},
+}
+## Spots every island must keep on land (x, z): chests of all layouts, monsters (the ghost floats), hook anchors,
+## spawns, signs.
+const REQUIRED_SPOTS := [Vector2(-7.4, 0), Vector2(-7.8, -3.2), Vector2(-10.2, -4.5), Vector2(8.0, -2.6),
+	Vector2(7.6, 4.0), Vector2(-14.0, 1.8), Vector2(22.0, -1.6), Vector2(26.0, 1.9), Vector2(8.4, 2.0),
+	Vector2(5.7, -2.6), Vector2(19.7, -2.6), Vector2(-11.0, 6.0), Vector2(-13.0, -7.0),
+	Vector2(-15.3, 0), Vector2(-14.0, 2.1), Vector2(-16.7, 2.05), Vector2(-4.8, -2.62), Vector2(11.4, 2.05),
+	Vector2(29.2, 2.0), Vector2(6.5, -1.5)]
+
+## The island to build: set by tests, else the room's island.
+var variant := ""
+var cliff_colors: Array = LOOKS["sunbreak_cove"]["cliffs"]
 const RAFT_CENTER := Vector3(35, -0.30, 0)
 const GRASS := Color("#65b85c")
 const SOIL := Color("#c48063")
@@ -103,6 +164,29 @@ func _build_environment() -> void:
 
 func _build_canyon_geometry() -> void:
 	rng.seed = 1513
+	if variant.is_empty():
+		# Outside a room (the M2 tests and screenshots) SKETCH_ISLAND picks the island to look at.
+		variant = String(SketchIslands.resolve(Lobby.island if Net.lobby_enabled else OS.get_environment("SKETCH_ISLAND"))["id"])
+	var look: Dictionary = LOOKS.get(variant, LOOKS["sunbreak_cove"])
+	cliff_colors = look["cliffs"]
+	if SHAPES.has(variant):
+		var shapes: Array = SHAPES[variant]
+		for i in 3:
+			_landmass(look["titles"][i], PackedVector2Array(shapes[i]), look["tops"][i])
+		for lane: Array in [[-21.0, -2.52], [2.52, 12.98], [17.02, 30.94]]:
+			_ground_ribbon([Vector2(lane[0], 0), Vector2(lerpf(lane[0], lane[1], 0.35), 0.35),
+				Vector2(lerpf(lane[0], lane[1], 0.7), -0.25), Vector2(lane[1], 0)], [0.94, 1.3, 1.15, 0.94], look["path"])
+		_rock_spires()
+		_hive_grove()
+		_ruins()
+		_dock()
+		if variant == "ram_ridge":
+			_ridge_dressing()
+		else:
+			_marsh_dressing()
+		_clouds()
+		_finish_terrain()
+		return
 	var west := PackedVector2Array([
 		Vector2(-22, -2), Vector2(-21, -5), Vector2(-17.8, -8.6), Vector2(-13.5, -9.1),
 		Vector2(-8.9, -8.5), Vector2(-5.7, -7.4), Vector2(-3.5, -5.4), Vector2(-2.5, -1.75),
@@ -139,6 +223,9 @@ func _build_canyon_geometry() -> void:
 	_dock()
 	_landmark()
 	_clouds()
+	_finish_terrain()
+
+func _finish_terrain() -> void:
 	if DisplayServer.get_name() != "headless":
 		var detail := preload("res://m2/foliage.gd").new()
 		add_child(detail)
@@ -199,7 +286,7 @@ func _landmass(title: String, outline: PackedVector2Array, top: Color) -> void:
 	collider.shape = shape
 	body.add_child(collider)
 
-	var cliff_palette := [Color("#ae745c"), Color("#c58c64"), Color("#ba7d60"), Color("#92636b")]
+	var cliff_palette := cliff_colors
 	for i in outline.size():
 		var a := outline[i]
 		var b := outline[(i + 1) % outline.size()]
@@ -272,6 +359,8 @@ func _at(point: Vector2, y: float) -> Vector3:
 func _rock_spires() -> void:
 	for location in [Vector3(-21, -2.2, -10), Vector3(-8, -2.4, 10), Vector3(1, -2.5, -11),
 			Vector3(18, -2.1, 11), Vector3(26, -2.3, -10), Vector3(30, -2.4, 9)]:
+		if _on_land(Vector2(location.x, location.z)):
+			continue # this island's coast reaches here
 		var base := facet(location, Vector3(1.9, 2.5, 1.55), ROCK, 5, rng.randf_range(0, TAU))
 		var cap := facet(location + Vector3(0, 1, 0), Vector3(1.36, 1.0, 1.17), SOIL, 5, rng.randf_range(0, TAU))
 		offshore_waterlines.append(OCEAN.rock_waterline([base, cap]))
@@ -282,14 +371,17 @@ func _rock_spires() -> void:
 		_tree(p + Vector3(0, 0.78, 0), 0.76)
 	for location in [Vector3(-4.4, 0.4, 4.8), Vector3(5.5, 0.5, -4), Vector3(10.2, 0.5, 5.3),
 			Vector3(19.8, 0.3, -3.8), Vector3(22.8, 0.75, -5.5), Vector3(27, 0.5, 4.3)]:
-		facet(location, Vector3(0.96, 1.5, 0.95), ROCK, 5, rng.randf_range(0, TAU))
+		if _on_land(Vector2(location.x, location.z)):
+			facet(location, Vector3(0.96, 1.5, 0.95), ROCK, 5, rng.randf_range(0, TAU))
 
 func _hive_grove() -> void:
 	for p in [Vector3(-17.3, 0, -5.8), Vector3(-14.6, 0, -6.6), Vector3(-11.8, 0, -6.9),
 			Vector3(-12.4, 0, 5.6), Vector3(-16.8, 0, 5), Vector3(-7.1, 0, 5.5),
 			Vector3(5.4, 0, 5.6), Vector3(9.8, 0, -5.3), Vector3(20.3, 0, 4.8),
 			Vector3(24.8, 0, -5.7), Vector3(25, 0, 5.7)]:
-		_tree(p, rng.randf_range(0.72, 1.18))
+		var size := rng.randf_range(0.72, 1.18)
+		if _on_land(Vector2(p.x, p.z)) and (variant != "ram_ridge" or int(p.x * 10) % 3 == 0):
+			_tree(p, size) # the ridge is mostly bare stone
 	for i in 60:
 		var x := rng.randf_range(-20.0, 29.4)
 		var z := rng.randf_range(2.7, 6.6) * (-1 if i % 2 else 1)
@@ -302,9 +394,10 @@ func _hive_grove() -> void:
 	for i in 4:
 		facet(bee_spawn + Vector3(0, (i - 1) * 0.32, 0), Vector3(0.74 - absf(i - 1.5) * 0.17, 0.37, 0.63),
 			Color("#ffba40") if i % 2 == 0 else Color("#ea843b"), 7, 0)
-	_sign(Vector3(-16.7, 0, 2.05), "SUNBREAK COVE", Color("#2c7995"))
-	_sign(Vector3(-4.8, 0, -2.62), "CHALK CROSSING", Color("#4a60a8"))
-	_sign(Vector3(11.4, 0, 2.05), "TIDEBREAK RIVER", Color("#2c7995"))
+	var signs: Array = LOOKS.get(variant, LOOKS["sunbreak_cove"])["signs"]
+	_sign(Vector3(-16.7, 0, 2.05), signs[0], Color("#2c7995"))
+	_sign(Vector3(-4.8, 0, -2.62), signs[1], Color("#4a60a8"))
+	_sign(Vector3(11.4, 0, 2.05), signs[2], Color("#2c7995"))
 
 func _tree(p: Vector3, scale_factor: float) -> void:
 	var s := scale_factor
@@ -423,6 +516,77 @@ func _landmark() -> void:
 		facet(banner + Vector3(0, 1.47, 0), Vector3(0.089, 2.94, 0.089), TIMBER, 6, 0)
 		block(banner + Vector3(0.51, 2.48, 0), Vector3(1.1, 0.59, 0.075), Color("#f0a549"))
 		block(banner + Vector3(0.96, 2.48, 0.04), Vector3(0.16, 0.59, 0.05), WHITE)
+
+## SS-F7a: Ram Ridge — boulder fields off the lane and a ram-horn arch north of Horn Pass (clear of the
+## lane, both gaps and the camera's view of the path, as Gemini asked).
+func _ridge_dressing() -> void:
+	var stone := [Color("#9b8d82"), Color("#b3a294"), Color("#857a72")]
+	for i in 60:
+		var spot := Vector2(rng.randf_range(-20.0, 30.0), rng.randf_range(-11.0, 11.0))
+		var size := rng.randf_range(0.35, 1.05)
+		var turn := rng.randf_range(0, TAU)
+		if absf(spot.y) < 2.6 or not _on_land(spot) or _near_spine(spot):
+			continue
+		facet(Vector3(spot.x, size * 0.35, spot.y), Vector3(size * 1.3, size * 0.9, size * 1.1), stone[i % 3], 5 + i % 3, turn)
+	var center := Vector3(8.2, 0, -8.2)
+	for k in 15:
+		var t := float(k) / 14.0
+		var angle := lerpf(PI, 0.0, t)
+		var p := center + Vector3(cos(angle) * 2.6, sin(angle) * 3.3, 0)
+		var thick := lerpf(1.15, 0.62, 1.0 - absf(t - 0.5) * 2.0)
+		var ring := facet(p, Vector3(thick, 0.62, thick * 0.9), Color("#e2d0ad") if k % 2 == 0 else Color("#bda482"), 7, 0)
+		ring.rotation.z = angle - PI * 0.5 # each band follows the curve of the horn
+	for side: float in [-1.0, 1.0]:
+		facet(center + Vector3(side * 2.6, 0.22, 0), Vector3(1.6, 0.44, 1.4), Color("#857a72"), 6, 0) # footings
+
+## SS-F7a: Lantern Marsh — still pools and reeds off the lane (decoration only: no collision, never near a
+## gap, the dock or the raft), lanterns along the path and a lantern shrine as the landmark.
+func _marsh_dressing() -> void:
+	var placed := 0
+	for i in 40:
+		var spot := Vector2(rng.randf_range(-20.0, 29.0), rng.randf_range(-8.5, 8.5))
+		var radius := rng.randf_range(0.9, 1.7)
+		if placed >= 7 or absf(spot.y) < 2.8 + radius or not _on_land(spot) or _near_spine(spot):
+			continue
+		placed += 1
+		facet(Vector3(spot.x, 0.02, spot.y), Vector3(radius * 2.0 + 0.3, 0.03, radius * 1.6 + 0.3), Color("#7f9a6a"), 10, i)
+		facet(Vector3(spot.x, 0.035, spot.y), Vector3(radius * 2.0, 0.03, radius * 1.6), Color("#2f6f73"), 10, i)
+		for r in 5:
+			var a := r * TAU / 5.0 + i
+			var base := Vector3(spot.x + cos(a) * radius * 1.05, 0, spot.y + sin(a) * radius * 0.85)
+			for blade in 3:
+				var reed := facet(base + Vector3(blade * 0.09, 0.45 + blade * 0.08, 0), Vector3(0.05, 0.9 + blade * 0.16, 0.05),
+					Color("#8a9a52") if blade % 2 == 0 else Color("#b7a35d"), 4, 0)
+				reed.rotation.z = (blade - 1) * 0.12
+	var lamp := _glow(Color("#ffd27a"))
+	for x in range(-19, 30, 4):
+		for z: float in [-1.95, 1.95]:
+			var spot := Vector2(x + (0.0 if z > 0 else 2.0), z)
+			if not _on_land(spot) or (spot.x > 27.5):
+				continue
+			facet(Vector3(spot.x, 0.6, spot.y), Vector3(0.08, 1.2, 0.08), TIMBER, 6, 0)
+			facet(Vector3(spot.x, 1.3, spot.y), Vector3(0.24, 0.26, 0.24), Color("#ffd27a"), 6, 0).material_override = lamp
+	var shrine := Vector3(24.6, 0, -4.6)
+	var teal := Color("#2f5d63")
+	facet(shrine + Vector3(0, 0.3, 0), Vector3(1.9, 0.6, 1.9), Color("#6f7d63"), 8, 0)
+	for tier in 3:
+		var y := 0.6 + tier * 1.45
+		var width := 1.35 - tier * 0.22
+		facet(shrine + Vector3(0, y + 0.45, 0), Vector3(width * 0.62, 0.9, width * 0.62), Color("#ffd27a"), 8, 0).material_override = lamp
+		facet(shrine + Vector3(0, y + 1.08, 0), Vector3(width * 1.25, 0.32, width * 1.25), teal, 8, tier * 0.2)
+	facet(shrine + Vector3(0, 5.25, 0), Vector3(0.16, 0.8, 0.16), Color("#d9b46a"), 6, 0)
+
+## Keeps decoration off the shared play spine: the lane, both chalk gaps and the dock.
+func _near_spine(spot: Vector2) -> bool:
+	return absf(spot.y) < 2.2 or (absf(spot.x) < 3.6 or absf(spot.x - 15.0) < 3.6) and absf(spot.y) < 4.0 or spot.x > 27.0 and absf(spot.y) < 3.5
+
+func _glow(color: Color) -> StandardMaterial3D:
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = color
+	glow.emission_enabled = true
+	glow.emission = color
+	glow.emission_energy_multiplier = 1.8
+	return glow
 
 func _clouds() -> void:
 	for center in [Vector3(-17, 9.7, -25), Vector3(10, 11.8, -32), Vector3(30, 8.7, -22),
