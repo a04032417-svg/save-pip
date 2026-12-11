@@ -268,4 +268,11 @@ const STRINGS := {
 	"Language": "اللغة",
 	"Automatic": "تلقائي",
 	"Port": "المنفذ",
+	"SUNBREAK COVE": "خليج الشروق",
+	"RAM RIDGE": "تلال الكبش",
+	"HORN PASS": "ممر القرن",
+	"BOULDER RUN": "درب الصخور",
+	"LANTERN MARSH": "مستنقع الفوانيس",
+	"REED CROSSING": "معبر القصب",
+	"GLOW HOLLOW": "وادي الوهج",
 }

@@ -11,6 +11,28 @@ var player: PlayerCharacter
 func _ready() -> void:
 	_run.call_deferred()
 
+## SS-F7a (owner #10): every island keeps the shared play spine on its own coastline.
+func _island_shape_checks() -> void:
+	var outlines := {}
+	for id: String in ["sunbreak_cove", "ram_ridge", "lantern_marsh"]:
+		var island := SketchIsland.new()
+		island.variant = id
+		add_child(island)
+		await get_tree().process_frame
+		var off := []
+		for spot: Vector2 in SketchIsland.REQUIRED_SPOTS:
+			if not island._on_land(spot):
+				off.append(spot)
+		_check(off.is_empty(), "%s: every chest, monster, anchor, spawn and sign spot is on land %s" % [id, off])
+		_check(not island._on_land(Vector2(0, 0)) and not island._on_land(Vector2(15, 0)), "%s: both chalk gaps are open water" % id)
+		_check(island._on_land(Vector2(-2.7, 0)) and island._on_land(Vector2(2.7, 0)) and island._on_land(Vector2(12.8, 0))
+			and island._on_land(Vector2(17.2, 0)) and island._on_land(Vector2(30.8, 0)), "%s: both gap edges and the dock edge are land" % id)
+		outlines[id] = island.outlines.duplicate()
+		island.queue_free()
+		await get_tree().process_frame
+	_check(outlines["ram_ridge"] != outlines["sunbreak_cove"] and outlines["lantern_marsh"] != outlines["sunbreak_cove"]
+		and outlines["ram_ridge"] != outlines["lantern_marsh"], "the three islands have different coastlines")
+
 func _check(ok: bool, label: String) -> void:
 	print(("PASS " if ok else "FAIL ") + label)
 	if not ok:
@@ -65,6 +87,7 @@ func _run() -> void:
 	await _lantern_checks()
 	await _shield_checks()
 	await _frog_checks()
+	await _island_shape_checks()
 
 	world.queue_free()
 	Net.close_session()
