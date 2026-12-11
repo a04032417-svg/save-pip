@@ -156,7 +156,7 @@ func step(delta: float) -> void:
 			if inflate_left <= 0.0:
 				_shoot()
 				state = State.RECOVER
-				timer = RECOVER_SECONDS
+				timer = RECOVER_SECONDS / SketchRound.pace
 		State.RECOVER:
 			timer -= delta
 			if timer <= 0.0:

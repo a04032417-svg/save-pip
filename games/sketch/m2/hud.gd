@@ -10,6 +10,11 @@ var round: SketchRound
 var timer: Label
 var objective: Label
 var prompt: Label
+## SS-F7b (owner #44): "The tide surges" banner, shown for a few seconds when the surge starts.
+var surge_banner: Label
+var _surge_seen := false
+var _surge_left := 0.0
+const SURGE_BANNER_SECONDS := 4.0
 var summary: PanelContainer
 var result: Label
 var replay: Button
@@ -51,6 +56,13 @@ func _ready() -> void:
 	stroke.joint_mode = Line2D.LINE_JOINT_ROUND
 	add_child(stroke)
 
+	surge_banner = _label("The tide surges — monsters are restless!", 24, Color("#ffb347"), true)
+	surge_banner.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	surge_banner.add_theme_color_override("font_outline_color", INK)
+	surge_banner.add_theme_constant_override("outline_size", 9)
+	surge_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	surge_banner.visible = false
+	add_child(surge_banner)
 	prompt = _label("", 17, CREAM, true)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_color_override("font_outline_color", INK)
@@ -77,6 +89,15 @@ func _ready() -> void:
 	summary.hide()
 
 func _process(_delta: float) -> void:
+	if round.surge and not _surge_seen:
+		_surge_left = SURGE_BANNER_SECONDS
+	_surge_seen = round.surge
+	_surge_left = maxf(0.0, _surge_left - _delta)
+	surge_banner.visible = _surge_left > 0.0 and round.phase < SketchRound.Phase.ESCAPED
+	if surge_banner.visible:
+		surge_banner.reset_size()
+		surge_banner.position = Vector2((get_viewport().get_visible_rect().size.x - surge_banner.size.x) * 0.5, 132)
+		surge_banner.modulate.a = clampf(_surge_left, 0.0, 1.0)
 	var seconds := ceili(round.seconds_left)
 	timer.text = tr("TIDE   %d:%02d") % [seconds / 60, seconds % 60]
 	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else "Carry treasure to Tidebreak Dock"

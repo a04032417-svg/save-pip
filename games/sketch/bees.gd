@@ -96,7 +96,7 @@ func _physics_process(delta: float) -> void:
 	var to_goal: Vector3 = goal - global_position
 	var dist: float = to_goal.length()
 	if dist > 0.05:
-		global_position += to_goal.normalized() * CHASE_SPEED * delta
+		global_position += to_goal.normalized() * CHASE_SPEED * SketchRound.pace * delta
 
 	sync_position = global_position
 

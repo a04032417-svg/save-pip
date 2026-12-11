@@ -80,7 +80,7 @@ var tempo := 1.0
 
 func _enter(next: State, seconds: float) -> void:
 	state = next
-	_remaining = seconds if next == State.ROLLING else seconds / tempo
+	_remaining = seconds if next == State.ROLLING else seconds / (tempo * SketchRound.pace) # the surge shortens windup and recovery
 
 func _roll(delta: float) -> void:
 	var rolling := state == State.ROLLING
