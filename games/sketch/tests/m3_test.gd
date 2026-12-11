@@ -960,7 +960,8 @@ func _solo() -> void:
 
 ## SS-F9 (owner #29): in a stage-2 solo raid (goal 2) where the player picks up one chest and stands, the
 ## Hauler fetches a chest, the Builder bridges the gaps it needs and draws the raft, the chest goes
-## aboard; the Guard shields the player when the bees close in, and not again within 8 s.
+## aboard (after a fall that costs it the chest once); the Guard shields the player when the bees close
+## in, and not again within 8 s.
 func _bots() -> void:
 	SketchSettings.set_value("lessons_done", true)
 	Lobby.start_solo_raid(0, 1)
@@ -1020,6 +1021,15 @@ func _bots() -> void:
 		for chest in round.chests:
 			info.append("%s carried=%s extracted=%s" % [chest.global_position, not chest.carrier_path.is_empty(), chest.is_extracted])
 		_finish(false, "the Hauler never picked a chest up (at %s, me %s carrying %s, target %s, wait %.1f/%.1f, chests %s)" % [hauler.global_position, me.global_position, me.is_carrying, brain._haul_chest, brain._wait_until, brain.clock, info])
+		return
+	# Gemini on #58: a Hauler that falls with its chest loses it, waits, and goes for a chest again.
+	await _until(func(): return hauler.global_position.x > -6.0, 15.0)
+	hauler.global_position = Vector3(hauler.global_position.x, -7.5, 6.0)
+	if not await _until(func(): return not hauler.is_carrying, 3.0):
+		_finish(false, "the Hauler kept its chest through a fall")
+		return
+	if not await _until(func(): return brain.picked >= 2, 30.0):
+		_finish(false, "the Hauler did not go back for a chest after its fall (at %s)" % [hauler.global_position])
 		return
 	var aboard := await _until(func():
 		for chest in round.chests:
