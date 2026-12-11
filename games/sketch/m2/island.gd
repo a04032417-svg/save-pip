@@ -80,6 +80,7 @@ const TIMBER := Color("#9b5750")
 const WHITE := Color("#fff4cd")
 
 const SURFACE := preload("res://m2/surface.gdshader")
+const CRAFT_GROUND := preload("res://art/craft_terrain.gdshader")
 const OCEAN := preload("res://m2/ocean.gd")
 const FLAG_MODEL := preload("res://assets/kenney/flag.glb")
 
@@ -227,9 +228,7 @@ func _build_canyon_geometry() -> void:
 
 func _finish_terrain() -> void:
 	if DisplayServer.get_name() != "headless":
-		var detail := preload("res://m2/foliage.gd").new()
-		add_child(detail)
-		detail.scatter(outlines, desktop_effects)
+		# Gemini's grass texture carries its own painted tufts; the old 3D ground cover is retired.
 		ocean = OCEAN.build(outlines, offshore_waterlines, desktop_effects)
 	else:
 		ocean = MeshInstance3D.new()
@@ -329,9 +328,12 @@ func _ground_ribbon(points: Array, widths: Array, color: Color) -> void:
 
 func _add_surface(surface: SurfaceTool, path: bool = false) -> void:
 	var mat := ShaderMaterial.new()
-	mat.shader = SURFACE
+	mat.shader = CRAFT_GROUND # Gemini's Chalk-Pop Craft ground (art/ART_BIBLE.md)
 	mat.set_shader_parameter("terrain", true)
 	mat.set_shader_parameter("path", path)
+	mat.set_shader_parameter("grass", preload("res://art/gemini/ground/grass.png"))
+	mat.set_shader_parameter("cliff", preload("res://art/gemini/ground/cliff.png"))
+	mat.set_shader_parameter("sand", preload("res://art/gemini/ground/sand.png"))
 	var instance := MeshInstance3D.new()
 	instance.mesh = surface.commit()
 	instance.material_override = mat
@@ -372,7 +374,9 @@ func _rock_spires() -> void:
 	for location in [Vector3(-4.4, 0.4, 4.8), Vector3(5.5, 0.5, -4), Vector3(10.2, 0.5, 5.3),
 			Vector3(19.8, 0.3, -3.8), Vector3(22.8, 0.75, -5.5), Vector3(27, 0.5, 4.3)]:
 		if _on_land(Vector2(location.x, location.z)):
-			facet(location, Vector3(0.96, 1.5, 0.95), ROCK, 5, rng.randf_range(0, TAU))
+			var stone := SketchCraft.billboard(SketchCraft.PROPS, 6, 1.9)
+			stone.position = Vector3(location.x, 0.0, location.z)
+			add_child(stone)
 
 func _hive_grove() -> void:
 	for p in [Vector3(-17.3, 0, -5.8), Vector3(-14.6, 0, -6.6), Vector3(-11.8, 0, -6.9),
@@ -387,10 +391,11 @@ func _hive_grove() -> void:
 		var z := rng.randf_range(2.7, 6.6) * (-1 if i % 2 else 1)
 		if not _on_land(Vector2(x, z)):
 			continue
-		var p := Vector3(x, 0.14, z)
-		var bloom: Color = [Color("#ff6c83"), Color("#fff07a"), Color("#bc8dff")][i % 3]
-		facet(p, Vector3(0.17, 0.31, 0.17), Color("#438e56"), 4, 0)
-		facet(p + Vector3(0, 0.18, 0), Vector3(0.16, 0.13, 0.16), bloom, 5, i)
+		if i % 4 != 0:
+			continue
+		var bush := SketchCraft.billboard(SketchCraft.PROPS, 7, 1.15)
+		bush.position = Vector3(x, 0.02, z)
+		add_child(bush)
 	for i in 4:
 		facet(bee_spawn + Vector3(0, (i - 1) * 0.32, 0), Vector3(0.74 - absf(i - 1.5) * 0.17, 0.37, 0.63),
 			Color("#ffba40") if i % 2 == 0 else Color("#ea843b"), 7, 0)
@@ -399,24 +404,12 @@ func _hive_grove() -> void:
 	_sign(Vector3(-4.8, 0, -2.62), signs[1], Color("#4a60a8"))
 	_sign(Vector3(11.4, 0, 2.05), signs[2], Color("#2c7995"))
 
+## Gemini's round leafy tree (Chalk-Pop Craft) as a billboard.
 func _tree(p: Vector3, scale_factor: float) -> void:
-	var s := scale_factor
-	facet(p + Vector3(0, 1.0 * s, 0), Vector3(0.32, 2.1, 0.3) * s, Color("#a96748"), 5, 0.5)
-	for branch in 3:
-		var heading := branch * TAU / 3.0 + p.x
-		var direction := Vector3(cos(heading) * 0.69, 0.86, sin(heading) * 0.69)
-		var limb := facet(p + (Vector3.UP * 1.45 + direction * 0.5) * s,
-			Vector3(0.13, direction.length(), 0.13) * s, Color("#8e6042"), 5, 0)
-		limb.quaternion = Quaternion(Vector3.UP, direction.normalized())
-	if canopy_mesh == null:
-		canopy_mesh = preload("res://m2/foliage.gd").make_canopy()
-	var crown := MeshInstance3D.new()
-	crown.mesh = canopy_mesh
-	crown.position = p + Vector3.UP * 2.1 * s
-	crown.scale = Vector3.ONE * s
-	crown.rotation.y = fposmod(p.x + p.z, TAU)
-	crown.gi_mode = GeometryInstance3D.GI_MODE_STATIC
-	add_child(crown)
+	var tree := SketchCraft.billboard(SketchCraft.PROPS, 5, 4.6 * scale_factor)
+	tree.position = p
+	tree.name = "Tree"
+	add_child(tree)
 
 func _ruins() -> void:
 	var stone := Color("#ead1ac")
@@ -675,7 +668,7 @@ func mesh_at(mesh: Mesh, p: Vector3, dimensions: Vector3, color: Color) -> MeshI
 func material(color: Color) -> Material:
 	if not materials.has(color):
 		var mat := ShaderMaterial.new()
-		mat.shader = SURFACE
+		mat.shader = CRAFT_GROUND # flat painted props in Gemini's palette
 		mat.set_shader_parameter("pigment", color)
 		materials[color] = mat
 	return materials[color]
