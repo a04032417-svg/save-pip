@@ -1,6 +1,7 @@
 name: gemini-critic
-# Chrome-free Gemini reviews: the owner's account (used by Claude) comments "/gemini" on a PR,
-# optionally followed by an extra request. Strangers cannot spend the free quota.
+# Gemini merge reviews (Codex-level checks, see .github/scripts/gemini_critic.py): the owner's account
+# (used by Claude) comments "/gemini" or "@gemini review" on a PR, optionally with an extra request. It posts
+# a PR review and the "gemini-review" commit status (the merge gate). Strangers cannot spend the free quota.
 on:
   issue_comment:
     types: [created]
@@ -8,11 +9,12 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
+  statuses: write
 jobs:
   critique:
-    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/gemini') && github.event.comment.author_association == 'OWNER'
+    if: github.event.issue.pull_request && (startsWith(github.event.comment.body, '/gemini') || contains(github.event.comment.body, '@gemini review')) && github.event.comment.author_association == 'OWNER'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       # The critic script always comes from the default branch; the PR is only read as data.
       - uses: actions/checkout@v4
@@ -21,7 +23,7 @@ jobs:
           ref: refs/pull/${{ github.event.issue.number }}/head
           path: pr
           persist-credentials: false
-      - name: Critique with Gemini (free AI Studio tier)
+      - name: Review with Gemini (free AI Studio tier)
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
