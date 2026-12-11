@@ -296,7 +296,7 @@ func report_upgrade(peer_id: int, refusal: String) -> void:
 
 @rpc("authority", "reliable")
 func _upgrade_reply(refusal: String) -> void:
-	_set_message("Upgrade built." if refusal.is_empty() else SketchLang.t("Cannot build: %s") % refusal)
+	_set_message(SketchLang.t("Upgrade built.") if refusal.is_empty() else SketchLang.t("Cannot build: %s") % refusal)
 
 ## Host: show a short notice to every peer (e.g. whether the loot was saved).
 func announce(text: String) -> void:

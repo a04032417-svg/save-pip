@@ -296,7 +296,7 @@ func _build_map(owned: Array, island: String) -> void:
 		if id == chosen:
 			_box(table, Vector3(0.04, 0.7, 0.04), Vector3(offset.x + 0.22, 1.3, offset.y), PLANK_DARK)
 			_box(table, Vector3(0.34, 0.2, 0.03), Vector3(offset.x + 0.4, 1.55, offset.y), Color("#d9534f"))
-	_label(table, "Map table", Vector3(0, 1.75, 0), 0.4)
+	_label(table, tr("Map table"), Vector3(0, 1.75, 0), 0.4)
 	var next_text := (tr("Next: Stage %d · %s") % [_stage + 1, tr(SketchStages.row(_stage)["name"])]) if _stage >= 0 else tr("Next raid: %s") % tr(SketchIslands.resolve(island)["name"])
 	_label(table, next_text, Vector3(0, 2.25, 0), 0.3)
 

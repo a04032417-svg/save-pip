@@ -152,6 +152,15 @@ func _languages() -> void:
 		"menu words and the how-to text are in Arabic")
 	_check(TranslationServer.translate("Stage %d · %s · bring %s").count("%") == 3, "placeholders survive the translation")
 	_check(SketchLang.list("Sun Coin, River Jade").contains("، "), "a loot list from the host is shown in Arabic")
+	# Every Arabic line keeps the English line's placeholders, in order (String % Array would fail otherwise).
+	var marks := RegEx.create_from_string("%(?:\\.\\d+)?0?\\d*[sdf%]")
+	var broken := []
+	for key: String in SketchLangAr.STRINGS:
+		var want := marks.search_all(key).map(func(m: RegExMatch) -> String: return m.get_string())
+		var got := marks.search_all(SketchLangAr.STRINGS[key]).map(func(m: RegExMatch) -> String: return m.get_string())
+		if want != got:
+			broken.append(key)
+	_check(broken.is_empty() and SketchLangAr.STRINGS.size() > 250, "Arabic placeholders match the English ones %s" % [broken])
 	_check(ThemeDB.fallback_font.fallbacks.size() >= 1, "an Arabic fallback font is under the default font")
 	SketchPrefs.set_language("en")
 	_check(SketchLang.current() == "en" and TranslationServer.translate("Play") == "Play", "back to English")
