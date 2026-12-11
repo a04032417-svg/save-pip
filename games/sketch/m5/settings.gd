@@ -23,7 +23,7 @@ static func _how_to() -> String:
 			+ "  " + t.call("A line across a gap = bridge.   A ring around you = shield.") + "\n"
 			+ "  " + t.call("A loop on the water by the dock = raft. Step onto it with treasure and it sails.") + "\n"
 			+ "  " + t.call("More treasure? Tap Grab on the raft to set a chest down, fetch the next, then step aboard.") + "\n"
-			+ t.call("Decoy and Ping buttons: they work at the middle of the screen   ·   Spring: V   ·   Oval on the ground = slippery patch") + "\n"
+			+ t.call("Decoy and Ping buttons: they work at the middle of the screen   ·   Spring: draw a V   ·   Oval on the ground = slippery patch") + "\n"
 			+ t.call("Pause: the button with two bars, top right") + "\n"
 			+ t.call("Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.") + "\n"
 			+ t.call("Your hero: %s") % SketchHeroes.describe(hero()))

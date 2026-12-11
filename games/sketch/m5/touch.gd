@@ -220,8 +220,8 @@ func _control_scale() -> float:
 ## SS-F5b: the window's width in CSS pixels. A DPR-3 phone's window is 1170 device pixels wide but 390
 ## CSS pixels; sizing by device pixels drew the HUD and the controls at a third of their size.
 func _css_width() -> float:
-	var ratio := DisplayServer.screen_get_scale() if OS.has_feature("web") else 1.0
-	return get_window().size.x / maxf(ratio, 1.0)
+	# Every platform (Gemini on #56): the web reports devicePixelRatio, native phones their density.
+	return get_window().size.x / maxf(DisplayServer.screen_get_scale(), 1.0)
 
 func _stick_center() -> Vector2:
 	var offset := Vector2(67.0, 62.0) * _control_scale()

@@ -82,6 +82,8 @@ func _process(_delta: float) -> void:
 				data["resume"] = [center.x, center.y]
 	if game != null and game.island_round != null and game.island_round.hud != null:
 		data["keys_visible"] = game.island_round.hud.keys.visible
+		var prompt: Label = game.island_round.hud.prompt
+		data["prompt"] = prompt.text if prompt.visible else ""
 		var size := get_viewport().get_visible_rect().size
 		var pause: Vector2 = Touch._pause_rect().get_center() / size
 		data["pause"] = [pause.x, pause.y]

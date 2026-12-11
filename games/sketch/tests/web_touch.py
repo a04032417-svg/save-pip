@@ -67,6 +67,19 @@ def verify(url, screenshot, chromium):
             assert not state()["touch"], "the touch controls stayed over the pause menu"
             page.touchscreen.tap(*pixels(state()["resume"]))
             wait_for("!sketchTouchTest.paused && sketchTouchTest.touch")
+            # Twice more (Gemini on #56): nothing left held, the controls come back each time.
+            for _ in range(2):
+                page.touchscreen.tap(*pixels(state()["pause"]))
+                wait_for("sketchTouchTest.paused && sketchTouchTest.resume && !sketchTouchTest.cancel_held")
+                page.touchscreen.tap(*pixels(state()["resume"]))
+                wait_for("!sketchTouchTest.paused && sketchTouchTest.touch && !sketchTouchTest.cancel_held")
+            # Turning the phone: the controls and the pause button stay on screen, then back to portrait.
+            page.set_viewport_size({"width": VIEWPORT["height"], "height": VIEWPORT["width"]})
+            page.wait_for_timeout(1500)
+            turned = state()
+            assert turned["touch"] and 0 < turned["pause"][0] < 1 and 0 < turned["pause"][1] < 0.5 and 0.5 < turned["controls_top"] < 1, turned
+            page.set_viewport_size(VIEWPORT)
+            page.wait_for_timeout(1500)
 
             # A second free finger changes a stroke into orbit. Releasing it must not drop a decoy.
             initial_yaw = state()["yaw"]
@@ -88,6 +101,9 @@ def verify(url, screenshot, chromium):
             touch("touchEnd")
             page.evaluate("window.sketchTouchCrossing = true")
             wait_for("sketchTouchTest.cross.length === 2")
+            # Gemini on #56: by the Sun Coin the prompt names the Grab button, not the E key.
+            wait_for("sketchTouchTest.prompt && sketchTouchTest.prompt.length > 0")
+            assert state()["prompt"].startswith("GRAB"), state()["prompt"]
             start, end = map(pixels, state()["cross"])
 
             # Notify the game of focus loss while a finger is holding a chalk stroke.
