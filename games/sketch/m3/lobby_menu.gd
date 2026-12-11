@@ -34,6 +34,7 @@ var _how_to: Label
 var _online: VBoxContainer
 var _sound: Button
 var _practice: Button
+var _hero_note: Label
 var _left_gap: Control
 var _right_gap: Control
 
@@ -81,6 +82,13 @@ func _ready() -> void:
 		var pick := _button(_hero_row, SketchSettings.HEROES[i], func(): _pick_hero(hero))
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_hero_buttons.append(pick)
+	# SS-F8a (owner #12): what the chosen hero does differently.
+	_hero_note = Label.new()
+	_hero_note.add_theme_font_size_override("font_size", 13)
+	_hero_note.add_theme_color_override("font_color", Color("#ffd27a"))
+	_hero_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hero_note.custom_minimum_size.x = 380
+	column.add_child(_hero_note)
 	_connect_panel = VBoxContainer.new()
 	_connect_panel.add_theme_constant_override("separation", 8)
 	column.add_child(_connect_panel)
@@ -103,8 +111,18 @@ func _ready() -> void:
 	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
 	var extras := HBoxContainer.new()
 	_connect_panel.add_child(extras)
+	var more := HBoxContainer.new()
+	_connect_panel.add_child(more)
 	# SS-F7c (owner #41): the practice cove: every chalk shape, no monsters, no tide, nothing saved.
-	_practice = _button(extras, "Practice", func(): Lobby.start_practice(SketchSettings.hero()))
+	_practice = _button(more, "Practice", func(): Lobby.start_practice(SketchSettings.hero()))
+	# SS-F8a (owner #11): the feats earned on this device.
+	var feats := _button(more, "Feats", func():
+		if get_node_or_null("Feats") == null:
+			var feats_panel := SketchFeatsPanel.new()
+			feats_panel.name = "Feats"
+			add_child(feats_panel))
+	feats.name = "FeatsButton"
+	feats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_practice.name = "Practice"
 	_practice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(extras, "How to play", func():
@@ -278,6 +296,7 @@ func _refresh() -> void:
 	# The title screen stands on the airship deck too (SS-M5.1), so the panel always docks to the side.
 	var on_deck := Lobby.is_gathering() or Lobby.state == Lobby.State.OFFLINE
 	_hero_row.visible = on_deck
+	_hero_note.visible = on_deck
 	var title := Lobby.state == Lobby.State.OFFLINE
 	var workbench_open := title or Lobby.state == Lobby.State.HUB
 	if title:
@@ -291,7 +310,9 @@ func _refresh() -> void:
 		for id: int in Lobby.heroes:
 			taken = taken or (id != Net.my_id() and int(Lobby.heroes[id]) == i)
 		_hero_buttons[i].text = tr(SketchSettings.HEROES[i]) + (tr(" (you)") if i == mine else (tr(" · taken") if taken else ""))
+		_hero_buttons[i].tooltip_text = SketchHeroes.describe(i) # SS-F8a: each hero's passive
 		_hero_buttons[i].disabled = i == mine or taken
+	_hero_note.text = SketchHeroes.describe(mine) if mine >= 0 else ""
 	_backdrop.visible = not on_deck
 	_right_gap.size_flags_stretch_ratio = 0.04 if on_deck else 1.0
 	# The airship (HUB) gathers players for the next raid exactly like the first lobby.

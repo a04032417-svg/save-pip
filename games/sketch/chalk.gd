@@ -201,6 +201,7 @@ func _deploy_decoy_at(cursor: Vector2) -> void:
 	var hit := _raycast_cursor(cursor)
 	if not hit.is_empty():
 		request_decoy(hit["position"])
+		SketchFeats.drew("decoy")
 
 # SS-F6 owns the ping and its replication. Give it the same ground hit and snap target
 # it uses for mouse pings, with a screen position suitable for touch or a controller.
@@ -270,6 +271,7 @@ func _end_input_stroke(cursor: Vector2) -> void:
 			show_note("Recharging...")
 		elif guess != "":
 			_local_sent[guess] = Time.get_ticks_msec()
+			SketchFeats.drew(guess) # SS-F8a: Chalk Master
 		else:
 			var why := stroke_note(classify_stroke(simple, drawer))
 			if not why.is_empty():
@@ -345,8 +347,10 @@ func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
 ## SS-F1 (Codex #14): every gadget the host can build has a cooldown here, so lantern, hook, slick
 ## and spring strokes get the same live recognition and "recharging" feedback as the others.
 ## The recharge the host gives a gadget a peer just built: none in the practice cove (SS-F7c).
-func _recharge(_peer_id: int, seconds: float) -> float:
-	return 0.0 if Net.lobby_enabled and Lobby.practice else seconds
+func _recharge(peer_id: int, seconds: float) -> float:
+	if Net.lobby_enabled and Lobby.practice:
+		return 0.0
+	return SketchHeroes.cooldown(players_root, peer_id, seconds) # SS-F8a: the Mage recharges faster
 
 func cooldown_for(kind: String) -> float:
 	if Net.lobby_enabled and Lobby.practice:

@@ -23,6 +23,7 @@ func _ready() -> void:
 	_stage_stars()
 	_key_names()
 	_prefs()
+	_heroes_and_feats()
 	_languages()
 	_clarity()
 	_simultaneous_stores()
@@ -30,6 +31,23 @@ func _ready() -> void:
 	_stage_times()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+## SS-F8a (owner #11, #12): hero passives and device feats.
+func _heroes_and_feats() -> void:
+	_check(SketchHeroes.describe(SketchHeroes.MAGE).contains("Quick chalk") and SketchHeroes.PASSIVES.size() == 4, "every hero has a passive")
+	_check(is_equal_approx(SketchHeroes.cooldown(null, 1, 8.0), 8.0), "no players, no passive")
+	SketchSettings.set_value("feats", [])
+	SketchSettings.set_value("drawn_gadgets", [])
+	_check(SketchFeats.earn("first_escape") and not SketchFeats.earn("first_escape") and SketchFeats.has("first_escape"), "a feat is earned once")
+	for kind: String in SketchFeats.GADGETS.slice(0, 7):
+		SketchFeats.drew(kind)
+	SketchFeats.drew("bridge")
+	var almost := not SketchFeats.has("chalk_master")
+	SketchFeats.drew(SketchFeats.GADGETS[7])
+	_check(almost and SketchFeats.has("chalk_master"), "Chalk Master needs all 8 gadgets")
+	_check(SketchFeats.LIST.size() == 10, "ten feats")
+	SketchSettings.set_value("feats", [])
+	SketchSettings.set_value("drawn_gadgets", [])
 
 func _check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)

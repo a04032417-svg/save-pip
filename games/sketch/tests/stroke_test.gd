@@ -281,6 +281,7 @@ func _ground_gadget_checks(world: Node3D, chalk: ChalkSystem, players: Node3D, d
 	_check(chalk.get_ground_gadgets().size() == 2, "only the two approved gadgets spawned")
 
 	var target := PlayerCharacter.new()
+	target.visual_slot = SketchHeroes.MAGE # SS-F8a: a Knight would shrug off the first catch
 	target.is_bot = true
 	target.peer_id = 501
 	target.position = Vector3(-5, 0.85, -4)
