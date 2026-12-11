@@ -154,6 +154,9 @@ func _prefs() -> void:
 	SketchPrefs.set_volume("Effects", 0.5)
 	_check(is_equal_approx(SketchPrefs.volume("Effects"), 0.5) and AudioServer.get_bus_index("Effects") >= 0, "the Effects volume is kept")
 	SketchPrefs.set_volume("Effects", 1.0)
+	# Codex P2 on #44: High restores this platform's MSAA (the web build overrides it in project.godot).
+	SketchPrefs.set_quality("high")
+	_check(get_tree().root.msaa_3d == int(ProjectSettings.get_setting_with_override("rendering/anti_aliasing/quality/msaa_3d")), "High uses this platform's MSAA")
 	SketchPrefs.set_quality("low")
 	var low := get_tree().root.scaling_3d_scale
 	SketchPrefs.set_quality("high")

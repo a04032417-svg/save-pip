@@ -42,6 +42,7 @@ func _ready() -> void:
 	_fill_keys()
 	keys = _panel(Vector2.ZERO, _key_row)
 	keys.add_to_group("hidden_by_menu") # the pause menu lists every key; the bar would sit under it (Gemini on #44)
+	add_to_group("key_hints") # rebinding in Settings refreshes the bar (Codex P2 on #44)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 
@@ -161,6 +162,11 @@ func _fill_keys() -> void:
 		essentials.append([SketchKeys.label("ping"), "Ping"])
 	for pair: Array in essentials:
 		_key_row.add_child(_key_cap(str(pair[0]), str(pair[1])))
+
+func refresh_keys() -> void:
+	if _key_row != null:
+		_fill_keys()
+		_layout.call_deferred()
 
 ## On the web the layout is learned from real presses: an AZERTY player's first Z shows "ZQSD" here.
 func _input(event: InputEvent) -> void:
