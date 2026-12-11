@@ -636,7 +636,7 @@ func _solo() -> void:
 	if not title_left.is_empty():
 		_finish(false, "title text not translated: %s" % [title_left])
 		return
-	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
+	# The title's Play button: one call from the title straight into Sunbreak Cove as the Scout.
 	Lobby.start_solo_raid(2)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
 		_finish(false, "solo raid did not start with three bots: state %d seats %s" % [Lobby.state, Lobby.seats])
