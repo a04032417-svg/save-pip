@@ -904,13 +904,17 @@ func _solo() -> void:
 	var cove := cove_game.get_node_or_null("PracticeCove")
 	var signs := cove.find_children("Sign_*", "Label3D", true, false).size() if cove != null else 0
 	var cove_round: SketchRound = cove_game.island_round
+	# Two bridges back to back: chalk really recharges at once here (the host's cooldown, not just the preview).
+	cove_game.chalk.request_bridge(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
+	cove_game.chalk.request_bridge(SketchIsland.GAPS[1][0], SketchIsland.GAPS[1][1])
+	var instant_chalk: bool = cove_game.chalk.get_bridges().size() == 2
 	var practice_ok: bool = Lobby.practice and cove_game.players_root.get_child_count() == 1 and cove_game.ram == null \
 		and cove_game.ghost == null and cove_game.frog == null and not cove_game.bees.can_process() \
 		and is_equal_approx(cove_round.seconds_left, cove_round.full_duration) and cove_game.chalk.cooldown_for("bridge") == 0.0 \
-		and signs >= 20 and cove_game.get_node_or_null("Tutorial") == null
-	var detail := "players %d ram %s ghost %s frog %s bees %s tide %.1f/%.1f signs %d" % [cove_game.players_root.get_child_count(),
-		cove_game.ram != null, cove_game.ghost != null, cove_game.frog != null, cove_game.bees.can_process(),
-		cove_round.seconds_left, cove_round.full_duration, signs]
+		and signs >= 20 and cove_game.get_node_or_null("Tutorial") == null and instant_chalk
+	var detail := "instant chalk %s players %d ram %s ghost %s frog %s bees %s tide %.1f/%.1f signs %d" % [instant_chalk,
+		cove_game.players_root.get_child_count(), cove_game.ram != null, cove_game.ghost != null, cove_game.frog != null,
+		cove_game.bees.can_process(), cove_round.seconds_left, cove_round.full_duration, signs]
 	Lobby.leave()
 	await get_tree().process_frame
 	if not practice_ok or Lobby.practice or int(entry.airship.data.get("salvage", salvage_before)) != salvage_before:
