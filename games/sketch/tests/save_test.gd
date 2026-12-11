@@ -26,8 +26,26 @@ func _ready() -> void:
 	_simultaneous_stores()
 	await _journal_restart()
 	_stage_times()
+	await _cloud()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+## SS-27 (owner #27): the portal copy wins only when it is further along; off the web nothing happens.
+func _cloud() -> void:
+	var fresh := SketchSave.defaults()
+	var played := SketchSave.defaults()
+	played["receipts"] = {"r1": {"loot": 10, "bonus": 0, "total": 10}}
+	played["salvage"] = 10
+	var more := played.duplicate(true)
+	more["upgrades"] = ["extra_bridge"]
+	_check(SketchCloud.progress(fresh) == 0 and SketchCloud.progress(played) == 1 and SketchCloud.progress(more) == 2, "save progress counts receipts and upgrades")
+	_check(SketchCloud.should_adopt(fresh, played) and SketchCloud.should_adopt(played, more), "a portal copy further along is taken")
+	_check(not SketchCloud.should_adopt(more, played) and not SketchCloud.should_adopt(played, played), "never a downgrade or a same-progress swap")
+	var future := more.duplicate(true)
+	future["schema"] = SketchSave.SCHEMA + 1
+	_check(not SketchCloud.should_adopt(fresh, future) and not SketchCloud.should_adopt(fresh, {}), "a newer-version or empty portal copy is ignored")
+	var store := SketchSave.new("user://save_test/cloud.json")
+	_check(not await store.adopt(more), "desktop saves never adopt a portal copy")
 
 func _check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)

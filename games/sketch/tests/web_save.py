@@ -1,5 +1,6 @@
 """Two real tabs using the Web Smoke export and the same IndexedDB profile."""
 
+import json
 from itertools import count
 from time import monotonic
 
@@ -7,7 +8,7 @@ from time import monotonic
 def verify(browser, smoke_url):
     url = smoke_url.replace("smoke=1", "smoke=save")
     context = browser.new_context(viewport={"width": 800, "height": 450})
-    context.add_init_script("""
+    INIT = """
         window.sketchSaveResults = {};
         window.sketchSaveReply = (token, result) => {
             window.sketchSaveResults[token] = JSON.parse(result);
@@ -27,7 +28,8 @@ def verify(browser, smoke_url):
             }
             return put.apply(this, args);
         };
-    """)
+    """
+    context.add_init_script(INIT)
     errors = []
     tokens = count()
 
@@ -136,7 +138,26 @@ def verify(browser, smoke_url):
             b.wait_for_timeout(250)
         else:
             raise AssertionError(card)
+        # SS-27 (owner #27): every committed change is also written to the portal's storage (Playgama
+        # Bridge; localStorage on this test platform). Copy that storage into a brand-new browser
+        # profile, as a portal account would on another device: its first launch takes the progress.
+        latest = reply(b, dispatch(b, "profile"))["view"]
+        portal_copy = b.evaluate("() => JSON.stringify(Object.assign({}, localStorage))")
         assert not errors, errors
     finally:
         context.close()
-    print("[WEB_SAVE] PASS simultaneous tabs, purchase race, reload/replay, legacy import and abort")
+    device = browser.new_context(viewport={"width": 800, "height": 450})
+    try:
+        device.add_init_script(INIT)
+        json.loads(portal_copy)  # a JSON object literal, pasted into the script below
+        device.add_init_script(
+            "(() => { const saved = %s; for (const key in saved) localStorage.setItem(key, saved[key]); })()" % portal_copy)
+        page = device.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url, wait_until="domcontentloaded")
+        moved = reply(page, dispatch(page, "profile"))["view"]
+        assert moved["salvage"] == latest["salvage"] and moved["upgrades"] == latest["upgrades"], (moved, latest)
+        assert not errors, errors
+    finally:
+        device.close()
+    print("[WEB_SAVE] PASS simultaneous tabs, purchase race, reload/replay, legacy import, abort, portal copy to a new device")
