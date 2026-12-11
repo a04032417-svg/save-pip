@@ -1,0 +1,206 @@
+extends CanvasLayer
+## Gameplay fingers have fixed roles until lifted. Stick and button fingers never count toward orbit.
+
+const ACTION_DEVICE := -2
+const ACTIONS := [&"ping", &"deploy_decoy", &"interact", &"jump"]
+const CAPTIONS := ["Ping", "Decoy", "Grab", "Jump"]
+const BUTTON_SIZE := Vector2(55, 48)
+const STICK_RADIUS := 49.0
+const STICK_TRAVEL := 36.0
+const INK := Color(0.07, 0.17, 0.24, 0.93)
+const CHALK := Color("#fff2d3")
+
+var move_vector := Vector2.ZERO
+var _orbit := Vector2.ZERO
+var _chalk: Node
+var _surface := Control.new()
+var _stick := -1
+var _drawing := -1
+var _orbiting := false
+var _free_fingers: Dictionary = {}
+var _buttons: Dictionary = {}
+var _focused := true
+var _touch_device := false
+
+func _ready() -> void:
+	layer = 12
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_surface)
+	_surface.draw.connect(_draw_controls)
+	_surface.resized.connect(_surface.queue_redraw)
+	if DisplayServer.get_name() != "headless":
+		var device: Variant = Bridge.device
+		_touch_device = DisplayServer.is_touchscreen_available() or (device != null and device.type in ["mobile", "tablet"])
+		if _touch_device:
+			get_window().size_changed.connect(_resize.call_deferred)
+			_resize.call_deferred()
+	hide()
+
+func _process(_delta: float) -> void:
+	var chalk := _active_chalk()
+	if chalk != _chalk:
+		_reset()
+		_chalk = chalk
+	visible = is_instance_valid(_chalk)
+
+func _resize() -> void:
+	var window := get_window()
+	# Fit the title, raid HUD and result card on portrait phones without changing their layouts.
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	window.content_scale_size = Vector2i(maxi(window.size.x, 540), 1)
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+
+func _active_chalk() -> Node:
+	if not _touch_device or not _focused or get_tree().paused or SketchRaidOverlay.menu_open or Lobby.state != Lobby.State.PLAYING:
+		return null
+	var entry := get_tree().current_scene
+	var game: Node = entry.get("game") if entry != null else null
+	if not is_instance_valid(game) or not game.is_inside_tree():
+		return null
+	var round: SketchRound = game.island_round
+	if round == null or round.phase >= SketchRound.Phase.ESCAPED:
+		return null
+	return game.chalk
+
+func take_orbit() -> Vector2:
+	var motion := _orbit
+	_orbit = Vector2.ZERO
+	return motion
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_focused = false
+		_reset()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focused = true
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return
+	var chalk := _active_chalk()
+	if chalk == null:
+		return
+	if chalk != _chalk:
+		_reset()
+		_chalk = chalk
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_press(event.index, event.position)
+		else:
+			_release(event.index, event.position, event.canceled)
+	else:
+		_drag(event.index, event.position)
+	_surface.queue_redraw()
+	get_viewport().set_input_as_handled()
+
+func _press(index: int, at: Vector2) -> void:
+	for i in ACTIONS.size():
+		if _button_rect(i).has_point(at):
+			if not _buttons.values().has(i):
+				_buttons[index] = i
+				_send_action(i, true)
+			return
+	if _stick == -1 and at.distance_to(_stick_center()) <= STICK_RADIUS + 10.0:
+		_stick = index
+		_move_stick(at)
+		return
+
+	_free_fingers[index] = at
+	if _free_fingers.size() >= 2:
+		_orbiting = true
+		if _drawing != -1:
+			_chalk.cancel_touch_stroke()
+			_drawing = -1
+	elif not _orbiting and at.x >= _surface.size.x * 0.5:
+		_drawing = index
+		_chalk.begin_touch_stroke(at)
+
+func _release(index: int, at: Vector2, canceled: bool) -> void:
+	if _buttons.has(index):
+		var button: int = _buttons[index]
+		_buttons.erase(index)
+		_send_action(button, false)
+	elif index == _stick:
+		_stick = -1
+		move_vector = Vector2.ZERO
+	else:
+		_free_fingers.erase(index)
+		if index == _drawing:
+			_drawing = -1
+			if canceled:
+				_chalk.cancel_touch_stroke()
+			else:
+				_chalk.end_touch_stroke(at)
+		if _free_fingers.is_empty():
+			_orbiting = false
+
+func _drag(index: int, at: Vector2) -> void:
+	if index == _stick:
+		_move_stick(at)
+	elif _free_fingers.has(index):
+		var previous: Vector2 = _free_fingers[index]
+		_free_fingers[index] = at
+		if index == _drawing:
+			_chalk.drag_touch_stroke(at)
+		elif _orbiting and _free_fingers.size() >= 2:
+			_orbit += (at - previous) / float(_free_fingers.size())
+
+func _reset() -> void:
+	if is_instance_valid(_chalk):
+		_chalk.cancel_touch_stroke()
+	for button: int in _buttons.values():
+		_send_action(button, false)
+	_buttons.clear()
+	_free_fingers.clear()
+	_stick = -1
+	_drawing = -1
+	_orbiting = false
+	move_vector = Vector2.ZERO
+	_orbit = Vector2.ZERO
+	_surface.queue_redraw()
+
+func _send_action(button: int, pressed: bool) -> void:
+	var event := InputEventAction.new()
+	event.device = ACTION_DEVICE
+	event.action = ACTIONS[button]
+	event.pressed = pressed
+	event.strength = 1.0 if pressed else 0.0
+	Input.parse_input_event(event)
+
+func _move_stick(at: Vector2) -> void:
+	var offset := (at - _stick_center()) / STICK_TRAVEL
+	var strength := clampf((offset.length() - 0.12) / 0.88, 0.0, 1.0)
+	move_vector = offset.normalized() * strength
+
+func _stick_center() -> Vector2:
+	return Vector2(67, _surface.size.y - 62)
+
+func _button_rect(index: int) -> Rect2:
+	var scale_factor := _surface.size.x / float(get_window().size.x)
+	var offset := Vector2(69 + (ACTIONS.size() - 1 - index) * 61, 54)
+	return Rect2(_surface.size - offset * scale_factor, BUTTON_SIZE * scale_factor)
+
+func _draw_controls() -> void:
+	if not visible:
+		return
+	var center := _stick_center()
+	_surface.draw_circle(center, STICK_RADIUS, INK, true, -1.0, true)
+	_surface.draw_arc(center, STICK_RADIUS, 0, TAU, 48, CHALK, 2.0, true)
+	_surface.draw_circle(center + move_vector * STICK_TRAVEL, 18.0, CHALK, true, -1.0, true)
+	# Decoy and ping target the centre of the view, so the button finger never changes their aim.
+	_surface.draw_arc(_surface.size * 0.5, 5.0, 0, TAU, 16, CHALK, 1.5, true)
+	var font := ThemeDB.fallback_font
+	for i in ACTIONS.size():
+		var rect := _button_rect(i)
+		var pressed := _buttons.values().has(i)
+		var style := StyleBoxFlat.new()
+		style.bg_color = CHALK if pressed else INK
+		style.border_color = CHALK
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(13)
+		_surface.draw_style_box(style, rect)
+		var width := font.get_string_size(CAPTIONS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		_surface.draw_string(font, rect.get_center() + Vector2(-width * 0.5, 6), CAPTIONS[i],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK if pressed else CHALK)
