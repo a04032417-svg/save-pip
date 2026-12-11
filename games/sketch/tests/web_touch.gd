@@ -56,6 +56,7 @@ func _process(_delta: float) -> void:
 			data["note"] = game.chalk.last_note
 			var stick: Vector2 = Touch._stick_center() / viewport_size
 			data["stick"] = [stick.x, stick.y]
+			data["stick_captured"] = Touch._stick >= 0
 			for i in Touch.ACTIONS.size():
 				var center: Vector2 = Touch._button_rect(i).get_center() / viewport_size
 				data[String(Touch.ACTIONS[i])] = [center.x, center.y]

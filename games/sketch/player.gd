@@ -190,7 +190,8 @@ func _update_camera_input(delta: float) -> void:
 		var right_y := Input.get_joy_axis(_joypad, JOY_AXIS_RIGHT_Y)
 		pitch = signf(right_y) * inverse_lerp(JOYPAD_DEADZONE, 1.0, maxf(absf(right_y), JOYPAD_DEADZONE))
 		var stick := Vector2(turn, pitch).limit_length()
-		var chalk := get_parent().get_parent().get_node_or_null("ChalkSystem") as ChalkSystem
+		var game := get_parent().get_parent()
+		var chalk := game.get("chalk") as ChalkSystem
 		if chalk != null and chalk.is_joypad_stroke():
 			_joy_aim = (joypad_aim() + stick * delta * 500.0).clamp(bounds.position, bounds.end)
 			turn = 0.0

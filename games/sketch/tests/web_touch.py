@@ -63,7 +63,9 @@ def verify(url, screenshot, chromium):
             # Confirm the virtual stick moves the hero. Then frame the bridge using the smoke fixture
             # so timing and bots cannot decide where the finger needs to land.
             stick_x, stick_y = pixels(state()["stick"])
-            touch("touchStart", (stick_x, stick_y))
+            # On a narrow phone the hit area includes the visible outer edge and its margin.
+            touch("touchStart", (stick_x + 54, stick_y))
+            wait_for("sketchTouchTest.stick_captured")
             touch("touchMove", (stick_x + 16, stick_y - 35))
             wait_for("sketchTouchTest.position[0] > -14.0")
             touch("touchEnd")

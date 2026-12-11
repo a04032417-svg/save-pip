@@ -102,7 +102,7 @@ func _press(index: int, at: Vector2) -> void:
 				_buttons[index] = i
 				_send_action(i, true)
 			return
-	if _stick == -1 and at.distance_to(_stick_center()) <= STICK_RADIUS + 10.0:
+	if _stick == -1 and at.distance_to(_stick_center()) <= (STICK_RADIUS + 10.0) * _control_scale():
 		_stick = index
 		_move_stick(at)
 		return
@@ -175,15 +175,19 @@ func _send_action(button: int, pressed: bool) -> void:
 	Input.parse_input_event(event)
 
 func _move_stick(at: Vector2) -> void:
-	var offset := (at - _stick_center()) / STICK_TRAVEL
+	var offset := (at - _stick_center()) / (STICK_TRAVEL * _control_scale())
 	var strength := clampf((offset.length() - 0.12) / 0.88, 0.0, 1.0)
 	move_vector = offset.normalized() * strength
 
+func _control_scale() -> float:
+	return _surface.size.x / float(maxi(get_window().size.x, 1))
+
 func _stick_center() -> Vector2:
-	return Vector2(67, _surface.size.y - 62)
+	var offset := Vector2(67.0, 62.0) * _control_scale()
+	return Vector2(offset.x, _surface.size.y - offset.y)
 
 func _button_rect(index: int) -> Rect2:
-	var scale_factor := _surface.size.x / float(get_window().size.x)
+	var scale_factor := _control_scale()
 	var offset := Vector2(69 + (ACTIONS.size() - 1 - index) * 61, 54)
 	return Rect2(_surface.size - offset * scale_factor, BUTTON_SIZE * scale_factor)
 
@@ -191,9 +195,11 @@ func _draw_controls() -> void:
 	if not visible:
 		return
 	var center := _stick_center()
-	_surface.draw_circle(center, STICK_RADIUS, INK, true, -1.0, true)
-	_surface.draw_arc(center, STICK_RADIUS, 0, TAU, 48, CHALK, 2.0, true)
-	_surface.draw_circle(center + move_vector * STICK_TRAVEL, 18.0, CHALK, true, -1.0, true)
+	var scale_factor := _control_scale()
+	var stick_radius := STICK_RADIUS * scale_factor
+	_surface.draw_circle(center, stick_radius, INK, true, -1.0, true)
+	_surface.draw_arc(center, stick_radius, 0, TAU, 48, CHALK, 2.0 * scale_factor, true)
+	_surface.draw_circle(center + move_vector * STICK_TRAVEL * scale_factor, 18.0 * scale_factor, CHALK, true, -1.0, true)
 	# Decoy and ping target the centre of the view, so the button finger never changes their aim.
 	_surface.draw_arc(_surface.size * 0.5, 5.0, 0, TAU, 16, CHALK, 1.5, true)
 	var font := ThemeDB.fallback_font
