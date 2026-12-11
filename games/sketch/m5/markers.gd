@@ -17,6 +17,7 @@ const NAME_RANGE := 9.0
 var raft_ring: MeshInstance3D
 var raft_label: Label3D
 var monster_rings := {} # monster node -> MeshInstance3D
+var _monster_sprites := {} # monster node -> its Sprite3D doodles (SS-N19 fade)
 var arrow: Polygon2D
 var arrow_label: Label
 
@@ -194,8 +195,11 @@ func _fade_if_blocking(monster: Node3D) -> void:
 			cam.unproject_position(me.global_position + Vector3(0, 0.9, 0)))
 		if nearer and gap_px < get_viewport().get_visible_rect().size.y * 0.16:
 			alpha = 0.45
-	for sprite in monster.find_children("*", "Sprite3D", true, false):
-		(sprite as Sprite3D).modulate.a = alpha
+	if not _monster_sprites.has(monster):
+		_monster_sprites[monster] = monster.find_children("*", "Sprite3D", true, false) # once, not per frame
+	for sprite in _monster_sprites[monster]:
+		if is_instance_valid(sprite):
+			(sprite as Sprite3D).modulate.a = alpha
 
 func _update_arrow(me: PlayerCharacter, carrying: bool, open_positions: Array, raft_spot: Vector3, over: bool) -> void:
 	arrow.visible = false
