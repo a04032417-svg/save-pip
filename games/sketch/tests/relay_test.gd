@@ -19,6 +19,7 @@ func _check(ok: bool, what: String) -> void:
 func _run() -> void:
 	_handshake_and_targets()
 	_large_packet_and_budget()
+	_stress_and_cut_parts()
 	_duplicates_and_damage()
 	_departures()
 	_closed_room()
@@ -129,6 +130,48 @@ func _large_packet_and_budget() -> void:
 	before = host.sent_messages
 	_step(hub, peers, 5.0)
 	_check(host.sent_messages - before <= 6 and guest.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED, "a quiet room sends only keepalives and stays connected")
+
+## Gemini on #57: a flood of packets keeps order and the message bound; a host cut off in the
+## middle of a large packet leaves the guest with nothing half-read, and the guest gives up.
+func _stress_and_cut_parts() -> void:
+	var room := _room(1)
+	var hub = room[0]
+	var peers: Array = room[1]
+	var host: SketchBridgePeer = peers[0]
+	var guest: SketchBridgePeer = peers[1]
+	_step(hub, peers, 0.5)
+	var before := host.sent_messages
+	var start := float(_t.now)
+	var sent := [0]
+	_step(hub, peers, 2.0, func():
+		for k in 200:
+			var packet := PackedByteArray()
+			packet.resize(200)
+			packet.encode_u32(0, sent[0])
+			sent[0] += 1
+			host.set_target_peer(0)
+			host.put_packet(packet))
+	_step(hub, peers, 0.5)
+	var got := _drain(guest)
+	var in_order: bool = got.size() == sent[0]
+	for i in got.size():
+		in_order = in_order and (got[i][2] as PackedByteArray).decode_u32(0) == i
+	_check(in_order, "a flood of %d packets (40 KB a frame) arrives complete and in order" % sent[0])
+	var seconds := float(_t.now) - start
+	var bound: float = SketchBridgePeer.FLUSH_HZ * seconds + sent[0] * 211.0 / SketchBridgePeer.CHUNK + 2.0
+	_check(host.sent_messages - before <= bound, "messages stay within 30 a second plus one per full batch (%d <= %d)" % [host.sent_messages - before, int(bound)])
+	var big := PackedByteArray()
+	big.resize(100_000)
+	host.set_target_peer(0)
+	host.put_packet(big) # two full parts go at once; the last waits for the host's next poll
+	# The first two parts arrive, then the host's tab vanishes before its next frame.
+	_t.now = float(_t.now) + 0.2
+	hub.tick(_t.now)
+	hub.cut("h0st")
+	_step(hub, [guest], 0.5)
+	_check(guest.get_available_packet_count() == 0, "a packet cut off half-way is never handed to the game")
+	_step(hub, [guest], SketchBridgePeer.SILENCE)
+	_check(guest.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED and guest._parts.is_empty() and guest.end_reason == "The host disconnected.", "and the guest gives up on the silent host with nothing half-read kept")
 
 func _duplicates_and_damage() -> void:
 	var room := _room(1)

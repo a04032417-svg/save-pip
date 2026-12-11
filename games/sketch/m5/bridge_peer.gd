@@ -29,6 +29,9 @@ const FRAME_HEADER := 11
 ## Seconds; tests replace it to drive time.
 var clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0
 ## Relay messages and payload bytes sent, for the CI budget (30 messages/s, 24 KB/s per peer).
+## The rate cap holds while a player sends under CHUNK bytes per 1/FLUSH_HZ s; above that each full
+## batch goes at once (a relay message must stay under 64 KB), so the count is at most
+## FLUSH_HZ per second plus one per CHUNK bytes.
 var sent_messages := 0
 var sent_bytes := 0
 ## Game packets in and out, for the same budget report.
@@ -143,21 +146,20 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 		return ERR_UNCONFIGURED
 	packets_out += 1
 	var target := _target if _host else 1
-	var offset := 0
-	while true:
+	# One part per CHUNK bytes (at least one, for an empty packet): a bounded loop (Gemini on #57).
+	var parts := maxi(1, ceili(buffer.size() / float(CHUNK)))
+	for part in parts:
+		var offset := part * CHUNK
 		var length := mini(CHUNK, buffer.size() - offset)
-		var last := offset + length >= buffer.size()
 		_out.put_32(target)
 		_out.put_u8(_channel)
 		_out.put_u8(_mode)
-		_out.put_u8(PART_WHOLE if last else PART_MORE)
+		_out.put_u8(PART_WHOLE if part == parts - 1 else PART_MORE)
 		_out.put_u32(length)
 		_out.put_data(buffer.slice(offset, offset + length))
-		offset += length
+		# A full batch goes at once, whatever the rate: one relay message must stay under 64 KB.
 		if _out.get_size() >= CHUNK:
 			_flush()
-		if last:
-			break
 	return OK
 
 func _poll() -> void:
@@ -216,7 +218,8 @@ func _send(type: String, data: Dictionary, to: String) -> void:
 		return
 	relay.send(type, data, to)
 	sent_messages += 1
-	sent_bytes += type.length() + (str(data.get("b", "")).length() if data.has("b") else 0) + 16
+	# The JSON the relay carries (Gemini on #57: measured, not estimated).
+	sent_bytes += type.length() + JSON.stringify(data).length()
 	_sent_at = clock.call()
 
 func _on_message(from: String, type: String, data: Dictionary) -> void:
@@ -342,4 +345,5 @@ func _release() -> void:
 	relay.leave()
 	relay = null
 	_inbox.clear()
+	_parts.clear()
 	_out.clear()
