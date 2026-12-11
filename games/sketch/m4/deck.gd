@@ -85,17 +85,18 @@ func refresh(view: Dictionary, seats: Dictionary, trims: Dictionary, island: Str
 
 func _build_stage() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("#2f74b5")
-	sky_material.sky_horizon_color = Color("#cfe6ee")
-	sky_material.ground_horizon_color = Color("#cfe6ee")
-	sky_material.ground_bottom_color = Color("#8db8d6")
+	# Gemini (title critique): navy sky fading to a soft chalk-white horizon.
+	sky_material.sky_top_color = Color("#1D2440")
+	sky_material.sky_horizon_color = Color("#BFE9F0")
+	sky_material.ground_horizon_color = Color("#BFE9F0")
+	sky_material.ground_bottom_color = Color("#1D2440")
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#aab8c8")
+	environment.ambient_light_color = Color("#c9c2b8")
 	environment.ambient_light_energy = 0.55
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
