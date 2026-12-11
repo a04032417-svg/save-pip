@@ -152,8 +152,8 @@ func _fill_card(round: SketchRound) -> void:
 			SketchLang.list(round.extracted_loot), progress, SketchStages.clock(round.seconds_left),
 			SketchStages.clock(best_time) if best_time >= 0.0 else "—"]
 	else:
-		card_title.text = "Washed out by the tide"
-		card_body.text = "The island went under with the treasure.\nDraw the raft earlier next time: a loop on the water by the dock, then step onto it with the treasure."
+		card_title.text = tr("Washed out by the tide")
+		card_body.text = tr("The island went under with the treasure.\nDraw the raft earlier next time: a loop on the water by the dock, then step onto it with the treasure.")
 	var host := Net.is_server_active()
 	card_buttons.visible = host
 	card_wait.visible = not host

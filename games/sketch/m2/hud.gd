@@ -79,7 +79,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var seconds := ceili(round.seconds_left)
 	timer.text = tr("TIDE   %d:%02d") % [seconds / 60, seconds % 60]
-	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else "Carry treasure to Tidebreak Dock"
+	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else tr("Carry treasure to Tidebreak Dock")
 	var player := round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	# SS-F1 (Codex #20): at the dock the stage goal stays on screen, with what is already aboard.
 	var goal := int(SketchStages.row(Lobby.stage)["goal"]) if Net.lobby_enabled else 1
