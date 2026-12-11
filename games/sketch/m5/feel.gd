@@ -201,7 +201,7 @@ func _update_pops(delta: float) -> void:
 # --- ping ---------------------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("ping"):
+	if not event.is_action_pressed("ping") or SketchRaidOverlay.menu_open:
 		return
 	var game := _game()
 	var cam := get_viewport().get_camera_3d()

@@ -140,6 +140,16 @@ func _process(delta: float) -> void:
 		_update_ghost()
 		return
 
+	if SketchRaidOverlay.menu_open:
+		# SS-F4b (owner #19): no drawing behind an open menu; a stroke in progress is dropped, not committed.
+		if is_dragging_bridge or not raft_stroke.is_empty():
+			is_dragging_bridge = false
+			chalk_stroke.clear()
+			reset_preview()
+			raft_stroke.clear()
+			_update_ghost()
+		return
+
 	if Input.is_action_just_pressed("draw_bridge"):
 		var water_hit := _dock_water_cursor()
 		if water_hit.is_finite() and not island_round.raft_drawn:
