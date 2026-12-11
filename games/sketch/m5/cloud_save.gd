@@ -16,14 +16,20 @@ static var launch_checked := false
 static var _sending := false
 static var _queued := ""
 
-## How far a save has come: every committed write adds a settlement receipt or an upgrade.
+## How far a save has come: every committed write adds a settlement receipt or an upgrade. Fields of
+## the wrong type count as empty, so a malformed portal copy can never stop the game loading (Codex P2).
 static func progress(save: Dictionary) -> int:
-	return (save.get("receipts", {}) as Dictionary).size() + (save.get("upgrades", []) as Array).size() \
-		+ (save.get("settled_rounds", []) as Array).size()
+	return _count(save.get("receipts")) + _count(save.get("upgrades")) + _count(save.get("settled_rounds"))
 
-## True when the portal copy should replace the local save.
+static func _count(value: Variant) -> int:
+	return (value as Dictionary).size() if value is Dictionary else ((value as Array).size() if value is Array else 0)
+
+## True when the portal copy should replace the local save (judged on the migrated, repaired copy).
 static func should_adopt(local: Dictionary, remote: Dictionary) -> bool:
-	return not remote.is_empty() and not SketchSave.migrate(remote).is_empty() and progress(remote) > progress(local)
+	if remote.is_empty():
+		return false
+	var readable := SketchSave.migrate(remote)
+	return not readable.is_empty() and progress(readable) > progress(local)
 
 static func _storage() -> Object:
 	if not OS.has_feature("web") or not Engine.get_main_loop() is SceneTree:
@@ -31,7 +37,9 @@ static func _storage() -> Object:
 	var bridge := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Bridge")
 	return bridge.get("storage") as Object if bridge != null else null
 
-## Write the committed save to the portal (latest wins; a write in flight queues the next one).
+## Write the committed save to the portal. Writes go one at a time; before each, the portal copy is
+## read and the write is skipped if the portal already holds more progress (another tab or device got
+## there first: an older snapshot never replaces a newer one; Codex P2 on #51).
 static func push(save: Dictionary) -> void:
 	var storage := _storage()
 	if storage == null or not launch_checked or progress(save) == 0:
@@ -43,27 +51,42 @@ static func push(save: Dictionary) -> void:
 		_queued = text
 		return
 	_sending = true
-	storage.call("set", KEY, text, func(_ok: bool) -> void:
-		_sending = false
-		if not _queued.is_empty():
-			var next := _queued
-			_queued = ""
-			push(JSON.parse_string(next)))
+	var read: Dictionary = await pull()
+	var remote: Dictionary = read.get("save", {})
+	if not bool(read.get("ok", false)) or progress(SketchSave.migrate(remote) if not remote.is_empty() else {}) > progress(save):
+		_finish_send()
+		return
+	storage.call("set", KEY, text, func(_ok: bool) -> void: _finish_send())
 
-## The portal copy, or {} when there is none, on error, off the web, or after PULL_SECONDS.
+static func _finish_send() -> void:
+	_sending = false
+	if not _queued.is_empty():
+		var next: Variant = JSON.parse_string(_queued)
+		_queued = ""
+		if next is Dictionary:
+			push(next)
+
+## {"ok": true, "save": portal copy or {}} after a successful read (an empty portal is ok too);
+## {"ok": false} on error, off the web, or after PULL_SECONDS (Codex P1 on #51: a failed read must
+## never look like an empty portal, or the next upload would erase real progress).
 static func pull() -> Dictionary:
 	var storage := _storage()
 	if storage == null:
-		return {}
-	var box := {"done": false, "value": {}}
+		return {"ok": false}
+	var box := {"done": false, "ok": false, "save": {}}
 	storage.call("get", KEY, func(ok: bool, value: Variant) -> void:
+		box["ok"] = ok
 		if ok and value is String and not String(value).is_empty():
 			var parsed: Variant = JSON.parse_string(value)
 			if parsed is Dictionary:
-				box["value"] = parsed
+				box["save"] = parsed
+			else:
+				box["ok"] = false # unreadable: treat like a failed read, never overwrite it blindly
 		box["done"] = true)
 	var tree := Engine.get_main_loop() as SceneTree
 	var deadline := Time.get_ticks_msec() + int(PULL_SECONDS * 1000.0)
 	while not box["done"] and Time.get_ticks_msec() < deadline:
 		await tree.process_frame
-	return box["value"]
+	if not box["done"]:
+		return {"ok": false}
+	return {"ok": box["ok"], "save": box["save"]}

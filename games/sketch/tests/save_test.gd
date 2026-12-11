@@ -44,6 +44,9 @@ func _cloud() -> void:
 	var future := more.duplicate(true)
 	future["schema"] = SketchSave.SCHEMA + 1
 	_check(not SketchCloud.should_adopt(fresh, future) and not SketchCloud.should_adopt(fresh, {}), "a newer-version or empty portal copy is ignored")
+	var broken := {"schema": 1, "receipts": null, "upgrades": "x", "settled_rounds": 7}
+	_check(SketchCloud.progress(broken) == 0 and not SketchCloud.should_adopt(fresh, broken), "a malformed portal copy counts as empty and never stops loading")
+	_check(not (await SketchCloud.pull())["ok"], "off the web a read is never 'ok' (uploads stay off)")
 	var store := SketchSave.new("user://save_test/cloud.json")
 	_check(not await store.adopt(more), "desktop saves never adopt a portal copy")
 

@@ -163,12 +163,16 @@ func _refresh_progress() -> void:
 	if not _cloud_checked and OS.has_feature("web"):
 		# SS-27: once per launch, before the first raid (Lobby.local_save_loading is still on).
 		_cloud_checked = true
-		var remote := await SketchCloud.pull()
-		if SketchCloud.should_adopt(airship.data, remote):
-			await airship.adopt(remote)
-		SketchCloud.launch_checked = true
-		if SketchCloud.progress(airship.data) > SketchCloud.progress(remote) and airship.available:
-			SketchCloud.push(airship.data) # the portal copy starts from this browser's progress
+		var read: Dictionary = await SketchCloud.pull()
+		var remote: Dictionary = read.get("save", {})
+		if bool(read.get("ok", false)):
+			if SketchCloud.should_adopt(airship.data, remote):
+				await airship.adopt(remote)
+			# Uploads start only after a real read (Codex P1 on #51): a failed or slow read leaves them off
+			# for this launch, so it can never overwrite progress it did not see.
+			SketchCloud.launch_checked = true
+			if SketchCloud.progress(airship.data) > SketchCloud.progress(SketchSave.migrate(remote) if not remote.is_empty() else {}) and airship.available:
+				SketchCloud.push(airship.data) # the portal copy starts from this browser's progress
 	pending_settlements.merge(pending)
 	for round_id: String in pending:
 		await _save_settlement(round_id)
