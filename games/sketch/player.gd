@@ -176,6 +176,11 @@ func _unhandled_input(event: InputEvent) -> void:
 ## SS-46: [jump now?, count to remember] for a press count arriving from a player's input stream. The
 ## first packet seen (a new or rejoined player) only sets the baseline, jumping if it carries the press
 ## itself; a lower count means the sender restarted its counter, which is a new baseline too.
+func _consume_jump_presses() -> void:
+	var inp: Dictionary = override_input if not override_input.is_empty() else Net.get_peer_input(peer_id)
+	if inp.has("jump_seq"):
+		_last_jump_seq = int(inp["jump_seq"])
+
 static func jump_edge(last_seq: int, seq: int, pressed: bool) -> Array:
 	if last_seq < 0 or seq < last_seq:
 		return [pressed, seq]
@@ -194,6 +199,11 @@ func _simulate_host_physics(delta: float) -> void:
 	if global_position.y < -8.0:
 		respawn_at_checkpoint()
 		return
+
+	# SS-46 (Codex P2 on #50): presses made while the player cannot jump (stunned, pulled by the hook)
+	# are used up now, so they never turn into a late jump afterwards.
+	if is_stunned or hook_target.is_finite():
+		_consume_jump_presses()
 
 	if is_stunned:
 		_spring_launch = Vector3.ZERO
