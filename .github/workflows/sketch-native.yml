@@ -42,7 +42,7 @@ jobs:
           mkdir -p build/windows
           timeout -k 5 300 "$GODOT_BIN" --headless --path games/sketch --export-release "Windows Desktop" ../../build/windows/SketchAndScavenge.exe 2>&1 | tee "$RUNNER_TEMP/windows.log"
           if grep -E 'SCRIPT ERROR|ERROR: Cannot export|Export failed' "$RUNNER_TEMP/windows.log"; then exit 1; fi
-          file build/windows/SketchAndScavenge.exe | tee /dev/stderr | grep -q 'PE32+ executable (GUI) x86-64'
+          file build/windows/SketchAndScavenge.exe | tee /dev/stderr | grep -qE 'PE32\+ executable.*\(GUI\).*x86-64'
           size=$(stat -c %s build/windows/SketchAndScavenge.exe)
           echo "windows exe: $size bytes"
           test "$size" -gt 60000000
