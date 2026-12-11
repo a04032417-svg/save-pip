@@ -25,6 +25,9 @@ const CHUNK := 36000 # raw bytes per batch: about 48 KB of base64, under the rel
 const PART_WHOLE := 0
 const PART_MORE := 1
 const FRAME_HEADER := 11
+## A packet still arriving in parts may not grow past this (Gemini on #57): a peer sending parts that
+## never end is dropped instead of filling memory. The game's largest packet is far smaller.
+const MAX_PACKET := 1 << 22
 
 ## Seconds; tests replace it to drive time.
 var clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0
@@ -62,6 +65,9 @@ var _mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
 var _refusing := false
 var _dropped: Array[int] = [] # peers this side disconnected, announced on the next poll
 
+## Both sides derive a guest's id from its relay id, so no round trip is needed. Two guests of one
+## room sharing an id (odds about 1 in 700 million for a full room) are not merged: the host turns
+## the second one away with "The room is full." (Gemini on #57).
 static func peer_id_for(relay_id: String) -> int:
 	var value := relay_id.hash() & 0x7FFFFFFF
 	return value if value > 1 else value + 2
@@ -294,6 +300,14 @@ func _read_batch(from: String, sender: int, data: Dictionary) -> void:
 		if not _host and not _for_me(target):
 			continue
 		var whole: PackedByteArray = _parts.get(sender, PackedByteArray()) + payload
+		if whole.size() > MAX_PACKET:
+			_parts.erase(sender)
+			if _host:
+				relay.send("bye", {}, from)
+				_drop(sender)
+			else:
+				_end("The host disconnected.")
+			return
 		if part == PART_MORE:
 			_parts[sender] = whole
 			continue

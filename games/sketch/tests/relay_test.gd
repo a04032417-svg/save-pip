@@ -197,6 +197,20 @@ func _duplicates_and_damage() -> void:
 	_check(guest.get_available_packet_count() == 0, "a frame longer than its batch is not read")
 	endpoint.message.emit("stranger", "p", {"s": 100, "b": Marshalls.raw_to_base64(frame.data_array)})
 	_check(guest.get_available_packet_count() == 0, "a guest ignores anyone but its host")
+	# Parts that never end: the host drops that guest instead of growing a packet without limit.
+	var gone := []
+	host.peer_disconnected.connect(func(id): gone.append(id))
+	var guest_relay = hub.players[1]
+	var chunk := PackedByteArray()
+	chunk.resize(SketchBridgePeer.CHUNK)
+	var endless := StreamPeerBuffer.new()
+	endless.put_32(1); endless.put_u8(0); endless.put_u8(0); endless.put_u8(SketchBridgePeer.PART_MORE)
+	endless.put_u32(chunk.size()); endless.put_data(chunk)
+	var batch := Marshalls.raw_to_base64(endless.data_array)
+	var host_endpoint = hub.players[0]
+	for i in SketchBridgePeer.MAX_PACKET / SketchBridgePeer.CHUNK + 2:
+		host_endpoint.message.emit(guest_relay.id, "p", {"s": 1000 + i, "b": batch})
+	_check(gone == [guest.get_unique_id()] and host.guest_ids().is_empty(), "a guest whose packet parts never end is dropped (no unbounded memory)")
 
 func _departures() -> void:
 	var room := _room(2)
