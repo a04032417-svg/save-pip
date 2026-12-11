@@ -1,0 +1,31 @@
+name: gemini-review-selftest
+# Bootstrap only: runs the reviewer from THIS branch on the big integration PR before it reaches main.
+# Limited to this one branch and these files; deleted before the branch is merged.
+on:
+  push:
+    branches: [gemini-reviewer-chunks]
+    paths: [".github/scripts/gemini_critic.py", ".github/workflows/gemini-review-selftest.yml"]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  statuses: write
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/66/head
+          path: pr
+          persist-credentials: false
+      - name: Review PR 66 in parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PR: "66"
+          ASK: "/gemini again (self-test: large PR read in parts)"
+          PR_DIR: pr
+        run: python3 .github/scripts/gemini_critic.py
