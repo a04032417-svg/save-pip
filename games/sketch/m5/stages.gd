@@ -42,8 +42,11 @@ static func row(index: int) -> Dictionary:
 static func chests(index: int) -> Array:
 	return LAYOUTS[row(index)["layout"]]
 
+## SS-F8b: today's daily raid adds one twist to its stage (set only while a daily raid runs).
+static var daily_twist := ""
+
 static func has_mod(index: int, mod: String) -> bool:
-	return (row(index)["mods"] as Array).has(mod)
+	return (row(index)["mods"] as Array).has(mod) or (not daily_twist.is_empty() and mod == daily_twist)
 
 ## Stars for one escape: 0 below the goal; 1 = goal; 2 = goal and fast, or a treasure beyond the goal;
 ## 3 = all three and fast (Gemini Q3: treasures + time, so rushing alone never earns 3).

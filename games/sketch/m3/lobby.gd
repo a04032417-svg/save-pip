@@ -34,6 +34,9 @@ var heroes: Dictionary = {}
 var stage := 0
 ## SS-F7c (owner #41): this solo raid is the practice cove (no monsters, no tide, nothing saved).
 var practice := false
+## SS-F8b (owner #11): a daily raid is running (solo); its result for the end card.
+var daily := false
+var daily_result: Dictionary = {}
 var message := ""
 var _authenticating: Dictionary = {}
 ## SS-16 (owner #16): a guest who drops mid-raid may take its seat back. Host: the token each guest
@@ -165,6 +168,7 @@ func _return_to_lobby(reason: String) -> void:
 	_rejoining.clear()
 	state = State.OFFLINE
 	practice = false
+	_end_daily()
 	seats.clear()
 	airship.clear()
 	_clear_receipt()
@@ -340,6 +344,7 @@ func return_to_hub() -> void:
 	if not Net.is_server_active() or state != State.PLAYING:
 		return
 	practice = false # the airship is the real game again
+	_end_daily()
 	_kept_seats.clear() # SS-16: kept seats belong to the raid that just ended
 	round_ending.emit()
 	for id in seats:
@@ -484,6 +489,23 @@ func start_practice(hero: int) -> void:
 	_set_stage(0)
 	_set_message("Practice cove: no tide, no monsters, nothing is saved.")
 	start_round()
+
+## SS-F8b: today's daily raid, solo, from the title (open whatever the campaign has unlocked).
+func start_daily(hero: int) -> void:
+	if state != State.OFFLINE or local_save_loading:
+		return
+	var today := SketchDaily.pick(SketchDaily.today())
+	daily = true
+	daily_result = {}
+	SketchStages.daily_twist = str(today["twist"])
+	start_solo_raid(hero, int(today["stage"]))
+	if state == State.OFFLINE:
+		_end_daily()
+
+func _end_daily() -> void:
+	daily = false
+	daily_result = {}
+	SketchStages.daily_twist = ""
 
 func start_solo_raid(hero: int, next_stage: int = 0) -> void:
 	if state != State.OFFLINE or local_save_loading:

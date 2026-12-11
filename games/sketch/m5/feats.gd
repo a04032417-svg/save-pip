@@ -1,6 +1,6 @@
 extends CanvasLayer
 class_name SketchFeats
-## SS-F8a (owner #11): ten feats, kept per device (co-op guests earn their own), each announced once
+## SS-F8a (owner #11): ten feats (twelve with the SS-F8b daily ones), kept per device (co-op guests earn their own), each announced once
 ## with a short toast; toasts queue so two never overlap. No leaderboards, no daily tasks.
 
 const LIST := [
@@ -14,6 +14,8 @@ const LIST := [
 	["chalk_master", "Chalk Master", "Draw all 8 chalk gadgets (practice counts)."],
 	["surge_runner", "Surge Runner", "Escape after the tide surge began."],
 	["untouched", "Untouched", "Escape without being caught once."],
+	["daily_raider", "Daily Raider", "Finish a daily raid."],
+	["daily_streak", "Three in a Row", "Play the daily raid 3 days in a row."],
 ]
 const GADGETS := ["bridge", "ramp", "shield", "decoy", "lantern", "hook", "spring", "slick"]
 const TOAST_SECONDS := 3.2

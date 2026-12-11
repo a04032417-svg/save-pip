@@ -47,6 +47,8 @@ func _run() -> void:
 			await _solo()
 		"bots":
 			await _bots()
+		"daily":
+			await _daily()
 		"rejoin-host":
 			await _rejoin_host()
 		"rejoin-client":
@@ -1132,3 +1134,37 @@ func _rejoin_stranger() -> void:
 	var refused := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT * 2)
 	_mark("stranger-refused")
 	_finish(refused and Lobby.message == "This round has already started.", "stranger: %s" % Lobby.message)
+
+## SS-F8b (owner #11): the daily raid starts today's stage with its twist, pays salvage, records the
+## score and streak, and leaves the campaign's stars and times alone.
+func _daily() -> void:
+	SketchSettings.set_value("lessons_done", true)
+	SketchSettings.set_value("daily", {})
+	if not await _until(func(): return not Lobby.local_save_loading, 5.0):
+		_finish(false, "save never loaded")
+		return
+	var today := SketchDaily.pick(SketchDaily.today())
+	var stars_before: Dictionary = entry.airship.data["stages"].duplicate()
+	var salvage_before := int(entry.airship.data["salvage"])
+	Lobby.start_daily(1)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != null, SYNC_WAIT * 2):
+		_finish(false, "the daily raid did not start")
+		return
+	var twist := str(today["twist"])
+	if not Lobby.daily or Lobby.stage != int(today["stage"]) or (not twist.is_empty() and not SketchStages.has_mod(Lobby.stage, twist)):
+		_finish(false, "daily stage %d (want %d), twist %s on: %s" % [Lobby.stage, today["stage"], twist, SketchStages.has_mod(Lobby.stage, twist)])
+		return
+	var round: SketchRound = entry.game.island_round
+	var credited: bool = await entry.settle(round.round_id, PackedStringArray(["Sun Coin"]))
+	var result := Lobby.daily_result
+	var expect := SketchDaily.score(1, round.seconds_left)
+	if not credited or result.is_empty() or absi(int(result["score"]) - expect) > 2 or int(result["streak"]) != 1:
+		_finish(false, "daily settle: credited %s result %s (want about %d)" % [credited, result, expect])
+		return
+	if entry.airship.data["stages"] != stars_before or int(entry.airship.data["salvage"]) <= salvage_before:
+		_finish(false, "the daily raid touched the campaign (stars %s) or paid nothing" % [entry.airship.data["stages"]])
+		return
+	Lobby.leave()
+	await get_tree().process_frame
+	_finish(not Lobby.daily and SketchStages.daily_twist.is_empty() and SketchDaily.status()["best"] == int(result["score"]),
+		"daily: stage %d + %s, score %d, salvage +%d, campaign untouched" % [int(today["stage"]) + 1, twist, int(result["score"]), int(entry.airship.data["salvage"]) - salvage_before])

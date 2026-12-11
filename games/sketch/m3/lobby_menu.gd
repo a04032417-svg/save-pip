@@ -38,6 +38,9 @@ var _hero_note: Label
 var _left_gap: Control
 var _right_gap: Control
 var _rejoin: Button
+var _daily: Button
+var _daily_note: Label
+var _daily_top: Array = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -129,6 +132,18 @@ func _ready() -> void:
 	feats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_practice.name = "Practice"
 	_practice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# SS-F8b (owner #11): today's daily raid, with this device's best and streak (and the platform's
+	# daily top 5 where the portal has boards).
+	_daily = _button(_connect_panel, "", func(): Lobby.start_daily(SketchSettings.hero()))
+	_daily.name = "DailyButton"
+	_daily_note = Label.new()
+	_daily_note.name = "DailyNote"
+	_daily_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_daily_note.add_theme_font_size_override("font_size", 12)
+	_connect_panel.add_child(_daily_note)
+	SketchDaily.fetch_top(func(rows: Array) -> void:
+		_daily_top = rows
+		_refresh.call_deferred()) # may answer at once, before the rest of the menu exists
 	_button(extras, "How to play", func():
 		_how_to.text = SketchSettings.HOW_TO # re-read: key names learned since (Codex P2 on #43)
 		_how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -309,6 +324,19 @@ func _refresh() -> void:
 		_play.text = tr("Play · Stage %d") % (next + 1)
 	_sound.text = tr("Sound: off") if SketchSound.muted() else tr("Sound: on")
 	_rejoin.visible = Lobby.can_rejoin()
+	if title:
+		_daily.text = SketchDaily.label()
+		_daily.disabled = Lobby.local_save_loading
+		var daily_status := SketchDaily.status()
+		var notes := PackedStringArray()
+		if int(daily_status["best"]) >= 0:
+			notes.append(tr("Best today %d") % int(daily_status["best"]))
+		if int(daily_status["streak"]) > 0:
+			notes.append(tr("Streak %d days") % int(daily_status["streak"]))
+		for row: Dictionary in _daily_top:
+			notes.append("%d. %s %d" % [int(row["rank"]), str(row["name"]), int(row["score"])])
+		_daily_note.text = "   ·   ".join(notes)
+		_daily_note.visible = not notes.is_empty()
 	var mine := int(Lobby.heroes.get(Net.my_id(), SketchSettings.hero())) if Lobby.is_gathering() else SketchSettings.hero()
 	for i in _hero_buttons.size():
 		var taken := false
