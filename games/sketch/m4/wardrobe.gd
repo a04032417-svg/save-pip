@@ -34,7 +34,7 @@ static func missing(id: String, trophies: Dictionary) -> String:
 	for item: String in needs:
 		var short := int(needs[item]) - int(trophies.get(item, 0))
 		if short > 0:
-			gaps.append("%d more %s" % [short, item])
+			gaps.append(SketchLang.t("%d more %s") % [short, SketchLang.t(item)])
 	return ", ".join(gaps)
 
 ## Rim colour for a trim; alpha 0 means "no trim" so the shader keeps its own rim.

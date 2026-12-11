@@ -585,6 +585,29 @@ func _race_client() -> void:
 
 ## SS-M5: solo play (the web build's only mode) runs the full loop with no network: three bots fill the
 ## room, extraction settles to the save, the room returns to the airship deck, and a second raid starts.
+## SS-F10b (owner #26): visible text under `root` that is still English (key names and the game's name allowed).
+func _untranslated(root: Node) -> Array:
+	var allowed := ["Sketch & Scavenge", "English", "LMB", "RMB", "WASD", "Esc", "Space"]
+	for action: String in SketchPrefs.REBINDABLE:
+		if InputMap.has_action(action):
+			allowed.append(SketchKeys.label(action))
+	var latin := RegEx.create_from_string("[A-Za-z]{2,}")
+	var found := []
+	for node in root.find_children("*", "", true, false):
+		var text := ""
+		if node is Label or node is Button:
+			text = node.atr(node.text) # what is drawn: static text is translated by auto translate
+		else:
+			continue
+		if node is CanvasItem and not (node as CanvasItem).is_visible_in_tree():
+			continue
+		for word: String in allowed:
+			if word.length() > 1: # single letters never match the two-letter test below
+				text = text.replace(word, "")
+		if latin.search(text) != null:
+			found.append(text.left(40))
+	return found
+
 func _solo() -> void:
 	# SS-F4b (Gemini on #44): game sounds really go through the Effects bus (the Settings slider), not Master.
 	if SketchSound.instance == null or SketchSound.instance._voices[0].bus != &"Effects" or SketchSound.instance._ambience.bus != &"Effects":
@@ -593,6 +616,14 @@ func _solo() -> void:
 	# SS-F10 (owner #23): the title has the hub music.
 	if not await _until(func(): return Music.scene == "hub" and Music.gain("hub") > 0.5, 5.0):
 		_finish(false, "title music: scene %s hub gain %.2f" % [Music.scene, Music.gain("hub")])
+		return
+	# SS-F10b (owner #26): the title in Arabic, nothing left in English but key names and the game's name.
+	SketchPrefs.set_language("ar")
+	await get_tree().process_frame
+	var title_left := _untranslated(get_tree().root)
+	SketchPrefs.set_language("en")
+	if not title_left.is_empty():
+		_finish(false, "title text not translated: %s" % [title_left])
 		return
 	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
 	Lobby.start_solo_raid(2)
@@ -744,6 +775,21 @@ func _solo() -> void:
 		_finish(false, "the tide layer is out of step: %.2f vs %.2f" % [music_raid.get_playback_position(), music_tide.get_playback_position()])
 		return
 	raid2.elapsed = elapsed_before
+	# SS-F10b: the raid screens in Arabic: HUD, pause menu, settings.
+	SketchPrefs.set_language("ar")
+	for i in 3:
+		await get_tree().process_frame
+	entry.overlay.set_paused(true)
+	entry.overlay._open_settings()
+	await get_tree().process_frame
+	var raid_left := _untranslated(get_tree().root)
+	entry.overlay._settings.close()
+	entry.overlay.set_paused(false)
+	SketchPrefs.set_language("en")
+	await get_tree().process_frame
+	if not raid_left.is_empty():
+		_finish(false, "raid text not translated: %s" % [raid_left])
+		return
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
 	raid2.raft_drawn = true

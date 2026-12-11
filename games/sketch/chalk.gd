@@ -594,7 +594,7 @@ func _rpc_stroke_note(note: String) -> void:
 
 ## Shown next to the pointer for a moment.
 func show_note(note: String) -> void:
-	last_note = note
+	last_note = note # English (it may have come from the host); shown in this player's language below
 	_note_time = NOTE_SECONDS
 	if _note_label == null and is_inside_tree():
 		var layer := CanvasLayer.new()
@@ -608,7 +608,7 @@ func show_note(note: String) -> void:
 		_note_label.add_theme_color_override("font_color", Color("#ffb4a8"))
 		layer.add_child(_note_label)
 	if _note_label != null:
-		_note_label.text = note
+		_note_label.text = SketchLang.t(note)
 		_note_label.position = get_viewport().get_mouse_position() + Vector2(18, 4)
 		_note_label.modulate.a = 1.0
 		_note_label.visible = true

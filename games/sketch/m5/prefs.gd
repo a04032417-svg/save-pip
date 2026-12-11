@@ -20,6 +20,11 @@ static var _defaults := {} # action -> physical keycode from the project
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# SS-F10b (owner #26): the saved language (or the portal's / system's). The game world and HUD are
+	# placed by hand and never mirror; the menus (title, pause, settings) mirror for Arabic themselves.
+	get_tree().root.set_layout_direction(Window.LAYOUT_DIRECTION_LTR)
+	SketchLang.apply(language())
+	SketchSettings.HOW_TO = SketchSettings._how_to()
 	for action: String in REBINDABLE:
 		if InputMap.has_action(action) and not _defaults.has(action):
 			_defaults[action] = _physical(action)
@@ -82,18 +87,27 @@ static func set_quality(level: String, save := true) -> void:
 ## Returns "" when bound, or why the key was refused (reserved, or already used by another action).
 static func rebind(action: String, physical: Key) -> String:
 	if not REBINDABLE.has(action) or not InputMap.has_action(action):
-		return "This action cannot be changed."
+		return SketchLang.t("This action cannot be changed.")
 	if physical == KEY_NONE:
-		return "That key cannot be used." # some layouts and browsers report no physical key (Gemini on #44)
+		return SketchLang.t("That key cannot be used.") # some layouts and browsers report no physical key (Gemini on #44)
 	if RESERVED.has(physical):
-		return "%s is kept for the game or the browser." % OS.get_keycode_string(physical)
+		return SketchLang.t("%s is kept for the game or the browser.") % OS.get_keycode_string(physical)
 	for other: String in REBINDABLE:
 		if other != action and InputMap.has_action(other) and _physical(other) == physical:
-			return "%s is already used for %s." % [OS.get_keycode_string(physical), NAMES.get(other, other)]
+			return SketchLang.t("%s is already used for %s.") % [OS.get_keycode_string(physical), SketchLang.t(NAMES.get(other, other))]
 	_assign(action, physical)
 	SketchSettings.set_value("bind_" + action, int(physical))
 	_keys_changed()
 	return ""
+
+## "" means automatic (the portal's or the system's language).
+static func language() -> String:
+	return str(SketchSettings.get_value("language", ""))
+
+static func set_language(code: String) -> void:
+	SketchSettings.set_value("language", code)
+	SketchLang.apply(code)
+	SketchSettings.HOW_TO = SketchSettings._how_to()
 
 ## The help text and any HUD key bar on screen show the new keys at once (Codex P2 on #44).
 static func _keys_changed() -> void:

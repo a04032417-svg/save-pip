@@ -8,6 +8,7 @@ signal closed
 var panel: PanelContainer
 var _quality_buttons := {}
 var _fullscreen: Button
+var _language_buttons := {} # "" (automatic) / "en" / "ar" -> Button
 var _key_buttons := {} # action -> Button
 var _waiting_for := "" # the action waiting for a key press
 var _note: Label
@@ -22,6 +23,7 @@ func _ready() -> void:
 	add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.layout_direction = Control.LAYOUT_DIRECTION_APPLICATION_LOCALE # right to left in Arabic
 	add_child(center)
 	panel = PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -39,7 +41,7 @@ func _ready() -> void:
 	panel.add_child(outer)
 	_heading(outer, "Settings", 24)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(minf(780.0 if wide else 420.0, view.x - 40.0), minf(370.0 if wide else 440.0, view.y - 190.0))
+	scroll.custom_minimum_size = Vector2(minf(780.0 if wide else 420.0, view.x - 40.0), minf(420.0 if wide else 440.0, view.y - 190.0))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(scroll)
 	var body: BoxContainer = HBoxContainer.new() if wide else VBoxContainer.new()
@@ -84,6 +86,19 @@ func _ready() -> void:
 	column.add_child(quality_row)
 	_fullscreen = _button(column, "", _toggle_fullscreen)
 
+	# SS-F10b (owner #26): the language, kept per device; "Automatic" follows the portal / the system.
+	_heading(column, "Language", 17)
+	var language_row := HBoxContainer.new()
+	for code: String in [""] + SketchLang.LANGS.keys():
+		var button := _button(language_row, "Automatic" if code.is_empty() else SketchLang.LANGS[code], func():
+			SketchPrefs.set_language(code)
+			_refresh())
+		button.name = "Lang_" + (code if not code.is_empty() else "auto")
+		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if not code.is_empty() else Node.AUTO_TRANSLATE_MODE_INHERIT # a language's own name is never translated
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_language_buttons[code] = button
+	column.add_child(language_row)
+
 	_heading(keys_column, "Keys", 17)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -120,10 +135,12 @@ func _refresh() -> void:
 	for level: String in _quality_buttons:
 		(_quality_buttons[level] as Button).disabled = SketchPrefs.quality() == level
 	# Re-read every time: the player may have left fullscreen with Esc or the browser's own control.
-	_fullscreen.text = "Fullscreen: on" if _is_fullscreen() else "Fullscreen: off"
+	for code: String in _language_buttons:
+		(_language_buttons[code] as Button).disabled = SketchPrefs.language() == code
+	_fullscreen.text = tr("Fullscreen: on") if _is_fullscreen() else tr("Fullscreen: off")
 	for action: String in _key_buttons:
 		var button: Button = _key_buttons[action]
-		button.text = "Press a key..." if action == _waiting_for else SketchKeys.label(action)
+		button.text = tr("Press a key...") if action == _waiting_for else SketchKeys.label(action)
 
 ## Called straight from the button press (a user gesture), as browsers require for fullscreen.
 func _toggle_fullscreen() -> void:
@@ -137,7 +154,7 @@ static func _is_fullscreen() -> bool:
 
 func _listen(action: String) -> void:
 	_waiting_for = action
-	_note.text = "Press the new key for %s (Esc cancels)." % SketchPrefs.NAMES.get(action, action)
+	_note.text = tr("Press the new key for %s (Esc cancels).") % tr(SketchPrefs.NAMES.get(action, action))
 	_refresh()
 
 func _input(event: InputEvent) -> void:

@@ -14,3 +14,7 @@ The island terrain, water, chalk effects, procedural grass and ferns, and UI are
 ## Music (assets/music)
 hub.ogg, raid.ogg, tide.ogg — original compositions for this game, synthesized by `tools/make_music.py`
 (no samples, no third-party material). Same licence as the game's own code.
+
+## Fonts (assets/fonts)
+NotoSansArabic-SemiBold.woff2 — Noto Sans Arabic (Arabic subset, weight 600), © The Noto Project Authors,
+SIL Open Font License 1.1 (assets/fonts/OFL.txt). Taken from the @fontsource/noto-sans-arabic package.

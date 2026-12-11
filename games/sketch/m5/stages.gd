@@ -74,9 +74,9 @@ static func _opens_chapter(index: int) -> bool:
 static func lock_reason(index: int, best: Dictionary, owned_upgrades: Array) -> String:
 	var island: Dictionary = SketchIslands.row(row(index)["island"])
 	if not SketchIslands.is_unlocked(island["id"], owned_upgrades):
-		return "needs " + String(SketchUpgrades.row(island["requires"]).get("name", island["requires"]))
+		return SketchLang.t("needs %s") % SketchLang.t(String(SketchUpgrades.row(island["requires"]).get("name", island["requires"])))
 	if not _opens_chapter(index) and int(best.get(row(index - 1)["id"], 0)) <= 0:
-		return "clear stage %d" % index
+		return SketchLang.t("clear stage %d") % index
 	return ""
 
 ## Where Play continues: the first open stage not yet cleared, else the last open one.
@@ -92,8 +92,8 @@ static func next_stage(best: Dictionary, owned_upgrades: Array) -> int:
 
 static func goal_text(index: int) -> String:
 	var goal := int(row(index)["goal"])
-	return "Stage %d · %s · bring %s" % [index + 1, row(index)["name"],
-		"1 treasure" if goal == 1 else ("%d treasures" % goal if goal < 3 else "all 3 treasures")]
+	return SketchLang.t("Stage %d · %s · bring %s") % [index + 1, SketchLang.t(row(index)["name"]),
+		SketchLang.t("1 treasure") if goal == 1 else (SketchLang.t("%d treasures") % goal if goal < 3 else SketchLang.t("all 3 treasures"))]
 
 ## SS-M5.3 clarity: why this many stars, and what the next star needs.
 static func star_reason(index: int, extracted: int, seconds_left: float, tide: float) -> String:
@@ -101,16 +101,16 @@ static func star_reason(index: int, extracted: int, seconds_left: float, tide: f
 	var got := stars(index, extracted, seconds_left, tide)
 	match got:
 		0:
-			return "the goal is %d treasure%s" % [goal, "" if goal == 1 else "s"]
+			return SketchLang.t("the goal is 1 treasure") if goal == 1 else SketchLang.t("the goal is %d treasures") % goal
 		1:
-			var fast := "escape with %d%% of the tide left" % int(FAST_SHARE * 100)
-			return "next star: " + fast + (", or bring one more treasure" if goal < chests(index).size() else "")
+			var fast := SketchLang.t("escape with %d%% of the tide left") % int(FAST_SHARE * 100)
+			return SketchLang.t("next star: %s") % fast + (SketchLang.t(", or bring one more treasure") if goal < chests(index).size() else "")
 		2:
-			return "third star: all three treasures with %d%% of the tide left" % int(FAST_SHARE * 100)
-	return "perfect run"
+			return SketchLang.t("third star: all three treasures with %d%% of the tide left") % int(FAST_SHARE * 100)
+	return SketchLang.t("perfect run")
 
 static func star_text(count_stars: int) -> String:
-	return "%d/3 stars" % count_stars
+	return SketchLang.t("%d/3 stars") % count_stars
 
 
 static func clock(seconds: float) -> String:
