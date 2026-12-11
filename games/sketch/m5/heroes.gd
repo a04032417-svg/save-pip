@@ -14,7 +14,7 @@ const PASSIVES := [
 	["Strong back", "Carrying treasure does not slow you."],
 ]
 const CHALK_RECHARGE := 0.75 # Mage: cooldowns × 0.75
-const LIGHT_FEET := 1.12 # Rogue: speed when empty-handed
+const LIGHT_FEET := 1.12 # Scout: speed when empty-handed
 
 static func passive_name(hero: int) -> String:
 	return TranslationServer.translate(PASSIVES[clampi(hero, 0, 3)][0])

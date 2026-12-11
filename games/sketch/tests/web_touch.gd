@@ -22,6 +22,10 @@ func _process(_delta: float) -> void:
 		Touch.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
 	var game: Node = entry.game
 	var data := {"ready": not Lobby.local_save_loading, "touch": Touch.visible}
+	# SS-N27: CPU cost per frame, for web_perf.py (the GPU is software here, so only the CPU side is real).
+	data["fps"] = Engine.get_frames_per_second()
+	data["process_ms"] = Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	data["physics_ms"] = Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 	if game == null and entry.menu != null:
 		var button: Button = entry.menu._play
 		var center := button.get_global_rect().get_center() / get_viewport().get_visible_rect().size

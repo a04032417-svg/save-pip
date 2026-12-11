@@ -49,8 +49,8 @@ func _ready() -> void:
 	var anchor := Control.new()
 	anchor.layout_direction = Control.LAYOUT_DIRECTION_APPLICATION_LOCALE # the lesson reads right to left in Arabic
 	anchor.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	anchor.offset_top -= 64 # the pill's bottom edge sits just above the controls bar (an offset: holds on resize)
-	anchor.offset_bottom -= 64
+	anchor.offset_top -= 84 # the pill's bottom edge sits clear above the controls bar (SS-N12; holds on resize)
+	anchor.offset_bottom -= 84
 	layer.add_child(anchor)
 	banner = PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -100,7 +100,7 @@ func _fit_banner() -> void:
 	banner.size.x = width
 	# Grows upward from just above the controls bar, whatever its line count. SS-F5b: on touch, above
 	# the stick and buttons instead (they are taller than the key bar).
-	var lift := maxf(0.0, Touch.reserved_bottom() - 64.0)
+	var lift := maxf(0.0, Touch.reserved_bottom() - 84.0)
 	banner.position = Vector2(-width * 0.5, -banner.size.y - lift)
 
 func finish() -> void:

@@ -29,6 +29,7 @@ var _start: Button
 var _leave: Button
 var _backdrop: ColorRect
 var _hero_row: HBoxContainer
+var _logo: TextureRect
 var _hero_buttons: Array[Button] = []
 var _how_to: Label
 var _online: VBoxContainer
@@ -66,12 +67,17 @@ func _ready() -> void:
 	var panel := PanelContainer.new()
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	panel.custom_minimum_size.x = 420
+	# Gemini's title critique (Chalk-Pop Craft): a cream papercraft card with a navy ink edge, navy
+	# text, navy secondary buttons with chalk-white letters, the chosen hero in cyan chalk.
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#203b50")
-	style.set_corner_radius_all(18)
+	style.bg_color = Color("#FFF7E6")
+	style.border_color = NAVY
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(20)
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		style.set_content_margin(side, 12)
+		style.set_content_margin(side, 14)
 	panel.add_theme_stylebox_override("panel", style)
+	panel.theme = _card_theme()
 	center.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 3)
@@ -80,10 +86,15 @@ func _ready() -> void:
 	_right_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.add_child(_right_gap)
 
-	var title := Label.new()
-	title.text = "Sketch & Scavenge"
-	title.add_theme_font_size_override("font_size", 30)
-	column.add_child(title)
+	# Gemini's logo, one per language (Chalk-Pop Craft: every screen shows one language).
+	_logo = TextureRect.new()
+	_logo.name = "Logo"
+	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_logo.custom_minimum_size = Vector2(0, 86)
+	_logo.tooltip_text = "Sketch & Scavenge"
+	_set_logo()
+	column.add_child(_logo)
 	# SS-M5.1: the adventurer you play, on the title and between raids (saved on this device).
 	_hero_row = HBoxContainer.new()
 	column.add_child(_hero_row)
@@ -95,7 +106,7 @@ func _ready() -> void:
 	# SS-F8a (owner #12): what the chosen hero does differently.
 	_hero_note = Label.new()
 	_hero_note.add_theme_font_size_override("font_size", 13)
-	_hero_note.add_theme_color_override("font_color", Color("#ffd27a"))
+	_hero_note.add_theme_color_override("font_color", Color("#D6304F"))
 	_hero_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hero_note.custom_minimum_size.x = 380
 	column.add_child(_hero_note)
@@ -113,12 +124,10 @@ func _ready() -> void:
 	play.custom_minimum_size.y = 46
 	# The one action that matters on the title gets the accent color (Gemini on #30).
 	for state_name in ["normal", "hover", "pressed", "focus"]:
-		var accent := StyleBoxFlat.new()
-		accent.bg_color = Color("#f2a93b") if state_name != "hover" else Color("#ffbd55")
-		accent.set_corner_radius_all(10)
+		var accent := _flat(Color("#FFC72C") if state_name != "hover" else Color("#FFD65C"), 15, NAVY, 3)
 		play.add_theme_stylebox_override(state_name, accent)
-	play.add_theme_color_override("font_color", Color("#2a1d14"))
-	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
+	play.add_theme_color_override("font_color", NAVY)
+	play.add_theme_color_override("font_hover_color", NAVY)
 	# SS-16 (owner #16): back into a raid the connection dropped, for two minutes.
 	_rejoin = _button(_connect_panel, "Rejoin raid", Lobby.rejoin)
 	_rejoin.name = "RejoinButton"
@@ -305,6 +314,36 @@ func _build_web_online(online: VBoxContainer) -> void:
 	# A friend's invite link opens the game straight into their room.
 	SketchOnline.join_from_invite.call_deferred()
 
+const NAVY := Color("#1D2440")
+const CHALK_WHITE := Color("#FFF7E6")
+const CHALK_CYAN := Color("#00E5FF")
+
+static func _flat(fill: Color, radius: int, border: Color = Color("#1D2440"), width: int = 2) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = border
+	box.set_border_width_all(width)
+	box.set_corner_radius_all(radius)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 3
+	box.content_margin_bottom = 3
+	return box
+
+static func _card_theme() -> Theme:
+	var theme := Theme.new()
+	theme.set_color("font_color", "Label", NAVY)
+	theme.set_stylebox("normal", "Button", _flat(NAVY, 11))
+	theme.set_stylebox("hover", "Button", _flat(Color("#2E3A66"), 11))
+	theme.set_stylebox("pressed", "Button", _flat(CHALK_CYAN, 11))
+	theme.set_stylebox("focus", "Button", _flat(Color(0, 0, 0, 0), 11, CHALK_CYAN, 2))
+	theme.set_stylebox("disabled", "Button", _flat(Color("#9AA0B5", 0.55), 11, Color("#9AA0B5", 0.8))) # SS-N24: plainly off
+	for key in ["font_color", "font_hover_color", "font_focus_color"]:
+		theme.set_color(key, "Button", CHALK_WHITE)
+	theme.set_color("font_pressed_color", "Button", NAVY)
+	theme.set_color("font_disabled_color", "Button", Color(NAVY, 0.5))
+	return theme
+
 func _button(parent: Control, label: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = label
@@ -364,7 +403,14 @@ func _pick_hero(hero: int) -> void:
 		Lobby.changed.emit() # the title deck shows the new adventurer
 
 ## SS-F10b: a new language from Settings re-labels everything built from code.
+func _set_logo() -> void:
+	if _logo != null:
+		var arabic := TranslationServer.get_locale().begins_with("ar")
+		_logo.texture = load("res://art/gemini/logo/logo_ar.png" if arabic else "res://art/gemini/logo/logo_en.png")
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_set_logo()
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_refresh()
 
@@ -402,6 +448,12 @@ func _refresh() -> void:
 		_hero_buttons[i].text = tr(SketchSettings.HEROES[i]) + (tr(" (you)") if i == mine else (tr(" · taken") if taken else ""))
 		_hero_buttons[i].tooltip_text = SketchHeroes.describe(i) # SS-F8a: each hero's passive
 		_hero_buttons[i].disabled = i == mine or taken
+		if i == mine:
+			_hero_buttons[i].add_theme_stylebox_override("disabled", _flat(CHALK_CYAN, 11))
+			_hero_buttons[i].add_theme_color_override("font_disabled_color", NAVY)
+		else:
+			_hero_buttons[i].remove_theme_stylebox_override("disabled")
+			_hero_buttons[i].remove_theme_color_override("font_disabled_color")
 	_hero_note.text = SketchHeroes.describe(mine) if mine >= 0 else ""
 	_backdrop.visible = not on_deck
 	_right_gap.size_flags_stretch_ratio = 0.04 if on_deck else 1.0
@@ -442,7 +494,8 @@ func _refresh() -> void:
 		var best_time := float(best_times.get(SketchStages.row(i)["id"], -1.0))
 		if best_time >= 0.0:
 			_stage_buttons[i].tooltip_text += tr(" · Best time %s") % SketchStages.clock(best_time)
-	_stage_goal.text = tr("Next: %s · %s · %d salvage per chest") % [SketchStages.goal_text(Lobby.stage), tr(island_row["name"]), int(island_row["salvage_per_chest"])]
+	_stage_goal.text = tr("Next: %s · %s · %d salvage per chest") % [SketchStages.goal_text(Lobby.stage), tr(island_row["name"]), int(island_row["salvage_per_chest"])] \
+		+ "\n" + SketchStages.star_rules_text()
 	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
 	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
 	_wardrobe.visible = Lobby.is_gathering()
@@ -486,4 +539,4 @@ func _refresh() -> void:
 	if workbench_open and profile.has("salvage"):
 		if not _status.text.is_empty():
 			_status.text += "\n"
-		_status.text += tr("Airship salvage: %d") % salvage
+		_status.text += tr("Airship salvage: %d") % salvage + tr(" · spend it at the Workbench")

@@ -4,12 +4,16 @@ float grain_hash(vec2 p) {
 	return fract((seed.x + seed.y) * seed.z);
 }
 
+// Visual identity: how much of the speckle grain shows (1 = as before, 0 = flat colour fields).
+global uniform float sketch_grain;
+
 float grain_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(grain_hash(i), grain_hash(i + vec2(1, 0)), f.x),
+	float n = mix(mix(grain_hash(i), grain_hash(i + vec2(1, 0)), f.x),
 		mix(grain_hash(i + vec2(0, 1)), grain_hash(i + vec2(1)), f.x), f.y);
+	return mix(0.5, n, sketch_grain);
 }
 
 float surface_grain(vec3 p, vec3 normal, vec2 scale) {

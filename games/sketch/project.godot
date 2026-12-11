@@ -130,7 +130,15 @@ occlusion_on={
 "type": "float",
 "value": 0.0
 }
+sketch_grain={
+"type": "float",
+"value": 1.0
+}
 
 [display]
 
 window/handheld/orientation=4
+
+[gui]
+
+theme/custom_font="res://art/fonts/craft_font.tres"

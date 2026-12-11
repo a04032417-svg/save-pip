@@ -332,7 +332,7 @@ func _simulate_host_physics(delta: float) -> void:
 		dir = dir.normalized()
 
 	var speed: float = BASE_SPEED * (CARRY_SLOWDOWN * carry_speed_factor if is_carrying else 1.0)
-	# SS-F8a (owner #12): the Barbarian carries at full speed, the Rogue is quicker empty-handed.
+	# SS-F8a (owner #12): the Titan carries at full speed, the Scout is quicker empty-handed.
 	if is_carrying and visual_slot == SketchHeroes.BARBARIAN:
 		speed = BASE_SPEED
 	elif not is_carrying and visual_slot == SketchHeroes.ROGUE:

@@ -32,9 +32,14 @@ func _ready() -> void:
 	tile.mesh = disk
 	tile.scale = Vector3(radii.x, 1, radii.y)
 	tile.position.y = disk.height * 0.5 + 0.018
-	tile.material_override = _chalk_color(Color("#d78bee") if spring else Color("#44c8b7"))
+	tile.material_override = _chalk_color(Color("#FF4B72") if spring else Color("#00E5FF"))
 	add_child(tile)
-	var mark := _chalk_color(Color("#ffe59b") if spring else Color("#b4fff0"))
+	if spring:
+		var coil := SketchCraft.billboard(SketchCraft.PROPS, 2, 1.5) # Gemini's chalk spring
+		coil.name = "SpringDoodle"
+		coil.position.y = disk.height
+		add_child(coil)
+	var mark := _chalk_color(Color("#FFC72C") if spring else Color("#FFF7E6"))
 	for side: float in [-1.0, 1.0]:
 		var stripe := MeshInstance3D.new()
 		var box := BoxMesh.new()

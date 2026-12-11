@@ -30,6 +30,7 @@ var lunge_dir := Vector3.ZERO
 var rustles := 0
 var catches := 0
 var _body: MeshInstance3D
+var _doodle: Sprite3D
 
 func _ready() -> void:
 	_build_visuals()
@@ -51,29 +52,19 @@ func reset_for_replay(spawn: Vector3) -> void:
 	lunge_dir = Vector3.ZERO
 
 func _build_visuals() -> void:
-	var mat := M3Look.spirit(Color(0.62, 0.93, 0.84, 0.5), Color(0.75, 1.0, 0.92), 1.8)
-	_body = MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.55
-	capsule.height = 1.55
-	_body.mesh = capsule
-	_body.material_override = mat
+	_body = MeshInstance3D.new() # an empty pivot; the telegraph scales and shakes it
 	add_child(_body)
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color("#183140")
-	for side: float in [-0.16, 0.16]:
-		var eye := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.08
-		sphere.height = 0.16
-		eye.mesh = sphere
-		eye.material_override = eye_mat
-		eye.position = Vector3(side, 0.25, -0.4)
-		add_child(eye)
+	_doodle = SketchCraft.billboard(SketchCraft.MONSTERS, 2, 1.9)
+	_doodle.name = "GhostDoodle"
+	_doodle.position.y = -0.75
+	_body.add_child(_doodle)
 
 func _process(_delta: float) -> void:
 	if _body == null:
 		return
+	if _doodle != null:
+		SketchCraft.show_frame(_doodle, 6 if state == State.LUNGE or state == State.FLEE else 2)
+		SketchCraft.face(_doodle, self)
 	# Readable telegraph on every peer: shiver while rustling, stretch while lunging.
 	match state:
 		State.RUSTLE:

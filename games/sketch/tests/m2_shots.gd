@@ -36,7 +36,23 @@ func _capture() -> void:
 	round.chests[0].pickup(actors[0] as PlayerCharacter)
 	_pose(actors[0] as PlayerCharacter, "carry_run", 0.24)
 	game.bees.set_physics_process(false)
+	if OS.get_environment("SKETCH_CRAB") == "1":
+		# SS-N9 look check: a Snapper Crab warning beside the first bridge.
+		var crab: SnapperCrab = load("res://m3/snapper_crab.gd").new()
+		crab.setup(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
+		crab.chalk_ref = game.chalk
+		crab.players_root = game.players_root
+		game.add_child(crab)
+		crab.set_physics_process(false)
+		crab.state = SnapperCrab.State.WARN
+		var first: ChalkBridge = game.chalk.get_bridges()[0]
+		var mid := (first.start_point + first.end_point) * 0.5
+		crab.global_position = Vector3(mid.x, mid.y, mid.z + 1.0)
 	game.bees.global_position = Vector3(-3.9, 1.52, -2.65)
+	# Visual identity mockups: SKETCH_LOOK=chalk|paper|toon renders the same shots in a candidate look.
+	var look := OS.get_environment("SKETCH_LOOK")
+	if not look.is_empty():
+		load("res://tests/look/look_lab.gd").apply(look, game, round.hud)
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.make_current()
@@ -55,7 +71,7 @@ func _capture() -> void:
 		for i in (6 if shot[0] == "gameplay-gap" else 3):
 			await RenderingServer.frame_post_draw
 		var frame := get_viewport().get_texture().get_image()
-		var target := path.path_join(shot[0] + ".png")
+		var target := path.path_join(shot[0] + ("" if look.is_empty() else "-" + look) + ".png")
 		if frame.get_size() != Vector2i(1280, 720) or frame.save_png(target) != OK:
 			push_error("Could not save 1280x720 image at " + target)
 			get_tree().quit(1)

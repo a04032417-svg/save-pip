@@ -9,7 +9,8 @@ static func build(outlines: Array[PackedVector2Array], offshore: Array[PackedVec
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(360, 360)
 	var material := ShaderMaterial.new()
-	material.shader = load("res://m2/water_desktop.gdshader" if desktop else "res://m2/water.gdshader")
+	material.shader = load("res://art/craft_water.gdshader") # Gemini's Chalk-Pop Craft sea
+	material.set_shader_parameter("ocean", load("res://art/gemini/ground/ocean.png"))
 	material.set_shader_parameter("shore_distance", _shore_field(outlines, offshore))
 	material.set_shader_parameter("shore_bounds", Vector4(SHORE_BOUNDS.position.x, SHORE_BOUNDS.position.y,
 		SHORE_BOUNDS.size.x, SHORE_BOUNDS.size.y))

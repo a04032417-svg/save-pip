@@ -14,7 +14,13 @@ func configure(p_center: Vector3, p_radius: float) -> void:
 	radius = p_radius
 
 func _ready() -> void:
-	var mat := M3Look.spirit(Color(0.80, 0.93, 1.0, 0.32), Color(0.62, 0.86, 1.0), 1.4)
+	# Gemini's glowing chalk shield dome (art/gemini/props) shows the protected circle.
+	var dome := SketchCraft.billboard(SketchCraft.PROPS, 4, radius * 2.4)
+	dome.name = "ShieldDome"
+	dome.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	dome.modulate = Color(1, 1, 1, 0.82)
+	add_child(dome)
+	var mat := M3Look.spirit(Color(0.0, 0.9, 1.0, 0.18), Color(0.0, 0.9, 1.0), 1.4)
 	var arc := TAU * radius / SEGMENTS
 	for i in SEGMENTS:
 		var angle := TAU * i / SEGMENTS

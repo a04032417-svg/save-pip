@@ -47,7 +47,7 @@ func _heroes_and_feats() -> void:
 	var almost := not SketchFeats.has("chalk_master")
 	SketchFeats.drew(SketchFeats.GADGETS[7])
 	_check(almost and SketchFeats.has("chalk_master"), "Chalk Master needs all 8 gadgets")
-	_check(SketchFeats.LIST.size() == 12, "twelve feats (ten + two daily, SS-F8b)")
+	_check(SketchFeats.LIST.size() == 14, "fourteen feats (ten + two daily, SS-F8b + chapters 4-5, SS-N9)")
 	SketchSettings.set_value("feats", [])
 	SketchSettings.set_value("drawn_gadgets", [])
 
@@ -364,6 +364,14 @@ func _stage_stars() -> void:
 	_check(not SketchStages.is_unlocked(3, {}, []) and SketchStages.is_unlocked(3, {}, ["extra_bridge"]), "chapter 2 opens with the plank")
 	_check(SketchStages.lock_reason(6, {}, []).begins_with("needs"), "a locked chapter names its upgrade")
 	_check(SketchStages.next_stage({"s1": 2}, []) == 1 and SketchStages.next_stage({}, []) == 0, "Play continues at the first uncleared stage")
+	# SS-N9 (owner's negatives #3): chapters 4-5 open in order, after the last stage before them.
+	var first_nine := {}
+	for i in 9:
+		first_nine[SketchStages.row(i)["id"]] = 1
+	var owned := ["extra_bridge", "lantern_oil"]
+	_check(SketchStages.count() == 15 and not SketchStages.is_unlocked(9, {}, owned) and SketchStages.is_unlocked(9, first_nine, owned), "chapter 4 opens only after stage 9")
+	_check(SketchStages.lock_reason(9, {}, owned) == "clear stage 9" and not SketchStages.is_unlocked(12, first_nine, owned), "chapter 5 waits for stage 12")
+	_check(SketchStages.has_mod(9, "crabs") and SketchStages.has_mod(14, "crabs") and not SketchStages.has_mod(8, "crabs"), "chapters 4-5 bring the Snapper Crab")
 	for i in SketchStages.count():
 		var row := SketchStages.row(i)
 		_check(SketchStages.chests(i).size() == 3 and int(row["goal"]) in [1, 2, 3] and float(row["tide"]) > 0.0

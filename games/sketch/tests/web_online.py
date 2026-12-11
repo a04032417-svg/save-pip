@@ -152,7 +152,7 @@ def verify(url, screenshot, chromium):
             c = open_tab("C")
             wait_for(c, "sketchOnlineTest.ready && sketchOnlineTest.FriendsButton", timeout=180_000)
             type_room(c, room)
-            wait_for(c, "sketchOnlineTest.message == 'That raid has already started. Try again between raids.'", timeout=20_000)
+            wait_for(c, "sketchOnlineTest.message == 'That crew is mid-raid. Quick match finds an open crew, or try this code again in a few minutes.'", timeout=20_000)
             assert state(c)["state"] == "OFFLINE"
             c.close()
 
