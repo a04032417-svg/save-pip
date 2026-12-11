@@ -31,6 +31,7 @@ func _ready() -> void:
 		var saved := int(SketchSettings.get_value("bind_" + action, KEY_NONE))
 		if saved != KEY_NONE:
 			_assign(action, saved)
+	_keys_changed() # the help text shows the restored keys from the start (Codex P2 on #44)
 
 static func ensure_buses() -> void:
 	for bus: String in ["Effects", "Music"]:
