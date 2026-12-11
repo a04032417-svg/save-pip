@@ -275,10 +275,9 @@ func _on_ad_state(state: String, kind: String) -> void:
 		_on_portal_audio(not SketchSound.portal_silenced)
 	if kind != "rewarded":
 		return
-	if state == "rewarded" and not _rewarded_round.is_empty() and not rewarded_paid.has(_rewarded_round):
-		rewarded_paid[_rewarded_round] = true
+	if state == "rewarded" and not _rewarded_round.is_empty():
 		var entry := get_tree().current_scene
 		if entry != null and entry.has_method("settle_bonus"):
-			entry.settle_bonus(_rewarded_round + "-ad", AD_REWARD_SALVAGE)
+			entry.settle_bonus(_rewarded_round + "-ad-%d" % Time.get_ticks_msec(), AD_REWARD_SALVAGE)
 	if state == "rewarded" or state == "closed" or state == "failed":
 		_rewarded_round = ""
