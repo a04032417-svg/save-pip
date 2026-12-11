@@ -56,7 +56,7 @@ func _ready() -> void:
 ## SS-F5b: content pixels the stick and buttons take at the bottom of the screen (0 without touch),
 ## so the lesson pill can sit above them.
 func reserved_bottom() -> float:
-	return (62.0 + STICK_RADIUS + 10.0) * _control_scale() if _touch_device else 0.0
+	return (78.0 + STICK_RADIUS + 10.0) * _control_scale() if _touch_device else 0.0
 
 func _process(_delta: float) -> void:
 	var chalk := _active_chalk()
@@ -227,19 +227,19 @@ func _css_width() -> float:
 	return get_window().size.x / maxf(DisplayServer.screen_get_scale(), 1.0)
 
 func _stick_center() -> Vector2:
-	var offset := Vector2(67.0, 62.0) * _control_scale()
+	var offset := Vector2(67.0, 78.0) * _control_scale() # SS-N16: clear of the bottom edge (was 62)
 	return Vector2(offset.x, _surface.size.y - offset.y)
 
 func _button_rect(index: int) -> Rect2:
 	var scale_factor := _control_scale()
-	var offset := Vector2(69 + (ACTIONS.size() - 1 - index) * 61, 54)
+	var offset := Vector2(69 + (ACTIONS.size() - 1 - index) * 61, 74) # SS-N16: captions inside the screen (was 54)
 	return Rect2(_surface.size - offset * scale_factor, BUTTON_SIZE * scale_factor)
 
 ## Top right, under the tide clock and inside the display's safe area (notches, Gemini on #56).
 func _pause_rect() -> Rect2:
 	var scale_factor := _control_scale()
 	var size := Vector2.ONE * PAUSE_SIZE * scale_factor
-	var right := _surface.size.x - 14.0 * scale_factor
+	var right := _surface.size.x - 24.0 * scale_factor # SS-N16: inset from the edge (was 14)
 	var top := PAUSE_TOP * scale_factor
 	var window := get_window()
 	var safe := Rect2(DisplayServer.get_display_safe_area())
@@ -247,7 +247,7 @@ func _pause_rect() -> Rect2:
 		var to_surface := _surface.size.x / float(window.size.x)
 		var local := Rect2((safe.position - Vector2(window.position)) * to_surface, safe.size * to_surface)
 		if local.size.x > size.x * 4.0 and local.size.y > size.y * 4.0:
-			right = minf(right, local.end.x - 14.0 * scale_factor)
+			right = minf(right, local.end.x - 24.0 * scale_factor)
 			top = maxf(top, local.position.y + 12.0 * scale_factor)
 	return Rect2(Vector2(right - size.x, top), size)
 
@@ -259,7 +259,10 @@ func _draw_controls() -> void:
 	var stick_radius := STICK_RADIUS * scale_factor
 	var kit: Array = preload("res://m2/avatar.gd").frames_for(UI_ATLAS)
 	var ring := stick_radius * 1.12
+	# SS-N20 (Gemini): a navy disc at 70% and a cream rim, so the stick reads over grass and sand.
+	_surface.draw_circle(center, ring * 0.94, Color(INK, 0.7))
 	_surface.draw_texture_rect(kit[1], Rect2(center - Vector2(ring, ring), Vector2(ring, ring) * 2.0), false, Color(1, 1, 1, 0.6))
+	_surface.draw_arc(center, ring * 0.94, 0, TAU, 48, CHALK, 3.0 * scale_factor, true)
 	var knob := 24.0 * scale_factor
 	_surface.draw_texture_rect(kit[2], Rect2(center + move_vector * STICK_TRAVEL * scale_factor - Vector2(knob, knob), Vector2(knob, knob) * 2.0), false)
 	# Decoy and ping target the centre of the view, so the button finger never changes their aim.

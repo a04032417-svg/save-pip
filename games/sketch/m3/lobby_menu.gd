@@ -330,18 +330,18 @@ static func _flat(fill: Color, radius: int, border: Color = Color("#1D2440"), wi
 	box.content_margin_bottom = 3
 	return box
 
-func _card_theme() -> Theme:
+static func _card_theme() -> Theme:
 	var theme := Theme.new()
 	theme.set_color("font_color", "Label", NAVY)
 	theme.set_stylebox("normal", "Button", _flat(NAVY, 11))
 	theme.set_stylebox("hover", "Button", _flat(Color("#2E3A66"), 11))
 	theme.set_stylebox("pressed", "Button", _flat(CHALK_CYAN, 11))
 	theme.set_stylebox("focus", "Button", _flat(Color(0, 0, 0, 0), 11, CHALK_CYAN, 2))
-	theme.set_stylebox("disabled", "Button", _flat(Color(NAVY, 0.45), 11, Color(NAVY, 0.45)))
+	theme.set_stylebox("disabled", "Button", _flat(Color("#9AA0B5", 0.55), 11, Color("#9AA0B5", 0.8))) # SS-N24: plainly off
 	for key in ["font_color", "font_hover_color", "font_focus_color"]:
 		theme.set_color(key, "Button", CHALK_WHITE)
 	theme.set_color("font_pressed_color", "Button", NAVY)
-	theme.set_color("font_disabled_color", "Button", Color(CHALK_WHITE, 0.7))
+	theme.set_color("font_disabled_color", "Button", Color(NAVY, 0.5))
 	return theme
 
 func _button(parent: Control, label: String, action: Callable) -> Button:
@@ -494,7 +494,8 @@ func _refresh() -> void:
 		var best_time := float(best_times.get(SketchStages.row(i)["id"], -1.0))
 		if best_time >= 0.0:
 			_stage_buttons[i].tooltip_text += tr(" · Best time %s") % SketchStages.clock(best_time)
-	_stage_goal.text = tr("Next: %s · %s · %d salvage per chest") % [SketchStages.goal_text(Lobby.stage), tr(island_row["name"]), int(island_row["salvage_per_chest"])]
+	_stage_goal.text = tr("Next: %s · %s · %d salvage per chest") % [SketchStages.goal_text(Lobby.stage), tr(island_row["name"]), int(island_row["salvage_per_chest"])] \
+		+ "\n" + SketchStages.star_rules_text()
 	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
 	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
 	_wardrobe.visible = Lobby.is_gathering()
@@ -538,4 +539,4 @@ func _refresh() -> void:
 	if workbench_open and profile.has("salvage"):
 		if not _status.text.is_empty():
 			_status.text += "\n"
-		_status.text += tr("Airship salvage: %d") % salvage
+		_status.text += tr("Airship salvage: %d") % salvage + tr(" · spend it at the Workbench")

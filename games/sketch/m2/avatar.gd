@@ -9,7 +9,16 @@ const ATLASES: Array[String] = [
 	"res://art/gemini/ranger/ranger_atlas.png",
 	"res://art/gemini/smith/smith_atlas.png",
 ]
-const HEIGHT := 2.15 # metres covered by one 320 px frame (the figure fills ~90% of it)
+## SS-N4 (owner's negatives #4, agreed with Gemini): a mid-stride pose for the same eight facings, drawn
+## by Gemini to match each turnaround. Walking alternates stand and stride every step, and the step's
+## lean alternates sides, so the cycle reads stand-left-stand-right instead of a sliding cut-out.
+const STRIDES: Array[String] = [
+	"res://art/gemini/knight/knight_stride.png",
+	"res://art/gemini/mage/mage_stride.png",
+	"res://art/gemini/ranger/ranger_stride.png",
+	"res://art/gemini/smith/smith_stride.png",
+]
+const HEIGHT := 2.45 # metres covered by one 320 px frame (~90% figure); SS-N18: was 2.15, too small from above
 const SHADOW_TINT := Color(0.05, 0.07, 0.16, 0.5)
 
 static var _frames := {} # atlas path -> Array[ImageTexture], shared by every hero
@@ -35,6 +44,8 @@ func setup(slot: int, trim: String = "") -> void:
 	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sprite.set_meta("frames", frames_for(ATLASES[posmod(slot, ATLASES.size())]))
 	sprite.texture = (sprite.get_meta("frames") as Array)[0]
+	var stride_path := STRIDES[posmod(slot, STRIDES.size())]
+	sprite.set_meta("stride", frames_for(stride_path) if ResourceLoader.exists(stride_path) else [])
 	sprite.pixel_size = HEIGHT / sprite.texture.get_height()
 	sprite.offset = Vector2(0, sprite.texture.get_height() * 0.5 - 8)
 	add_child(sprite)
@@ -87,12 +98,15 @@ func _process(delta: float) -> void:
 	if sprite == null:
 		return
 	_clock += delta
+	var moving := _state == "run" or _state == "carry_run"
+	var rate := 11.0 if _state == "run" else 8.0
 	var list: Array = sprite.get_meta("frames")
+	var stride: Array = sprite.get_meta("stride", [])
+	if moving and stride.size() == list.size() and fmod(_clock * rate / PI, 1.0) < 0.5:
+		list = stride # the first half of every hop is the stride
 	var index := facing_index()
 	if index < list.size():
 		sprite.texture = list[index]
-	var moving := _state == "run" or _state == "carry_run"
-	var rate := 11.0 if _state == "run" else 8.0
 	var hop := absf(sin(_clock * rate)) * (0.09 if moving else 0.0)
 	var breathe := sin(_clock * 2.4) * 0.012
 	var squash := 1.0 + (0.05 * cos(_clock * rate * 2.0) if moving else breathe)

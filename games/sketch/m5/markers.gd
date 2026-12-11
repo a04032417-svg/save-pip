@@ -13,9 +13,11 @@ var game: Node3D
 var beacons := {} # chest -> Node3D
 var tags := {} # chest -> Label3D over its beacon
 const TAG_HEIGHT := 1.7
+const NAME_RANGE := 9.0
 var raft_ring: MeshInstance3D
 var raft_label: Label3D
 var monster_rings := {} # monster node -> MeshInstance3D
+var _monster_sprites := {} # monster node -> its Sprite3D doodles (SS-N19 fade)
 var arrow: Polygon2D
 var arrow_label: Label
 
@@ -26,13 +28,13 @@ func _ready() -> void:
 		add_child(beacon)
 		var column := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.12
-		mesh.bottom_radius = 0.32
-		mesh.height = 5.0
+		mesh.top_radius = 0.08 # SS-N5 (owner's negatives #5, Gemini): shorter and fainter, less clutter
+		mesh.bottom_radius = 0.22
+		mesh.height = 2.6
 		mesh.radial_segments = 12
 		column.mesh = mesh
-		column.material_override = _glow(Color(chest.loot_color, 0.32))
-		column.position = Vector3(0, 2.5, 0)
+		column.material_override = _glow(Color(chest.loot_color, 0.2))
+		column.position = Vector3(0, 1.3, 0)
 		column.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		beacon.add_child(column)
 		var tag := Label3D.new()
@@ -106,6 +108,15 @@ func _process(delta: float) -> void:
 			open_positions.append(chest.global_position)
 	var me := game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	var carrying := me != null and me.is_carrying
+	# SS-N5: a chest's name shows only within NAME_RANGE of me, or on the nearest open chest.
+	var nearest: TreasureChest = null
+	for chest: TreasureChest in beacons:
+		if (beacons[chest] as Node3D).visible and me != null and (nearest == null \
+				or me.global_position.distance_to(chest.global_position) < me.global_position.distance_to(nearest.global_position)):
+			nearest = chest
+	for chest: TreasureChest in tags:
+		(tags[chest] as Label3D).visible = me == null or chest == nearest \
+			or me.global_position.distance_to(chest.global_position) <= NAME_RANGE
 	var raft_spot := SketchIsland.RAFT_CENTER + Vector3(0, -0.76, 0)
 	# Codex on #34: on the drawn raft the ring sits on the deck (planks top out at RAFT_CENTER.y + 0.30);
 	# before that it floats on the water and rises with the tide instead of going under.
@@ -170,6 +181,25 @@ func _update_rings() -> void:
 			var at: Vector3 = (monster as Node3D).global_position
 			ring.global_position = Vector3(at.x, 0.06 if at.y > -0.5 else at.y + 0.06, at.z)
 			ring.visible = (monster as Node3D).is_visible_in_tree()
+			_fade_if_blocking(monster as Node3D)
+
+## SS-N19 (owner's negatives #19, Gemini): a monster between the camera and my hero fades to 45% so
+## it never hides the hero (the phone camera sits close).
+func _fade_if_blocking(monster: Node3D) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var me := game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as Node3D
+	var alpha := 1.0
+	if cam != null and me != null and not cam.is_position_behind(monster.global_position):
+		var nearer := cam.global_position.distance_to(monster.global_position) + 1.0 < cam.global_position.distance_to(me.global_position)
+		var gap_px := cam.unproject_position(monster.global_position + Vector3(0, 0.8, 0)).distance_to(
+			cam.unproject_position(me.global_position + Vector3(0, 0.9, 0)))
+		if nearer and gap_px < get_viewport().get_visible_rect().size.y * 0.16:
+			alpha = 0.45
+	if not _monster_sprites.has(monster):
+		_monster_sprites[monster] = monster.find_children("*", "Sprite3D", true, false) # once, not per frame
+	for sprite in _monster_sprites[monster]:
+		if is_instance_valid(sprite):
+			(sprite as Sprite3D).modulate.a = alpha
 
 func _update_arrow(me: PlayerCharacter, carrying: bool, open_positions: Array, raft_spot: Vector3, over: bool) -> void:
 	arrow.visible = false

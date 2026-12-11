@@ -413,7 +413,7 @@ func _tree(p: Vector3, scale_factor: float) -> void:
 	add_child(tree)
 
 func _ruins() -> void:
-	var shade := Color("#bf9191")
+	var shade := Color("#d8ccb2") # SS-N25 (Gemini): ruin-stone cream, so empty slabs read as ruins, not markers
 	for p in [Vector3(-10.7, 0, -2), Vector3(-5.6, 0, -2), Vector3(-10.7, 0, -5.1), Vector3(-5.6, 0, -5.1)]:
 		var pillar := SketchCraft.billboard(SketchCraft.PROPS2, 0, 3.6) # Gemini's ruin pillar
 		pillar.position = p

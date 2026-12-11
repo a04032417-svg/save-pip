@@ -12,6 +12,10 @@ const CORAL_TEXT := Color("#E0352F")
 var round: SketchRound
 var timer: Label
 var objective: Label
+## SS-N13 (owner's negatives #13, Gemini): this player's hero and what its passive does, under the goal.
+const PASSIVE_SHORT := ["first catch shrugged off", "chalk recharges faster", "faster empty-handed", "full speed with treasure"]
+var passive: Label
+var _passive_panel: PanelContainer
 var prompt: Label
 ## SS-F7b (owner #44): "The tide surges" banner, shown for a few seconds when the surge starts.
 var surge_banner: Label
@@ -38,6 +42,9 @@ func _ready() -> void:
 
 	objective = _label("", 20, INK)
 	_panel(Vector2(26, 79), objective)
+	passive = _label("", 15, INK)
+	_passive_panel = _panel(Vector2(26, 128), passive)
+	_passive_panel.visible = false
 	timer = _label("", 28, INK, true)
 	clock = _badge(timer, SEAFOAM, Vector2.ZERO, Vector2(175, 51))
 	clock.rotation = 0.026
@@ -92,10 +99,18 @@ func _ready() -> void:
 	column.add_child(replay)
 	summary.hide()
 
+## SS-N9: a short heads-up in the surge banner's place (the first Snapper Crab warning of a raid).
+func flash(text: String) -> void:
+	if _surge_left > 0.0:
+		return
+	surge_banner.text = tr(text)
+	_surge_left = SURGE_BANNER_SECONDS
+
 func _process(_delta: float) -> void:
 	# SS-F5b: on a touch screen the stick and buttons replace the key bar (they sat on top of it).
 	keys.visible = not Touch.visible and not SketchRaidOverlay.menu_open
 	if round.surge and not _surge_seen:
+		surge_banner.text = tr("The tide surges — monsters are restless!")
 		_surge_left = SURGE_BANNER_SECONDS
 	_surge_seen = round.surge
 	_surge_left = maxf(0.0, _surge_left - _delta)
@@ -104,6 +119,12 @@ func _process(_delta: float) -> void:
 		surge_banner.reset_size()
 		surge_banner.position = Vector2((get_viewport().get_visible_rect().size.x - surge_banner.size.x) * 0.5, 132)
 		surge_banner.modulate.a = clampf(_surge_left, 0.0, 1.0)
+	if passive.text.is_empty() and round.game != null:
+		var hero := SketchHeroes.of_peer(round.game.players_root, Net.my_id())
+		if hero >= 0:
+			passive.text = "%s · %s" % [tr(SketchSettings.HEROES[hero]), tr(PASSIVE_SHORT[hero])]
+			_passive_panel.reset_size()
+	_passive_panel.visible = not passive.text.is_empty() and round.phase < SketchRound.Phase.ESCAPED
 	var seconds := ceili(round.seconds_left)
 	timer.text = tr("TIDE   %d:%02d") % [seconds / 60, seconds % 60]
 	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else tr("Carry treasure to Tidebreak Dock")

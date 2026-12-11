@@ -36,6 +36,18 @@ func _capture() -> void:
 	round.chests[0].pickup(actors[0] as PlayerCharacter)
 	_pose(actors[0] as PlayerCharacter, "carry_run", 0.24)
 	game.bees.set_physics_process(false)
+	if OS.get_environment("SKETCH_CRAB") == "1":
+		# SS-N9 look check: a Snapper Crab warning beside the first bridge.
+		var crab: SnapperCrab = load("res://m3/snapper_crab.gd").new()
+		crab.setup(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
+		crab.chalk_ref = game.chalk
+		crab.players_root = game.players_root
+		game.add_child(crab)
+		crab.set_physics_process(false)
+		crab.state = SnapperCrab.State.WARN
+		var first: ChalkBridge = game.chalk.get_bridges()[0]
+		var mid := (first.start_point + first.end_point) * 0.5
+		crab.global_position = Vector3(mid.x, mid.y, mid.z + 1.0)
 	game.bees.global_position = Vector3(-3.9, 1.52, -2.65)
 	# Visual identity mockups: SKETCH_LOOK=chalk|paper|toon renders the same shots in a candidate look.
 	var look := OS.get_environment("SKETCH_LOOK")

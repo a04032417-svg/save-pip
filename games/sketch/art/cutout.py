@@ -53,7 +53,8 @@ def main():
         ys, xs = np.where(alpha > 40)
         figs.append((cell, alpha, xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
     tallest = max(f[5] - f[3] for f in figs)
-    scale = (size * 0.9) / tallest
+    widest = max(f[4] - f[2] for f in figs)  # wide figures (the crab) must fit the cell too
+    scale = (size * 0.9) / max(tallest, widest)
     for name, (cell, alpha, x0, y0, x1, y1) in zip(names, figs):
         rgba = np.dstack([cell, alpha])[y0:y1, x0:x1]
         rgba = cv2.resize(rgba, (max(1, int((x1 - x0) * scale)), max(1, int((y1 - y0) * scale))), interpolation=cv2.INTER_AREA)
