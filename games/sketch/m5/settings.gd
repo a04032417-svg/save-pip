@@ -9,9 +9,24 @@ const HEROES := ["Knight", "Mage", "Rogue", "Barbarian"] # the order of SketchAv
 ## SS-F4a (owner #25): every key named for this player's keyboard (Z Q S D on AZERTY, and so on).
 static var HOW_TO := _how_to()
 
+## SS-F5b: set by Touch on phones and tablets; How to play and the lessons then name the touch
+## controls instead of keys and mouse buttons.
+static var touch_wording := false
+
 static func _how_to() -> String:
 	var k := func(action: String) -> String: return SketchKeys.label(action)
 	var t := func(text: String) -> String: return TranslationServer.translate(text) # SS-F10b: in the player's language
+	if touch_wording:
+		return (t.call("Move: the stick at the bottom left   ·   Jump and Grab: the buttons at the bottom right") + "\n"
+			+ t.call("Camera: drag with two fingers") + "\n"
+			+ t.call("Chalk: draw with one finger on the right half of the screen.") + "\n"
+			+ "  " + t.call("A line across a gap = bridge.   A ring around you = shield.") + "\n"
+			+ "  " + t.call("A loop on the water by the dock = raft. Step onto it with treasure and it sails.") + "\n"
+			+ "  " + t.call("More treasure? Tap Grab on the raft to set a chest down, fetch the next, then step aboard.") + "\n"
+			+ t.call("Decoy and Ping buttons: they work at the middle of the screen   ·   Spring: draw a V   ·   Oval on the ground = slippery patch") + "\n"
+			+ t.call("Pause: the button with two bars, top right") + "\n"
+			+ t.call("Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.") + "\n"
+			+ t.call("Your hero: %s") % SketchHeroes.describe(hero()))
 	return (t.call("Move: %s   ·   Jump: %s   ·   Pick up / use: %s") % [SketchKeys.move_label(), k.call("jump"), k.call("interact")] + "\n"
 		+ t.call("Camera: hold the right mouse button and drag (or %s / %s)   ·   Zoom: mouse wheel") % [k.call("camera_left"), k.call("camera_right")] + "\n"
 		+ t.call("Chalk: hold the left mouse button and draw.") + "\n"
