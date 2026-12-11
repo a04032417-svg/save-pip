@@ -75,7 +75,7 @@ func host(port: int) -> void:
 	seats = {1: false}
 	heroes = {1: SketchSettings.hero()}
 	state = State.WAITING
-	_set_message("Hosting on port %d." % port)
+	_set_message(SketchLang.t("Hosting on port %d.") % port)
 
 ## SS-M5: play alone with three bots. Same room states, deck, save and settlement as online play.
 func play_solo() -> void:
@@ -296,7 +296,7 @@ func report_upgrade(peer_id: int, refusal: String) -> void:
 
 @rpc("authority", "reliable")
 func _upgrade_reply(refusal: String) -> void:
-	_set_message("Upgrade built." if refusal.is_empty() else "Cannot build: " + refusal)
+	_set_message("Upgrade built." if refusal.is_empty() else SketchLang.t("Cannot build: %s") % refusal)
 
 ## Host: show a short notice to every peer (e.g. whether the loot was saved).
 func announce(text: String) -> void:

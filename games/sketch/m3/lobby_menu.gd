@@ -38,6 +38,7 @@ var _right_gap: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layout_direction = Control.LAYOUT_DIRECTION_APPLICATION_LOCALE # SS-F10b: the title mirrors in Arabic
 	_backdrop = ColorRect.new()
 	_backdrop.color = Color("#172c3e")
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -263,6 +264,11 @@ func _pick_hero(hero: int) -> void:
 	else:
 		Lobby.changed.emit() # the title deck shows the new adventurer
 
+## SS-F10b: a new language from Settings re-labels everything built from code.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh()
+
 func _refresh() -> void:
 	# The title screen stands on the airship deck too (SS-M5.1), so the panel always docks to the side.
 	var on_deck := Lobby.is_gathering() or Lobby.state == Lobby.State.OFFLINE
@@ -272,14 +278,14 @@ func _refresh() -> void:
 	if title:
 		_play.disabled = Lobby.local_save_loading
 		var next := _title_stage()
-		_play.text = "Play · Stage %d" % (next + 1)
-	_sound.text = "Sound: off" if SketchSound.muted() else "Sound: on"
+		_play.text = tr("Play · Stage %d") % (next + 1)
+	_sound.text = tr("Sound: off") if SketchSound.muted() else tr("Sound: on")
 	var mine := int(Lobby.heroes.get(Net.my_id(), SketchSettings.hero())) if Lobby.is_gathering() else SketchSettings.hero()
 	for i in _hero_buttons.size():
 		var taken := false
 		for id: int in Lobby.heroes:
 			taken = taken or (id != Net.my_id() and int(Lobby.heroes[id]) == i)
-		_hero_buttons[i].text = SketchSettings.HEROES[i] + (" (you)" if i == mine else (" · taken" if taken else ""))
+		_hero_buttons[i].text = tr(SketchSettings.HEROES[i]) + (tr(" (you)") if i == mine else (tr(" · taken") if taken else ""))
 		_hero_buttons[i].disabled = i == mine or taken
 	_backdrop.visible = not on_deck
 	_right_gap.size_flags_stretch_ratio = 0.04 if on_deck else 1.0
@@ -287,7 +293,7 @@ func _refresh() -> void:
 	var solo := SketchRaidOverlay.is_solo()
 	_roster.visible = (Lobby.is_gathering() or Lobby.state == Lobby.State.STARTING) and not solo
 	_ready_button.visible = Lobby.is_gathering()
-	_ready_button.text = "Unready" if Lobby.seats.get(Net.my_id(), false) else "Ready"
+	_ready_button.text = tr("Unready") if Lobby.seats.get(Net.my_id(), false) else tr("Ready")
 	_start.visible = Net.is_server_active() and Lobby.is_gathering()
 	_start.disabled = not Lobby.can_start() and not (solo and Lobby.is_gathering())
 	if solo:
@@ -296,7 +302,7 @@ func _refresh() -> void:
 	if (_tab == "workbench" and not workbench_open) or (title and _tab == "wardrobe"):
 		_tab = "stages"
 	_tab_bar.visible = on_deck
-	_tab_buttons["stages"].text = "Home" if title else "Stages"
+	_tab_buttons["stages"].text = tr("Home") if title else tr("Stages")
 	_tab_buttons["wardrobe"].visible = not title
 	_tab_buttons["workbench"].visible = workbench_open
 	for tab: String in _tab_pages:
@@ -311,7 +317,7 @@ func _refresh() -> void:
 	for i in _stage_buttons.size():
 		var open := SketchStages.is_unlocked(i, best, unlocked_with)
 		var stars := int(best.get(SketchStages.row(i)["id"], 0))
-		_stage_buttons[i].text = ("Stage %d · %d/3" % [i + 1, stars]) if open else ("Stage %d · locked" % (i + 1))
+		_stage_buttons[i].text = (tr("Stage %d · %d/3") % [i + 1, stars]) if open else (tr("Stage %d · locked") % (i + 1))
 		_stage_buttons[i].tooltip_text = SketchStages.goal_text(i) + ("" if open else " · " + SketchStages.lock_reason(i, best, unlocked_with))
 		_stage_buttons[i].disabled = not open or not Net.is_server_active() or Lobby.stage == i
 	var island_row := SketchIslands.resolve(Lobby.island)
@@ -319,20 +325,20 @@ func _refresh() -> void:
 	for i in _stage_buttons.size():
 		var best_time := float(best_times.get(SketchStages.row(i)["id"], -1.0))
 		if best_time >= 0.0:
-			_stage_buttons[i].tooltip_text += " · Best time %s" % SketchStages.clock(best_time)
-	_stage_goal.text = "Next: %s · %s · %d salvage per chest" % [SketchStages.goal_text(Lobby.stage), island_row["name"], int(island_row["salvage_per_chest"])]
+			_stage_buttons[i].tooltip_text += tr(" · Best time %s") % SketchStages.clock(best_time)
+	_stage_goal.text = tr("Next: %s · %s · %d salvage per chest") % [SketchStages.goal_text(Lobby.stage), tr(island_row["name"]), int(island_row["salvage_per_chest"])]
 	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
 	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
 	_wardrobe.visible = Lobby.is_gathering()
 	var shelf: Dictionary = Lobby.airship.get("trophies", {})
 	var wearing: String = Lobby.trims.get(Net.my_id(), "")
-	_trim_buttons[""].text = "No trim" + (" · wearing" if wearing.is_empty() else "")
+	_trim_buttons[""].text = tr("No trim") + (tr(" · wearing") if wearing.is_empty() else "")
 	_trim_buttons[""].disabled = wearing.is_empty()
 	for row: Dictionary in SketchWardrobe.ROWS:
 		var trim_button: Button = _trim_buttons[row["id"]]
 		var earned := SketchWardrobe.is_unlocked(row["id"], shelf)
-		var note := "wearing" if wearing == row["id"] else ("" if earned else SketchWardrobe.missing(row["id"], shelf))
-		trim_button.text = row["name"] + ("" if note.is_empty() else " · " + note)
+		var note := tr("wearing") if wearing == row["id"] else ("" if earned else SketchWardrobe.missing(row["id"], shelf))
+		trim_button.text = tr(row["name"]) + ("" if note.is_empty() else " · " + note)
 		trim_button.disabled = not earned or wearing == row["id"]
 	# The airship workbench: shared salvage buys upgrades between raids.
 	_workbench.visible = workbench_open
@@ -342,21 +348,21 @@ func _refresh() -> void:
 	for row: Dictionary in SketchUpgrades.ROWS:
 		var button: Button = _upgrade_buttons[row["id"]]
 		var refusal := SketchUpgrades.refusal(row["id"], owned, salvage)
-		var label := "%s · %d salvage" % [row["name"], int(row["cost"])]
-		button.text = label + (" · built" if owned.has(row["id"]) else ("" if refusal.is_empty() else " · " + refusal))
+		var label := tr("%s · %d salvage") % [tr(row["name"]), int(row["cost"])]
+		button.text = label + (tr(" · built") if owned.has(row["id"]) else ("" if refusal.is_empty() else " · " + refusal))
 		button.disabled = (title and Lobby.local_save_loading) or not refusal.is_empty()
-	_leave.text = "Cancel" if Lobby.state == Lobby.State.CONNECTING else "Leave"
+	_leave.text = tr("Cancel") if Lobby.state == Lobby.State.CONNECTING else tr("Leave")
 	var lines := PackedStringArray()
 	for id: int in Lobby.seats:
-		var name := "Host" if id == 1 else "Player %d" % (lines.size() + 1)
+		var name := tr("Host") if id == 1 else tr("Player %d") % (lines.size() + 1)
 		if id == Net.my_id():
-			name += " (you)"
-		lines.append("%s · %s" % [name, "ready" if Lobby.seats[id] else "waiting"])
+			name += tr(" (you)")
+		lines.append("%s · %s" % [name, tr("ready") if Lobby.seats[id] else tr("waiting")])
 	for vacancy in Lobby.ROOM_SIZE - Lobby.seats.size():
-		lines.append("Open seat")
+		lines.append(tr("Open seat"))
 	_roster.text = "\n".join(lines)
-	_status.text = "Loading the island…" if Lobby.state == Lobby.State.STARTING else Lobby.message
+	_status.text = tr("Loading the island…") if Lobby.state == Lobby.State.STARTING else tr(Lobby.message)
 	if workbench_open and profile.has("salvage"):
 		if not _status.text.is_empty():
 			_status.text += "\n"
-		_status.text += "Airship salvage: %d" % salvage
+		_status.text += tr("Airship salvage: %d") % salvage

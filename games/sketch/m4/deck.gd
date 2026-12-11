@@ -234,7 +234,7 @@ func _build_workbench(owned: Array, salvage: int) -> void:
 		var column := i % 3
 		var level := i / 3
 		_box(_props, Vector3(0.46, 0.42, 0.46), Vector3(BENCH_X - 0.5 + column * 0.5, 0.21 + level * 0.43, STATION_Z + 1.35 + (level % 2) * 0.05), PLANK_DARK.lerp(PLANK, 0.3 * float(level)), 0.1 * float(i))
-	_label(_props, "Salvage %d" % salvage, Vector3(BENCH_X - 0.7, 0.95, STATION_Z + 1.9), 0.34)
+	_label(_props, tr("Salvage %d") % salvage, Vector3(BENCH_X - 0.7, 0.95, STATION_Z + 1.9), 0.34)
 
 func _upgrade_prop(slot: Node3D, id: String) -> void:
 	match id:
@@ -297,7 +297,7 @@ func _build_map(owned: Array, island: String) -> void:
 			_box(table, Vector3(0.04, 0.7, 0.04), Vector3(offset.x + 0.22, 1.3, offset.y), PLANK_DARK)
 			_box(table, Vector3(0.34, 0.2, 0.03), Vector3(offset.x + 0.4, 1.55, offset.y), Color("#d9534f"))
 	_label(table, "Map table", Vector3(0, 1.75, 0), 0.4)
-	var next_text := ("Next: Stage %d · %s" % [_stage + 1, SketchStages.row(_stage)["name"]]) if _stage >= 0 else "Next raid: %s" % SketchIslands.resolve(island)["name"]
+	var next_text := (tr("Next: Stage %d · %s") % [_stage + 1, tr(SketchStages.row(_stage)["name"])]) if _stage >= 0 else tr("Next raid: %s") % tr(SketchIslands.resolve(island)["name"])
 	_label(table, next_text, Vector3(0, 2.25, 0), 0.3)
 
 # --- wardrobe and trophy shelf ----------------------------------------------------------------
@@ -366,13 +366,13 @@ func _build_crew(seats: Dictionary, trims: Dictionary, my_id: int, heroes: Dicti
 		avatar.scale = Vector3.ONE * 0.82
 		_crew.add_child(avatar)
 		avatar.call("setup", int(heroes.get(id, i)), trims.get(id, ""))
-		var who := "Host" if id == 1 else "Player %d" % (i + 1)
+		var who := tr("Host") if id == 1 else tr("Player %d") % (i + 1)
 		if id == my_id:
-			who += " (you)"
-		var status := "ready" if seats[id] else "waiting"
+			who += tr(" (you)")
+		var status := tr("ready") if seats[id] else tr("waiting")
 		if id == 0 or (SketchRaidOverlay.is_solo() and id == my_id): # the title or a solo airship: you and your adventurer
-			who = "You"
-			status = SketchSettings.HEROES[int(heroes.get(id, 0))]
+			who = tr("You")
+			status = tr(SketchSettings.HEROES[int(heroes.get(id, 0))])
 		var tag := _label(_crew, "%s\n%s" % [who, status], avatar.position + Vector3(0, 0.1, 0.95), 0.26)
 		tag.no_depth_test = true # never hidden by the front railing
 

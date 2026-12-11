@@ -139,17 +139,17 @@ func _fill_card(round: SketchRound) -> void:
 		var stage_row := SketchStages.row(Lobby.stage)
 		var stars := SketchStages.stars(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration)
 		var best_stars := int((Lobby.airship.get("stages", {}) as Dictionary).get(stage_row["id"], 0))
-		card_title.text = ("Stage %d cleared!" % (Lobby.stage + 1)) if stars > 0 else "Escaped, but short of the goal"
+		card_title.text = (tr("Stage %d cleared!") % (Lobby.stage + 1)) if stars > 0 else tr("Escaped, but short of the goal")
 		var receipt := Lobby.raid_receipt if Lobby.receipt_round == round.round_id else {}
-		var progress := "Not saved yet"
+		var progress := tr("Not saved yet")
 		if not receipt.is_empty():
-			progress = "Saved · Salvage +%d (%d loot + %d star bonus)\nAirship salvage %d" % [
+			progress = tr("Saved · Salvage +%d (%d loot + %d star bonus)\nAirship salvage %d") % [
 				int(receipt["total"]), int(receipt["loot"]), int(receipt["bonus"]), int(Lobby.airship.get("salvage", 0))]
 		var best_time := float(Lobby.airship.get("best_times", {}).get(stage_row["id"], -1.0))
-		card_body.text = "%s\n%s   ·   best %s   (%s)\nBrought home: %s\n%s\nTide left: %s   ·   Best stage time: %s" % [
+		card_body.text = tr("%s\n%s   ·   best %s   (%s)\nBrought home: %s\n%s\nTide left: %s   ·   Best stage time: %s") % [
 			SketchStages.goal_text(Lobby.stage), SketchStages.star_text(stars), SketchStages.star_text(best_stars),
 			SketchStages.star_reason(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration),
-			round.extracted_loot, progress, SketchStages.clock(round.seconds_left),
+			SketchLang.list(round.extracted_loot), progress, SketchStages.clock(round.seconds_left),
 			SketchStages.clock(best_time) if best_time >= 0.0 else "—"]
 	else:
 		card_title.text = "Washed out by the tide"
@@ -189,6 +189,7 @@ func _open_settings() -> void:
 	_settings = SketchSettingsPanel.new()
 	_settings.closed.connect(func():
 		_settings = null
+		(pause_panel.find_child("HowTo", true, false) as Label).text = SketchSettings.HOW_TO # a new language or key
 		_set_menu_open(pause_panel.visible))
 	add_child(_settings)
 	_set_menu_open(true)
@@ -218,6 +219,7 @@ func _panel() -> PanelContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.layout_direction = Control.LAYOUT_DIRECTION_APPLICATION_LOCALE # menus read right to left in Arabic
 	add_child(center)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(460, 0)

@@ -23,7 +23,7 @@ func _ready() -> void:
 	title_font.variation_embolden = 1.0
 	title_font.variation_transform = Transform2D(Vector2(0.96, 0), Vector2(-0.16, 1), Vector2.ZERO)
 	# SS-M5.3: the crest names the island actually raided (and no glyph the web font lacks).
-	var island_name := String(SketchIslands.resolve(Lobby.island)["name"]).to_upper() if Net.lobby_enabled else "SUNBREAK COVE"
+	var island_name := SketchLang.t(String(SketchIslands.resolve(Lobby.island)["name"])).to_upper() if Net.lobby_enabled else SketchLang.t("Sunbreak Cove").to_upper()
 	var crest := _label(island_name, 25, INK, true)
 	var title := _badge(crest, GOLD, Vector2(26, 25), Vector2(maxf(286.0, 40.0 + island_name.length() * 17.0), 45))
 	title.rotation = -0.025
@@ -78,20 +78,20 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var seconds := ceili(round.seconds_left)
-	timer.text = "TIDE   %d:%02d" % [seconds / 60, seconds % 60]
+	timer.text = tr("TIDE   %d:%02d") % [seconds / 60, seconds % 60]
 	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else "Carry treasure to Tidebreak Dock"
 	var player := round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	# SS-F1 (Codex #20): at the dock the stage goal stays on screen, with what is already aboard.
 	var goal := int(SketchStages.row(Lobby.stage)["goal"]) if Net.lobby_enabled else 1
 	var aboard := round._boarded_cargo().size() if round.raft_drawn else 0
 	if player != null and player.global_position.x > 27:
-		objective.text = ("Chalk a closed loop in the shallows   ·   goal: %d treasure" % goal) if not round.raft_drawn \
-			else ("Board with your loot   ·   on the raft: %d / %d" % [aboard, goal])
+		objective.text = (tr("Chalk a closed loop in the shallows   ·   goal: %d treasure") % goal) if not round.raft_drawn \
+			else (tr("Board with your loot   ·   on the raft: %d / %d") % [aboard, goal])
 	if round.waiting_for > 0 and round.phase == SketchRound.Phase.SCAVENGE and aboard > 0:
-		objective.text = "Waiting for %d crew with treasure (%d s)   ·   on the raft: %d / %d" % [round.waiting_for,
+		objective.text = tr("Waiting for %d crew with treasure (%d s)   ·   on the raft: %d / %d") % [round.waiting_for,
 			ceili(SketchRound.CREW_WAIT_SECONDS - round.crew_wait), aboard, goal]
 	if round.phase == SketchRound.Phase.BOARDING:
-		objective.text = "Raft departs in %d   ·   on the raft: %d / %d" % [ceili(round.boarding_left), aboard, goal]
+		objective.text = tr("Raft departs in %d   ·   on the raft: %d / %d") % [ceili(round.boarding_left), aboard, goal]
 	# SS-F1: the last minute of tide is shown, not only heard (players who muted the game see it too).
 	var urgent := round.seconds_left <= 60.0 and round.phase < SketchRound.Phase.ESCAPED
 	timer.add_theme_color_override("font_color", Color("#b3261e") if urgent and int(round.seconds_left * 2.0) % 2 == 0 else INK)
@@ -108,8 +108,8 @@ func _process(_delta: float) -> void:
 	replay.visible = Net.is_host
 	if summary.visible:
 		var heading := "ISLAND ESCAPED" if round.phase == SketchRound.Phase.ESCAPED else "THE TIDE CAME IN"
-		var loot := round.extracted_loot if round.extracted_count > 0 else "No loot extracted"
-		result.text = "%s\n%d extracted  •  %s\n%.1f seconds" % [heading, round.extracted_count, loot, round.elapsed]
+		var loot := SketchLang.list(round.extracted_loot) if round.extracted_count > 0 else tr("No loot extracted")
+		result.text = tr("%s\n%d extracted  •  %s\n%.1f seconds") % [tr(heading), round.extracted_count, loot, round.elapsed]
 
 func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 	prompt.hide()
@@ -129,7 +129,7 @@ func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 			if distance < nearest:
 				nearest = distance
 				anchor = chest.global_position + Vector3.UP * 0.95
-				action = "E   " + chest.loot_label.to_upper()
+				action = SketchKeys.label("interact") + "   " + tr(chest.loot_label).to_upper()
 	if action.is_empty() or camera.is_position_behind(anchor):
 		return
 	var pixel := camera.unproject_position(anchor)
@@ -203,6 +203,7 @@ func _label(caption: String, points: int, color: Color, display: bool = false) -
 func _badge(label: Label, color: Color, at: Vector2, size: Vector2) -> Control:
 	var badge := Control.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.layout_direction = Control.LAYOUT_DIRECTION_LTR # SS-F10b: placed by hand, never mirrored (set before the position)
 	badge.position = at
 	add_child(badge)
 	for layer in 2:
@@ -220,6 +221,7 @@ func _badge(label: Label, color: Color, at: Vector2, size: Vector2) -> Control:
 
 func _panel(at: Vector2, content: Control) -> PanelContainer:
 	var panel := PanelContainer.new()
+	panel.layout_direction = Control.LAYOUT_DIRECTION_LTR # SS-F10b: placed by hand, never mirrored
 	panel.position = at
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _frame(11.0))

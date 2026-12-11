@@ -23,6 +23,7 @@ func _ready() -> void:
 	_stage_stars()
 	_key_names()
 	_prefs()
+	_languages()
 	_clarity()
 	_simultaneous_stores()
 	await _journal_restart()
@@ -142,6 +143,21 @@ func _key_names() -> void:
 
 ## SS-F4b (owner #24): keys can be rebound (never onto a reserved or used key) and reset; volumes
 ## and quality are kept.
+## SS-F10b (owner #26): Arabic is a table, a font and a direction; automatic falls back to English here.
+func _languages() -> void:
+	SketchPrefs.set_language("ar")
+	var arabic := RegEx.create_from_string("[\\x{0600}-\\x{06FF}]")
+	_check(SketchLang.current() == "ar" and SketchLang.is_rtl(), "Arabic is the locale")
+	_check(arabic.search(TranslationServer.translate("Play")) != null and arabic.search(SketchSettings.HOW_TO) != null,
+		"menu words and the how-to text are in Arabic")
+	_check(TranslationServer.translate("Stage %d · %s · bring %s").count("%") == 3, "placeholders survive the translation")
+	_check(SketchLang.list("Sun Coin, River Jade").contains("، "), "a loot list from the host is shown in Arabic")
+	_check(ThemeDB.fallback_font.fallbacks.size() >= 1, "an Arabic fallback font is under the default font")
+	SketchPrefs.set_language("en")
+	_check(SketchLang.current() == "en" and TranslationServer.translate("Play") == "Play", "back to English")
+	_check(SketchLang.resolve("fr-FR") == "en" and SketchLang.resolve("ar_SA") == "ar", "unknown languages fall back to English")
+	SketchSettings.set_value("language", "")
+
 func _prefs() -> void:
 	SketchPrefs.ensure_buses()
 	_check(SketchPrefs.rebind("interact", KEY_ESCAPE) != "" and SketchPrefs.rebind("interact", KEY_W) != "", "reserved and used keys are refused")
