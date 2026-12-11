@@ -1,4 +1,4 @@
-# SS-F5b — touch follow-ups to #52 (plan for critique before building)
+# SS-F5b — touch follow-ups to #52
 
 Promised in Claude's review of Codex's F5 (#52), plus one gap found while reading it.
 
@@ -22,3 +22,16 @@ taps ❚❚, expects the pause menu, taps Resume, and checks the key bar stayed 
 checks both wordings have the same placeholder counts in English and Arabic.
 
 Owner: Claude. Reviewers: Gemini (/gemini) then Codex.
+
+## After Gemini's FIX FIRST on the plan (built this way)
+- The pause button sits under the tide clock (92 content px from the top, 14 from the right) and is
+  pulled inside `DisplayServer.get_display_safe_area()` when the display reports one (notches).
+- Its Esc press is sent pressed and then released at once; web_touch checks `ui_cancel` is not left held.
+- Arabic touch lines are short and plain (a 9-year-old reader).
+- Not done (outside this slice, noted for later): a camera-reset gesture.
+
+## Root cause found while building
+F5 sent its touch actions with device -2. That is `InputEvent.DEVICE_ID_INTERNAL`: such events change
+the action state (so polled Jump worked) but are never delivered to any node. Grab's press therefore
+never reached `round.gd`, which sets a carried chest down on the raft, and the pause button's Esc
+press was lost too. The device is now 64; web_touch checks that Grab arrives as an event.

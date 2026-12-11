@@ -90,6 +90,8 @@ func _ready() -> void:
 	summary.hide()
 
 func _process(_delta: float) -> void:
+	# SS-F5b: on a touch screen the stick and buttons replace the key bar (they sat on top of it).
+	keys.visible = not Touch.visible and not SketchRaidOverlay.menu_open
 	if round.surge and not _surge_seen:
 		_surge_left = SURGE_BANNER_SECONDS
 	_surge_seen = round.surge

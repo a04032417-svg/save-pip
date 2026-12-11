@@ -3,6 +3,15 @@ extends Node
 
 var entry: Node
 var _at_crossing := false
+var _grab_events := 0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS # SS-F5b: keeps reporting while the solo raid is paused
+
+## SS-F5b: the Grab button's press must reach nodes as an event (round.gd sets chests down on it).
+func _input(event: InputEvent) -> void:
+	if event is InputEventAction and event.action == &"interact" and event.pressed:
+		_grab_events += 1
 
 func _process(_delta: float) -> void:
 	if JavaScriptBridge.eval("Boolean(window.sketchTouchBlur)", true):
@@ -60,4 +69,24 @@ func _process(_delta: float) -> void:
 			for i in Touch.ACTIONS.size():
 				var center: Vector2 = Touch._button_rect(i).get_center() / viewport_size
 				data[String(Touch.ACTIONS[i])] = [center.x, center.y]
+	# SS-F5b: the key bar under the touch controls, the pause button, and the lesson pill's place.
+	data["how_to_touch"] = SketchSettings.HOW_TO.contains("two fingers")
+	data["grab_events"] = _grab_events
+	data["cancel_held"] = Input.is_action_pressed("ui_cancel")
+	var overlay: SketchRaidOverlay = entry.overlay
+	data["paused"] = overlay != null and overlay.pause_panel.visible
+	if data["paused"]:
+		for button in overlay.pause_panel.find_children("*", "Button", true, false):
+			if (button as Button).text == tr("Resume"):
+				var center: Vector2 = (button as Button).get_global_rect().get_center() / get_viewport().get_visible_rect().size
+				data["resume"] = [center.x, center.y]
+	if game != null and game.island_round != null and game.island_round.hud != null:
+		data["keys_visible"] = game.island_round.hud.keys.visible
+		var size := get_viewport().get_visible_rect().size
+		var pause: Vector2 = Touch._pause_rect().get_center() / size
+		data["pause"] = [pause.x, pause.y]
+		data["controls_top"] = (Touch._surface.size.y - Touch.reserved_bottom()) / size.y
+		var lessons := game.get_node_or_null("Tutorial") as SketchTutorial
+		if lessons != null and lessons.banner.is_visible_in_tree():
+			data["pill_bottom"] = lessons.banner.get_global_rect().end.y / size.y
 	JavaScriptBridge.eval("window.sketchTouchTest = " + JSON.stringify(data), true)

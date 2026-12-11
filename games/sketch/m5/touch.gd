@@ -1,9 +1,18 @@
 extends CanvasLayer
 ## Gameplay fingers have fixed roles until lifted. Stick and button fingers never count toward orbit.
 
-const ACTION_DEVICE := -2
+## SS-F5b: not -2. That is InputEvent.DEVICE_ID_INTERNAL, whose events update the action state but
+## never reach any node: Grab could not set a chest down (round.gd listens for the event) and the
+## pause button's Esc press was lost. Any other id is delivered like a key press.
+const ACTION_DEVICE := 64
 const ACTIONS := [&"ping", &"deploy_decoy", &"interact", &"jump"]
 const CAPTIONS := ["Ping", "Decoy", "Grab", "Jump"]
+## SS-F5b: the pause button's index in _buttons (after the four actions). Without a keyboard it is
+## the only way to the pause menu, settings and restart.
+const PAUSE := 4
+const PAUSE_SIZE := 44.0
+## Content pixels from the top: below the tide clock, inside the notch-free area.
+const PAUSE_TOP := 92.0
 const BUTTON_SIZE := Vector2(55, 48)
 const STICK_RADIUS := 49.0
 const STICK_TRAVEL := 36.0
@@ -36,7 +45,15 @@ func _ready() -> void:
 		if _touch_device:
 			get_window().size_changed.connect(_resize.call_deferred)
 			_resize.call_deferred()
+	# SS-F5b: touch players read touch words in How to play and the lessons.
+	SketchSettings.touch_wording = _touch_device
+	SketchSettings.HOW_TO = SketchSettings._how_to()
 	hide()
+
+## SS-F5b: content pixels the stick and buttons take at the bottom of the screen (0 without touch),
+## so the lesson pill can sit above them.
+func reserved_bottom() -> float:
+	return (62.0 + STICK_RADIUS + 10.0) * _control_scale() if _touch_device else 0.0
 
 func _process(_delta: float) -> void:
 	var chalk := _active_chalk()
@@ -96,6 +113,11 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _press(index: int, at: Vector2) -> void:
+	if _pause_rect().has_point(at):
+		if not _buttons.values().has(PAUSE):
+			_buttons[index] = PAUSE
+			_pause()
+		return
 	for i in ACTIONS.size():
 		if _button_rect(i).has_point(at):
 			if not _buttons.values().has(i):
@@ -161,7 +183,20 @@ func _reset() -> void:
 	_orbit = Vector2.ZERO
 	_surface.queue_redraw()
 
+## The same press Esc makes, released at once (Gemini on #56: no action left held down). The pause
+## menu then takes over, and the touch controls hide while it is open.
+func _pause() -> void:
+	for pressed in [true, false]:
+		var event := InputEventAction.new()
+		event.device = ACTION_DEVICE
+		event.action = &"ui_cancel"
+		event.pressed = pressed
+		event.strength = 1.0 if pressed else 0.0
+		Input.parse_input_event(event)
+
 func _send_action(button: int, pressed: bool) -> void:
+	if button == PAUSE:
+		return
 	var action: StringName = ACTIONS[button]
 	if action == &"ping" or action == &"deploy_decoy":
 		if pressed:
@@ -191,6 +226,22 @@ func _button_rect(index: int) -> Rect2:
 	var offset := Vector2(69 + (ACTIONS.size() - 1 - index) * 61, 54)
 	return Rect2(_surface.size - offset * scale_factor, BUTTON_SIZE * scale_factor)
 
+## Top right, under the tide clock and inside the display's safe area (notches, Gemini on #56).
+func _pause_rect() -> Rect2:
+	var scale_factor := _control_scale()
+	var size := Vector2.ONE * PAUSE_SIZE * scale_factor
+	var right := _surface.size.x - 14.0 * scale_factor
+	var top := PAUSE_TOP * scale_factor
+	var window := get_window()
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	if window != null and safe.has_area() and window.size.x > 0:
+		var to_surface := _surface.size.x / float(window.size.x)
+		var local := Rect2((safe.position - Vector2(window.position)) * to_surface, safe.size * to_surface)
+		if local.size.x > size.x * 4.0 and local.size.y > size.y * 4.0:
+			right = minf(right, local.end.x - 14.0 * scale_factor)
+			top = maxf(top, local.position.y + 12.0 * scale_factor)
+	return Rect2(Vector2(right - size.x, top), size)
+
 func _draw_controls() -> void:
 	if not visible:
 		return
@@ -212,6 +263,19 @@ func _draw_controls() -> void:
 		style.set_border_width_all(2)
 		style.set_corner_radius_all(13)
 		_surface.draw_style_box(style, rect)
-		var width := font.get_string_size(CAPTIONS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		_surface.draw_string(font, rect.get_center() + Vector2(-width * 0.5, 6), CAPTIONS[i],
+		var caption := tr(CAPTIONS[i]) # SS-F5b: in the player's language
+		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		_surface.draw_string(font, rect.get_center() + Vector2(-width * 0.5, 6), caption,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK if pressed else CHALK)
+	# The pause button: two bars, drawn (no font has to carry the glyph).
+	var pause := _pause_rect()
+	var pause_style := StyleBoxFlat.new()
+	pause_style.bg_color = INK
+	pause_style.border_color = CHALK
+	pause_style.set_border_width_all(2)
+	pause_style.set_corner_radius_all(12)
+	_surface.draw_style_box(pause_style, pause)
+	var bar := Vector2(pause.size.x * 0.13, pause.size.y * 0.42)
+	for side in [-1.0, 1.0]:
+		var bar_center := pause.get_center() + Vector2(side * pause.size.x * 0.14, 0)
+		_surface.draw_rect(Rect2(bar_center - bar * 0.5, bar), CHALK)

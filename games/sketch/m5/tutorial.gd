@@ -11,6 +11,12 @@ const STEPS := ["bridge", "shield", "raft"]
 ## SS-F4a (owner #33): short enough for two lines in the pill; keys named for this keyboard (#25).
 ## Built when shown, so a key learned mid-session (web, AZERTY) is named right (Gemini on #43).
 static func text_for(step: String) -> String:
+	if SketchSettings.touch_wording: # SS-F5b: fingers, not mouse buttons and keys
+		return {
+			"bridge": SketchLang.t("Draw a line across the gap with your finger: it becomes a bridge."),
+			"shield": SketchLang.t("Bees! Draw a ring around yourself: it becomes a shield."),
+			"raft": SketchLang.t("At the dock, draw a loop on the water: a raft. Step on with treasure to sail (Grab sets a chest down)."),
+		}.get(step, "")
 	return {
 		"bridge": SketchLang.t("Hold the left mouse button and draw a line across the gap: it becomes a bridge."),
 		"shield": SketchLang.t("Bees! Draw a ring around yourself: it becomes a shield."),
@@ -92,8 +98,10 @@ func _fit_banner() -> void:
 	banner_text.custom_minimum_size.x = width - 90.0 # wrap width known up front, so the height is right
 	banner.reset_size()
 	banner.size.x = width
-	# Grows upward from just above the controls bar, whatever its line count.
-	banner.position = Vector2(-width * 0.5, -banner.size.y)
+	# Grows upward from just above the controls bar, whatever its line count. SS-F5b: on touch, above
+	# the stick and buttons instead (they are taller than the key bar).
+	var lift := maxf(0.0, Touch.reserved_bottom() - 64.0)
+	banner.position = Vector2(-width * 0.5, -banner.size.y - lift)
 
 func finish() -> void:
 	SketchSettings.set_value("lessons_done", true)

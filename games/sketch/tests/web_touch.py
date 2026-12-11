@@ -50,6 +50,20 @@ def verify(url, screenshot, chromium):
             page.touchscreen.tap(*pixels(state()["play"]))
             wait_for("sketchTouchTest.touch && sketchTouchTest.position")
             assert state()["bridges"] == 0
+            # SS-F5b: touch words, no key bar under the controls, the lesson pill above them.
+            assert state()["how_to_touch"], "How to play still names keys and mouse buttons"
+            wait_for("sketchTouchTest.keys_visible === false")
+            wait_for("sketchTouchTest.pill_bottom !== undefined")
+            assert state()["pill_bottom"] <= state()["controls_top"] + 0.001, (state()["pill_bottom"], state()["controls_top"])
+            # Grab arrives as an event, like the E key (it was an internal event no node received).
+            page.touchscreen.tap(*pixels(state()["interact"]))
+            wait_for("sketchTouchTest.grab_events >= 1")
+            # The pause button opens the pause menu, releases its press, and Resume brings the controls back.
+            page.touchscreen.tap(*pixels(state()["pause"]))
+            wait_for("sketchTouchTest.paused && sketchTouchTest.resume && !sketchTouchTest.cancel_held")
+            assert not state()["touch"], "the touch controls stayed over the pause menu"
+            page.touchscreen.tap(*pixels(state()["resume"]))
+            wait_for("!sketchTouchTest.paused && sketchTouchTest.touch")
 
             # A second free finger changes a stroke into orbit. Releasing it must not drop a decoy.
             initial_yaw = state()["yaw"]
