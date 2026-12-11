@@ -1,0 +1,86 @@
+name: Sketch & Scavenge native builds (Windows, Android)
+
+# SS-30 (owner #30): the same game as the web build, exported for Windows (x86_64, one .exe with the
+# game embedded) and Android (arm64 APK, landscape, touch controls). Artifacts only: nothing is
+# published, and no release signing key exists in the repository (the APK is debug-signed here).
+on:
+  push:
+    paths:
+      - 'games/sketch/**'
+      - '.github/workflows/sketch-native.yml'
+      - '.github/scripts/fetch_zip_members.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.7.2 and only its Windows and Android export templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 4.7.2-stable -R godotengine/godot -p Godot_v4.7.2-stable_linux.x86_64.zip -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64.zip" -d "$RUNNER_TEMP"
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          dir="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$dir" && cd "$dir"
+          url=https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          python3 "$GITHUB_WORKSPACE/.github/scripts/fetch_zip_members.py" "$url" \
+            windows_release_x86_64.exe windows_debug_x86_64.exe android_release.apk android_debug.apk
+          ls -la
+          test -s windows_release_x86_64.exe && test -s android_debug.apk
+      - name: Import the project
+        run: timeout -k 5 600 "$GODOT_BIN" --headless --path games/sketch --import 2>&1 | tail -5
+      - name: Export Windows (x86_64, embedded pack)
+        run: |
+          set -o pipefail
+          mkdir -p build/windows
+          timeout -k 5 300 "$GODOT_BIN" --headless --path games/sketch --export-release "Windows Desktop" ../../build/windows/SketchAndScavenge.exe 2>&1 | tee "$RUNNER_TEMP/windows.log"
+          if grep -E 'SCRIPT ERROR|ERROR: Cannot export|Export failed' "$RUNNER_TEMP/windows.log"; then exit 1; fi
+          file build/windows/SketchAndScavenge.exe | tee /dev/stderr | grep -q 'PE32+ executable (GUI) x86-64'
+          size=$(stat -c %s build/windows/SketchAndScavenge.exe)
+          echo "windows exe: $size bytes"
+          test "$size" -gt 60000000
+          (cd build/windows && zip -q -9 ../SketchAndScavenge-windows.zip SketchAndScavenge.exe)
+      - name: Export Android (arm64, debug-signed APK, no Gradle)
+        run: |
+          set -o pipefail
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          mkdir -p build/android
+          timeout -k 5 300 "$GODOT_BIN" --headless --path games/sketch --export-debug "Android" ../../build/android/SketchAndScavenge.apk 2>&1 | tee "$RUNNER_TEMP/android.log"
+          if grep -E 'SCRIPT ERROR|Cannot export|Export failed' "$RUNNER_TEMP/android.log"; then exit 1; fi
+          test -s build/android/SketchAndScavenge.apk
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          "$aapt2" dump badging build/android/SketchAndScavenge.apk | tee "$RUNNER_TEMP/badging.txt" | head -20
+          grep -q "package: name='com.sketchscavenge.game'" "$RUNNER_TEMP/badging.txt"
+          grep -q "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging.txt"
+          ! grep -q "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/badging.txt"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$apksigner" verify --print-certs build/android/SketchAndScavenge.apk | head -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sketch-native-builds
+          path: |
+            build/SketchAndScavenge-windows.zip
+            build/android/SketchAndScavenge.apk
+          retention-days: 7
