@@ -1,0 +1,35 @@
+name: gemini-review-selftest
+# Bootstrap only (Gemini's condition): runs the upgraded reviewer from THIS branch on chosen PRs before it
+# reaches main. Limited to this one branch and these files; deleted before the branch is merged.
+on:
+  push:
+    branches: [gemini-reviewer]
+    paths: [".github/scripts/gemini_critic.py", ".github/workflows/gemini-review-selftest.yml"]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  statuses: write
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      max-parallel: 1
+      matrix:
+        pr: [63]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ matrix.pr }}/head
+          path: pr
+          persist-credentials: false
+      - name: Review with the upgraded reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PR: ${{ matrix.pr }}
+          ASK: "/gemini again (self-test of the upgraded reviewer)"
+          PR_DIR: pr
+        run: python3 .github/scripts/gemini_critic.py
