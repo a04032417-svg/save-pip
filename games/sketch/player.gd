@@ -48,6 +48,8 @@ var synchronizer: MultiplayerSynchronizer
 
 # External override for bot or scripted test steering
 var override_input: Dictionary = {}
+## SS-46: the last jump count seen from this player's input stream (-1: none yet).
+var _last_jump_seq := -1
 
 ## Facing follows the movement direction at this rate (1/s); high enough to feel instant on a tap.
 const TURN_RATE := 16.0
@@ -171,6 +173,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		spring_arm.spring_length = clampf(spring_arm.spring_length + step, ZOOM_LIMITS.x, ZOOM_LIMITS.y)
 		get_viewport().set_input_as_handled()
 
+## SS-46: [jump now?, count to remember] for a press count arriving from a player's input stream. The
+## first packet seen (a new or rejoined player) only sets the baseline, jumping if it carries the press
+## itself; a lower count means the sender restarted its counter, which is a new baseline too.
+static func jump_edge(last_seq: int, seq: int, pressed: bool) -> Array:
+	if last_seq < 0 or seq < last_seq:
+		return [pressed, seq]
+	return [seq > last_seq, seq]
+
 func _physics_process(delta: float) -> void:
 	if Net.is_server_active():
 		_simulate_host_physics(delta)
@@ -200,6 +210,10 @@ func _simulate_host_physics(delta: float) -> void:
 	var inp: Dictionary = override_input if not override_input.is_empty() else Net.get_peer_input(peer_id)
 	var move_2d: Vector2 = inp.get("move", Vector2.ZERO)
 	var wants_jump: bool = inp.get("jump", false)
+	if inp.has("jump_seq"): # a human's stream: jump once per new press count, even if the press packet was lost
+		var edge := PlayerCharacter.jump_edge(_last_jump_seq, int(inp["jump_seq"]), wants_jump)
+		wants_jump = edge[0]
+		_last_jump_seq = edge[1]
 	var cam_yaw: float = inp.get("yaw", 0.0)
 
 	if is_on_floor():

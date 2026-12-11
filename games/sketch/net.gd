@@ -156,10 +156,18 @@ func _default_input() -> Dictionary:
 		"yaw": 0.0
 	}
 
+## SS-46 (owner #46): input packets are unreliable, so a jump press can be lost. Every packet now also
+## carries how many jumps this player has pressed so far: if the press's own packet is lost, the next
+## packet (a frame later) still brings the new count, and the host jumps once per new count.
+var _jump_presses := 0
+
 func send_input_state(move_vec: Vector2, jump_pressed: bool, interact_pressed: bool, cam_yaw: float) -> void:
+	if jump_pressed:
+		_jump_presses += 1
 	var payload: Dictionary = {
 		"move": move_vec,
 		"jump": jump_pressed,
+		"jump_seq": _jump_presses,
 		"interact": interact_pressed,
 		"yaw": cam_yaw
 	}
