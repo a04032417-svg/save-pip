@@ -45,6 +45,8 @@ func _run() -> void:
 			await _hub_late()
 		"solo":
 			await _solo()
+		"bots":
+			await _bots()
 		"race-host":
 			await _race_host()
 		"race-client":
@@ -802,6 +804,14 @@ func _solo() -> void:
 		return
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
+	# SS-F9: the chest rules below are checked with the bots standing still (the Hauler would fetch chests).
+	entry.game.island_bots.process_mode = Node.PROCESS_MODE_DISABLED
+	for chest in raid2.chests:
+		var carrier := chest.get_node_or_null(chest.carrier_path) as PlayerCharacter
+		if carrier != null and carrier.is_bot:
+			chest.drop()
+			chest.global_position = chest.home_position
+			chest.sync_position = chest.home_position
 	raid2.raft_drawn = true
 	# SS-F1b (Codex #51): a carrier who falls off the island leaves the chest where the raid put it.
 	raid2.chests[0].pickup(player)
@@ -947,3 +957,76 @@ func _solo() -> void:
 		_finish(false, "practice cove: %s (practice after leave %s)" % [detail, Lobby.practice])
 		return
 	_finish(title_ok, "solo: raid, settle, airship, raid again, buy an upgrade on the title, practice cove")
+
+## SS-F9 (owner #29): in a stage-2 solo raid (goal 2) where the player picks up one chest and stands, the
+## Hauler fetches a chest, the Builder bridges the gaps it needs and draws the raft, the chest goes
+## aboard; the Guard shields the player when the bees close in, and not again within 8 s.
+func _bots() -> void:
+	SketchSettings.set_value("lessons_done", true)
+	Lobby.start_solo_raid(0, 1)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT * 2):
+		_finish(false, "no stage-2 solo raid with three bots")
+		return
+	var game: Node3D = entry.game
+	var round: SketchRound = game.island_round
+	var me := game.players_root.get_node("Player_1") as PlayerCharacter
+	var brain: Node = game.island_bots
+	var hauler := game.players_root.get_node("Bot_9003") as PlayerCharacter
+	var guard_id := 9002
+	# The Guard: bees next to the player.
+	var bees: Node3D = game.bees
+	bees.global_position = me.global_position + Vector3(2.0, 0.4, 0)
+	bees.set("sync_position", bees.global_position)
+	var shielded := await _until(func(): return game.chalk.cooldowns.has("shield_%d" % guard_id), 3.0)
+	if not shielded:
+		_finish(false, "the Guard did not shield the player from the bees (shields %d)" % game.chalk.get_shields().size())
+		return
+	var first_shield_at: float = brain.clock
+	var shields_seen := {}
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 6000:
+		for shield in game.chalk.get_shields():
+			shields_seen[shield.get_instance_id()] = true
+		bees.global_position = me.global_position + Vector3(1.5, 0.4, 0)
+		await get_tree().physics_frame
+	if shields_seen.size() > 1 or brain._guard_ready_at < first_shield_at + 7.9:
+		_finish(false, "the Guard shielded again within 8 s (%d shields)" % shields_seen.size())
+		return
+	bees.global_position = Vector3(-30, 1, 12) # out of the way for the haul
+	bees.process_mode = Node.PROCESS_MODE_DISABLED
+	for monster in [game.get("ram"), game.get("ghost"), game.get("frog"), game.get("extra_bees")]:
+		if monster is Node:
+			monster.process_mode = Node.PROCESS_MODE_DISABLED # the player stands still: no catches
+	# The Hauler waits while nobody has the first chest; once the player carries one, it fetches another.
+	for i in 60:
+		await get_tree().physics_frame
+	if hauler.is_carrying:
+		_finish(false, "the Hauler took the first chest before the player")
+		return
+	var nearest: TreasureChest
+	for chest in round.chests:
+		if nearest == null or chest.global_position.distance_to(me.global_position) < nearest.global_position.distance_to(me.global_position):
+			nearest = chest
+	await _until(func(): return not me.is_stunned, 6.0) # the bees may have caught the player above
+	nearest.pickup(me)
+	for i in 5:
+		await get_tree().physics_frame
+	if not me.is_carrying:
+		_finish(false, "the player could not pick up the first chest")
+		return
+	var carried := await _until(func(): return brain.picked >= 1, 25.0)
+	if not carried:
+		var info := []
+		for chest in round.chests:
+			info.append("%s carried=%s extracted=%s" % [chest.global_position, not chest.carrier_path.is_empty(), chest.is_extracted])
+		_finish(false, "the Hauler never picked a chest up (at %s, me %s carrying %s, target %s, wait %.1f/%.1f, chests %s)" % [hauler.global_position, me.global_position, me.is_carrying, brain._haul_chest, brain._wait_until, brain.clock, info])
+		return
+	var aboard := await _until(func():
+		for chest in round.chests:
+			if chest.is_extracted:
+				return true
+		for chest in round._boarded_cargo():
+			if chest.carrier_path == hauler.get_path():
+				return true
+		return false, 60.0)
+	_finish(aboard and round.raft_drawn, "hauler aboard %s, raft %s, bridges %d, hauler at %s" % [aboard, round.raft_drawn, game.chalk.get_bridges().size(), hauler.global_position])

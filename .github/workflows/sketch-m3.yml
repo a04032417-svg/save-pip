@@ -38,9 +38,9 @@ jobs:
           timeout -k 5 60 "$GODOT_BIN" --headless --path games/sketch res://tests/save_test.tscn | tee "$RUNNER_TEMP/save.log"
           grep -q '^\[SAVE\] PASS' "$RUNNER_TEMP/save.log"
       - name: Exercise admission, readiness, bot refill, and host-loss recovery
-        run: timeout -k 5 60 python3 games/sketch/tests/run_m3.py "$GODOT_BIN"
+        run: timeout -k 5 150 python3 games/sketch/tests/run_m3.py "$GODOT_BIN"
       - name: Repeat through delay and packet loss
         run: |
           sudo tc qdisc replace dev lo root netem delay 45ms 6ms loss 2%
           trap 'sudo tc qdisc del dev lo root' EXIT
-          timeout -k 5 60 python3 games/sketch/tests/run_m3.py "$GODOT_BIN"
+          timeout -k 5 150 python3 games/sketch/tests/run_m3.py "$GODOT_BIN"
