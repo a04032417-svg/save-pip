@@ -8,9 +8,10 @@ extends Node3D
 
 const AVATAR := preload("res://m2/avatar.gd")
 
-const PLANK := Color("#8c5f3d")
-const PLANK_DARK := Color("#5f402b")
-const CHALK := Color("#efe6cf")
+# Chalk-Pop Craft palette (Gemini, art/ART_BIBLE.md): warm papercraft wood, chalk white, navy ink.
+const PLANK := Color("#D9A46C")
+const PLANK_DARK := Color("#9C6338")
+const CHALK := Color("#FFF7E6")
 const STEEL := Color("#9aa6b2")
 const DIM := Color("#6d7885")
 const AMBER := Color("#ffb347")
@@ -151,10 +152,10 @@ func _build_stage() -> void:
 func _build_airship_frame() -> void:
 	# Low and far enough back that its lower half shows above the stations from the deck camera.
 	var balloon_at := Vector3(-0.6, 4.5, -10.5)
-	var balloon := _ball(self, 1.0, balloon_at, Color("#e8604c"))
+	var balloon := _ball(self, 1.0, balloon_at, Color("#FF4B72"))
 	balloon.scale = Vector3(9.0, 2.7, 3.2)
 	for i in 5:
-		var band := _ball(self, 1.0, balloon_at + Vector3((i - 2) * 3.2, 0, 0.02), Color("#f6e3c4") if i % 2 else Color("#e8604c"))
+		var band := _ball(self, 1.0, balloon_at + Vector3((i - 2) * 3.2, 0, 0.02), Color("#FFF7E6") if i % 2 else Color("#FF4B72"))
 		band.scale = Vector3(0.55, 2.68 - absf(i - 2) * 0.42, 3.22 - absf(i - 2) * 0.45)
 	for x: float in [-5.6, -1.9, 1.9, 5.6]:
 		_rope(Vector3(x, 1.05, -3.1), Vector3(x * 0.85 - 0.6, 2.6, -9.0))
@@ -184,7 +185,7 @@ func _build_airship_frame() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(600, 600)
 	sea.mesh = plane
-	sea.material_override = M3Look.toon(Color("#2f7fb0"))
+	sea.material_override = M3Look.toon(Color("#1D2440"))
 	sea.position = Vector3(0, -38, 0)
 	add_child(sea)
 
