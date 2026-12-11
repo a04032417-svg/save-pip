@@ -92,10 +92,18 @@ func _ready() -> void:
 	column.add_child(replay)
 	summary.hide()
 
+## SS-N9: a short heads-up in the surge banner's place (the first Snapper Crab warning of a raid).
+func flash(text: String) -> void:
+	if _surge_left > 0.0:
+		return
+	surge_banner.text = tr(text)
+	_surge_left = SURGE_BANNER_SECONDS
+
 func _process(_delta: float) -> void:
 	# SS-F5b: on a touch screen the stick and buttons replace the key bar (they sat on top of it).
 	keys.visible = not Touch.visible and not SketchRaidOverlay.menu_open
 	if round.surge and not _surge_seen:
+		surge_banner.text = tr("The tide surges — monsters are restless!")
 		_surge_left = SURGE_BANNER_SECONDS
 	_surge_seen = round.surge
 	_surge_left = maxf(0.0, _surge_left - _delta)

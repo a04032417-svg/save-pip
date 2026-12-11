@@ -1,6 +1,6 @@
 class_name SketchStages
 extends RefCounted
-## SS-M5.2 stage campaign: 9 stages in 3 chapters as data rows on the existing island (plan #31, agreed by
+## SS-M5.2 stage campaign: 9 stages in 3 chapters (15 in 5 since SS-N9) as data rows on the existing island (plan #31, agreed by
 ## Gemini and Codex). A row picks the island variant, where the three chests lie, how many treasures the
 ## goal asks for, the tide, and up to three modifiers (fast ram, extra bees, night).
 
@@ -11,6 +11,9 @@ const LAYOUTS := {
 	"A": [Vector3(-7.4, 0.49, 0), Vector3(-7.8, 0.49, -3.2), Vector3(-10.2, 0.49, -4.5)],
 	"B": [Vector3(-7.4, 0.49, 0), Vector3(8.0, 0.49, -2.6), Vector3(7.6, 0.49, 4.0)],
 	"C": [Vector3(-14.0, 0.49, 1.8), Vector3(22.0, 0.49, -1.6), Vector3(26.0, 0.49, 1.9)],
+	# SS-N9 (owner's negatives #3): new mixes made only of the spots above, already checked on every island.
+	"D": [Vector3(-10.2, 0.49, -4.5), Vector3(8.0, 0.49, -2.6), Vector3(26.0, 0.49, 1.9)],
+	"E": [Vector3(-14.0, 0.49, 1.8), Vector3(7.6, 0.49, 4.0), Vector3(-7.8, 0.49, -3.2)],
 }
 
 const ROWS := [
@@ -26,12 +29,28 @@ const ROWS := [
 	{"id": "s7", "chapter": 3, "name": "Dusk Marsh", "island": "lantern_marsh", "layout": "A", "goal": 1, "tide": 300.0, "mods": ["night"]},
 	{"id": "s8", "chapter": 3, "name": "Frog Shallows", "island": "lantern_marsh", "layout": "C", "goal": 2, "tide": 300.0, "mods": ["night"]},
 	{"id": "s9", "chapter": 3, "name": "The Long Night", "island": "lantern_marsh", "layout": "B", "goal": 3, "tide": 280.0, "mods": ["night", "extra_bees"]},
+	# SS-N9 (owner's negatives #3 and #9, agreed with Gemini): two more chapters on the same islands, with
+	# the Snapper Crab. "after" = the stage that must be cleared before this chapter opens.
+	# Chapter 4 — Crab Tides (Sunbreak Cove, opens after s9)
+	{"id": "s10", "chapter": 4, "name": "Snip Shore", "island": "sunbreak_cove", "layout": "D", "goal": 1, "tide": 330.0, "mods": ["crabs"], "after": "s9"},
+	{"id": "s11", "chapter": 4, "name": "Broken Bridges", "island": "sunbreak_cove", "layout": "E", "goal": 2, "tide": 320.0, "mods": ["crabs", "fast_ram"]},
+	{"id": "s12", "chapter": 4, "name": "Claw Point", "island": "sunbreak_cove", "layout": "C", "goal": 3, "tide": 310.0, "mods": ["crabs", "extra_bees"]},
+	# Chapter 5 — Storm Night (Lantern Marsh at night, opens after s12)
+	{"id": "s13", "chapter": 5, "name": "Gathering Storm", "island": "lantern_marsh", "layout": "D", "goal": 2, "tide": 300.0, "mods": ["night", "crabs"], "after": "s12"},
+	{"id": "s14", "chapter": 5, "name": "Thunder Tide", "island": "lantern_marsh", "layout": "E", "goal": 2, "tide": 280.0, "mods": ["night", "crabs", "extra_bees"]},
+	{"id": "s15", "chapter": 5, "name": "Eye of the Storm", "island": "lantern_marsh", "layout": "B", "goal": 3, "tide": 260.0, "mods": ["night", "crabs", "extra_bees"]},
 ]
 
 ## A clear with this share of the tide left (or one treasure beyond the goal) earns a second star.
 const FAST_SHARE := 0.35
 ## Salvage paid once for each new star (exactly once: only the improvement over the best is paid).
 const STAR_BONUS := 5
+
+static func index_of(id: String) -> int:
+	for i in ROWS.size():
+		if ROWS[i]["id"] == id:
+			return i
+	return -1
 
 static func count() -> int:
 	return ROWS.size()
@@ -68,6 +87,8 @@ static func is_unlocked(index: int, best: Dictionary, owned_upgrades: Array) -> 
 		return false
 	if not SketchIslands.is_unlocked(row(index)["island"], owned_upgrades):
 		return false
+	if row(index).has("after") and int(best.get(row(index)["after"], 0)) <= 0:
+		return false
 	return _opens_chapter(index) or int(best.get(row(index - 1)["id"], 0)) > 0
 
 static func _opens_chapter(index: int) -> bool:
@@ -78,6 +99,8 @@ static func lock_reason(index: int, best: Dictionary, owned_upgrades: Array) -> 
 	var island: Dictionary = SketchIslands.row(row(index)["island"])
 	if not SketchIslands.is_unlocked(island["id"], owned_upgrades):
 		return SketchLang.t("needs %s") % SketchLang.t(String(SketchUpgrades.row(island["requires"]).get("name", island["requires"])))
+	if row(index).has("after") and int(best.get(row(index)["after"], 0)) <= 0:
+		return SketchLang.t("clear stage %d") % (index_of(String(row(index)["after"])) + 1)
 	if not _opens_chapter(index) and int(best.get(row(index - 1)["id"], 0)) <= 0:
 		return SketchLang.t("clear stage %d") % index
 	return ""

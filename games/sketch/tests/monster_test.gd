@@ -100,6 +100,7 @@ func _run() -> void:
 	await _lantern_checks()
 	await _shield_checks()
 	await _frog_checks()
+	await _crab_checks()
 	await _island_shape_checks()
 	await _knight_checks()
 
@@ -428,3 +429,53 @@ func _frog_checks() -> void:
 	_check(_flat(chest.global_position, stood) < 1.0, "the prize stays where the player stood, within reach")
 	frog.queue_free()
 	chest.queue_free()
+
+## SS-N9: the Snapper Crab warns, then snips an unguarded bridge; a guard makes it duck; one at a time.
+func _crab_bridge(gap: int) -> ChalkBridge:
+	var bridge := ChalkBridge.new()
+	chalk.add_child(bridge)
+	bridge.configure(SketchIsland.GAPS[gap][0] + Vector3(-0.3, 0, 0), SketchIsland.GAPS[gap][1] + Vector3(0.3, 0, 0))
+	return bridge
+
+func _make_crab(gap: int) -> SnapperCrab:
+	var crab: SnapperCrab = load("res://m3/snapper_crab.gd").new()
+	crab.setup(SketchIsland.GAPS[gap][0], SketchIsland.GAPS[gap][1])
+	crab.players_root = players
+	crab.chalk_ref = chalk
+	world.add_child(crab)
+	crab.set_physics_process(false) # driven by hand below
+	return crab
+
+func _crab_checks() -> void:
+	for old in chalk.get_bridges():
+		old.free()
+	var bridge := _crab_bridge(0)
+	var crab := _make_crab(0)
+	player.global_position = Vector3(-10, 1.0, 6) # far from the crossing
+	crab.timer = 0.0
+	crab.step(0.016)
+	_check(crab.state == SnapperCrab.State.WARN and crab.target == bridge, "the crab goes for the unguarded bridge over its gap")
+	crab.step(SnapperCrab.WARN_SECONDS - 0.2)
+	_check(not bridge.is_queued_for_deletion(), "the crab warns for the whole warning time first")
+	crab.step(0.3)
+	_check(bridge.is_queued_for_deletion() and crab.snips == 1, "an unguarded bridge is snipped")
+	await get_tree().process_frame
+	var guarded := _crab_bridge(0)
+	crab._back_to_wait(0.0)
+	crab.step(0.016)
+	player.global_position = SketchIsland.GAPS[0][0] + Vector3(-0.5, 1.0, 0) # at the bank by the crossing
+	crab.step(0.1)
+	crab.step(SnapperCrab.WARN_SECONDS)
+	_check(crab.state == SnapperCrab.State.DUCK and crab.ducks == 1 and not guarded.is_queued_for_deletion(), "a player by the crossing makes the crab duck and the bridge stays")
+	player.global_position = Vector3(-10, 1.0, 6)
+	crab.state = SnapperCrab.State.WARN
+	var other_bridge := _crab_bridge(1)
+	var other := _make_crab(1)
+	other.timer = 0.0
+	other.step(0.016)
+	_check(other.state == SnapperCrab.State.WAIT and not other_bridge.is_queued_for_deletion(), "only one crab warns at a time")
+	crab.queue_free()
+	other.queue_free()
+	for b in chalk.get_bridges():
+		b.queue_free()
+	await get_tree().process_frame
