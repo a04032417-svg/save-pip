@@ -113,27 +113,33 @@ func island(parent: Node3D, pos: Vector3, radius: float, height := 1.6, seed := 
 	(top_node.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
 	top_node.position = pos + Vector3(0, 0.1, 0)
 	parent.add_child(top_node)
-	# cliff: three papercraft layers, each a little inset and darker
+	# cliff: Gemini's papercraft rock band wrapped around the rim
 	var side := SurfaceTool.new()
 	side.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var layers := [[0.1, -0.35, 1.0, Color("#E9B877")], [-0.35, -0.9, 0.97, Color("#C98A52")], [-0.9, -height, 0.93, Color("#9C6338")]]
-	for layer: Array in layers:
-		for i in n:
-			var a: Vector2 = rim[i] * float(layer[2])
-			var b: Vector2 = rim[(i + 1) % n] * float(layer[2])
-			var shade: float = 0.82 + 0.18 * clampf(0.5 + 0.5 * cos(atan2(a.y, a.x) - 0.9), 0.0, 1.0)
-			side.set_color(Color(layer[3]) * Color(shade, shade, shade))
-			for v: Vector3 in [Vector3(a.x, layer[0], a.y), Vector3(b.x, layer[0], b.y), Vector3(b.x, layer[1], b.y), Vector3(a.x, layer[0], a.y), Vector3(b.x, layer[1], b.y), Vector3(a.x, layer[1], a.y)]:
-				side.add_vertex(v)
+	var around := 0.0
+	var per := height * 1095.0 / 208.0
+	for i in n:
+		var a: Vector2 = rim[i]
+		var b: Vector2 = rim[(i + 1) % n]
+		var u0 := around / per
+		around += a.distance_to(b)
+		var u1 := around / per
+		var bottom := 0.93
+		for c: Array in [[a, 0.1, u0, 0.0], [b, 0.1, u1, 0.0], [b * bottom, -height, u1, 1.0], [a, 0.1, u0, 0.0], [b * bottom, -height, u1, 1.0], [a * bottom, -height, u0, 1.0]]:
+			var v: Vector2 = c[0]
+			side.set_uv(Vector2(c[2], c[3]))
+			side.add_vertex(Vector3(v.x, c[1], v.y))
 	var side_node := MeshInstance3D.new()
 	side_node.mesh = side.commit()
+	var rock := flat(tex("ground/cliff.png"))
+	rock.cull_mode = BaseMaterial3D.CULL_DISABLED
+	side_node.material_override = rock
+	side_node.position = pos
+	parent.add_child(side_node)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	side_node.material_override = mat
-	side_node.position = pos
-	parent.add_child(side_node)
 	# dark ink rim line around the grass, papercraft cut edge
 	var ink := SurfaceTool.new()
 	ink.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -148,6 +154,20 @@ func island(parent: Node3D, pos: Vector3, radius: float, height := 1.6, seed := 
 	ink_node.material_override = mat
 	ink_node.position = pos
 	parent.add_child(ink_node)
+
+func strip(parent: Node3D, texture: Texture2D, length: float, width: float, pos: Vector3, yaw: float, glow := 1.0) -> void:
+	var node := MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(length, width)
+	node.mesh = quad
+	var mat := flat(texture, Color(glow, glow, glow))
+	mat.uv1_scale = Vector3((length / width) / (texture.get_width() / float(texture.get_height())), 1, 1)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.4
+	node.material_override = mat
+	node.position = pos
+	node.rotation.y = yaw
+	parent.add_child(node)
 
 func plank(parent: Node3D, size: Vector3, pos: Vector3, color: Color, yaw := 0.0) -> void:
 	var node := MeshInstance3D.new()
@@ -194,47 +214,30 @@ func _world(world: Node3D) -> void:
 	island(world, Vector3(-6.2, 0, 1.6), 5.0, 1.6, 3)
 	island(world, Vector3(6.4, 0, -2.6), 5.3, 1.6, 7)
 	island(world, Vector3(-2.0, 0, -11.5), 3.4, 1.6, 11)
-	# sand path decal on both islands
-	for p: Array in [[Vector3(-5.2, 0.15, 2.2), 22.0], [Vector3(5.2, 0.15, -2.8), 22.0]]:
-		var path := MeshInstance3D.new()
-		var strip := PlaneMesh.new()
-		strip.size = Vector2(7.0, 1.6)
-		path.mesh = strip
-		path.material_override = flat(tex("ground/sand.png"), Color.WHITE, 1.0)
-		path.position = p[0]
-		path.rotation.y = deg_to_rad(p[1])
-		world.add_child(path)
-	# the chalk bridge (Gemini's v2: glowing cyan chalk truss)
-	var span := Vector3(-1.4, 0.12, 0.6).direction_to(Vector3(1.4, 0.12, -0.9))
-	var yaw := atan2(-span.z, span.x)
-	var centre := Vector3(0.0, 0.12, -0.15)
-	plank(world, Vector3(3.6, 0.08, 1.7), centre, Color(CYAN, 0.35), yaw)
-	for k in range(-4, 5):
-		var along := Vector3(cos(yaw), 0, -sin(yaw)) * (k * 0.42)
-		plank(world, Vector3(0.06, 0.1, 1.75), centre + along + Vector3(0, 0.03, 0), Color(0.75, 1.0, 1.0, 0.9), yaw)
-	for side in [-1.0, 1.0]:
-		var off: Vector3 = Vector3(sin(yaw), 0, cos(yaw)) * 0.85 * float(side)
-		plank(world, Vector3(3.7, 0.07, 0.07), centre + off + Vector3(0, 0.75, 0), Color(0.85, 1.0, 1.0), yaw)
-		for k: float in [-1.8, 0.0, 1.8]:
-			plank(world, Vector3(0.12, 0.9, 0.12), centre + off + Vector3(cos(yaw), 0, -sin(yaw)) * k + Vector3(0, 0.4, 0), Color(0.85, 1.0, 1.0), yaw)
+	# sand paths (Gemini's path strip)
+	var path_tex := tex("ground/path.png")
+	strip(world, path_tex, 7.5, 1.5, Vector3(-5.0, 0.13, 2.1), deg_to_rad(22.0))
+	strip(world, path_tex, 7.5, 1.5, Vector3(5.0, 0.13, -2.9), deg_to_rad(22.0))
+	# the chalk bridge (Gemini's bridge strip), the brightest thing on screen
+	strip(world, tex("ground/bridge.png"), 4.6, 1.9, Vector3(0.0, 0.14, -0.2), deg_to_rad(22.0), 1.18)
 	# heroes carrying the chest across
-	var heroes := [["knight", 2, Vector3(-1.0, 0.16, 0.1)], ["mage", 1, Vector3(-0.35, 0.16, 0.75)], ["ranger", 1, Vector3(0.3, 0.16, -0.55)], ["smith", 1, Vector3(0.95, 0.16, 0.05)]]
+	var heroes := [["knight", 2, Vector3(-1.35, 0.16, 0.35)], ["mage", 1, Vector3(-0.55, 0.16, 0.95)], ["ranger", 1, Vector3(0.35, 0.16, -0.95)], ["smith", 1, Vector3(1.2, 0.16, -0.35)]]
 	for h: Array in heroes:
 		sprite(world, frame("%s/%s_atlas.png" % [h[0], h[0]], h[1]), 2.0, h[2])
 	sprite(world, frame("props/p_atlas.png", 0), 1.2, Vector3(0.0, 1.85, 0.05))
 	# props and monsters
 	for t: Vector3 in [Vector3(-9.5, 0.14, -0.5), Vector3(-8.0, 0.14, 4.6), Vector3(9.0, 0.14, -5.5), Vector3(10.4, 0.14, 0.4), Vector3(-2.5, 0.14, -12.0)]:
-		sprite(world, frame("props/p_atlas.png", 5), 3.0, t)
+		sprite(world, frame("props/p_atlas.png", 5), 3.6, t)
 	for r: Vector3 in [Vector3(-4.0, 0.14, 4.5), Vector3(8.6, 0.14, -2.0)]:
-		sprite(world, frame("props/p_atlas.png", 6), 1.2, r)
+		sprite(world, frame("props/p_atlas.png", 6), 1.4, r)
 	for b: Vector3 in [Vector3(-7.6, 0.14, -1.4), Vector3(4.2, 0.14, 1.2)]:
-		sprite(world, frame("props/p_atlas.png", 7), 0.9, b)
-	sprite(world, frame("props/p_atlas.png", 2), 1.0, Vector3(-3.4, 0.14, 3.6))
-	sprite(world, frame("monsters/m_atlas.png", 0), 1.0, Vector3(-4.8, 1.3, 0.4))
-	sprite(world, frame("monsters/m_atlas.png", 1), 1.3, Vector3(5.0, 0.14, -5.2))
-	sprite(world, frame("props/p_atlas.png", 4), 1.9, Vector3(5.0, 0.14, -5.15))
-	sprite(world, frame("monsters/m_atlas.png", 2), 1.2, Vector3(7.6, 0.9, -3.6))
-	sprite(world, frame("monsters/m_atlas.png", 3), 1.0, Vector3(7.8, 0.14, 0.8))
+		sprite(world, frame("props/p_atlas.png", 7), 1.1, b)
+	sprite(world, frame("props/p_atlas.png", 2), 1.2, Vector3(-3.4, 0.14, 3.6))
+	sprite(world, frame("monsters/m_atlas.png", 0), 1.1, Vector3(-4.6, 1.3, 0.4))
+	sprite(world, frame("monsters/m_atlas.png", 1), 1.7, Vector3(5.0, 0.14, -5.2))
+	sprite(world, frame("props/p_atlas.png", 4), 2.3, Vector3(5.0, 0.14, -5.15))
+	sprite(world, frame("monsters/m_atlas.png", 2), 1.5, Vector3(7.6, 0.9, -3.6))
+	sprite(world, frame("monsters/m_atlas.png", 3), 1.2, Vector3(7.8, 0.14, 0.8))
 	var cam := Camera3D.new()
 	cam.fov = 40
 	world.add_child(cam)
@@ -252,7 +255,7 @@ func _hud(hud: CanvasLayer) -> void:
 	frame_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	frame_box.layout_direction = Control.LAYOUT_DIRECTION_RTL if arabic else Control.LAYOUT_DIRECTION_LTR
 	for side in ["left", "right", "top", "bottom"]:
-		frame_box.add_theme_constant_override("margin_" + side, 22)
+		frame_box.add_theme_constant_override("margin_" + side, 32)
 	hud.add_child(frame_box)
 	var column := VBoxContainer.new()
 	frame_box.add_child(column)
@@ -289,6 +292,7 @@ func _hud(hud: CanvasLayer) -> void:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(fill)
 	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 14)
 	column.add_child(bottom)
 	var stick := Control.new()
 	stick.custom_minimum_size = Vector2(150, 150)
@@ -302,7 +306,7 @@ func _hud(hud: CanvasLayer) -> void:
 	var gap2 := Control.new()
 	gap2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(gap2)
-	for pair: Array in [[6, "إشارة" if arabic else "PING", 92], [5, "التقط" if arabic else "GRAB", 104], [4, "ارسم" if arabic else "DRAW", 136]]:
+	for pair: Array in [[6, "إشارة" if arabic else "PING", 108], [5, "التقط" if arabic else "GRAB", 108], [4, "ارسم" if arabic else "DRAW", 140]]:
 		var button := VBoxContainer.new()
 		button.alignment = BoxContainer.ALIGNMENT_END
 		button.add_theme_constant_override("separation", -18)
