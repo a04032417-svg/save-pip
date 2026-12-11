@@ -4,6 +4,7 @@ Usage: python3 tests/web_touch.py <Web Smoke export> <screenshot.png> [Chromium 
 """
 
 import functools
+import os
 import http.server
 import sys
 import threading
@@ -20,7 +21,9 @@ def verify(url, screenshot, chromium):
             "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
             "--ignore-gpu-blocklist",
         ])
-        page = browser.new_page(viewport=VIEWPORT, is_mobile=True, has_touch=True)
+        # SS-F5b: SKETCH_DPR=3 checks a high-density phone (its window is 3x the CSS pixels).
+        dpr = float(os.environ.get("SKETCH_DPR", "1"))
+        page = browser.new_page(viewport=VIEWPORT, is_mobile=True, has_touch=True, device_scale_factor=dpr)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda m: errors.append(m.text) if "SCRIPT ERROR" in m.text else None)
         cdp = page.context.new_cdp_session(page)

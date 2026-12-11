@@ -66,7 +66,7 @@ func _resize() -> void:
 	var window := get_window()
 	# Fit the title, raid HUD and result card on portrait phones without changing their layouts.
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-	window.content_scale_size = Vector2i(maxi(window.size.x, 540), 1)
+	window.content_scale_size = Vector2i(maxi(int(_css_width()), 540), 1)
 	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 
 func _active_chalk() -> Node:
@@ -215,7 +215,13 @@ func _move_stick(at: Vector2) -> void:
 	move_vector = offset.normalized() * strength
 
 func _control_scale() -> float:
-	return _surface.size.x / float(maxi(get_window().size.x, 1))
+	return _surface.size.x / maxf(_css_width(), 1.0)
+
+## SS-F5b: the window's width in CSS pixels. A DPR-3 phone's window is 1170 device pixels wide but 390
+## CSS pixels; sizing by device pixels drew the HUD and the controls at a third of their size.
+func _css_width() -> float:
+	var ratio := DisplayServer.screen_get_scale() if OS.has_feature("web") else 1.0
+	return get_window().size.x / maxf(ratio, 1.0)
 
 func _stick_center() -> Vector2:
 	var offset := Vector2(67.0, 62.0) * _control_scale()
