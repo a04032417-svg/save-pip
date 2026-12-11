@@ -299,6 +299,9 @@ func _exit_tree() -> void:
 	SketchRound.pace = 1.0
 
 func _reset_round() -> void:
+	for who in game.players_root.get_children():
+		if who is PlayerCharacter:
+			(who as PlayerCharacter).steady_used = false # SS-F8a: a new raid, a fresh "Steady"
 	for i in chests.size():
 		chests[i].reset_at(chest_positions()[i])
 	for bridge in game.chalk.get_bridges():

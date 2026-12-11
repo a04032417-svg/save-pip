@@ -21,7 +21,8 @@ static func _how_to() -> String:
 		+ t.call("Decoy: %s (at the mouse pointer)   ·   Spring: V   ·   Oval on the ground = slippery patch") % k.call("deploy_decoy") + "\n"
 		+ (t.call("Ping: %s or the middle mouse button") % k.call("ping") + "   ·   " if InputMap.has_action("ping") else "")
 		+ t.call("Pause: Esc or P") + "\n"
-		+ t.call("Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades."))
+		+ t.call("Carry treasure to the dock and sail before the tide. Bring it home to build airship upgrades.") + "\n"
+		+ t.call("Your hero: %s") % SketchHeroes.describe(hero()))
 
 static var _cfg: ConfigFile
 

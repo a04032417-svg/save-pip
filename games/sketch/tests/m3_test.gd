@@ -612,6 +612,7 @@ func _solo() -> void:
 	if not await _until(func(): return Music.scene == "hub" and Music.gain("hub") > 0.5, 5.0):
 		_finish(false, "title music: scene %s hub gain %.2f" % [Music.scene, Music.gain("hub")])
 		return
+	SketchSettings.set_value("feats", []) # SS-F8a: feats are per device; this run starts with none
 	# SS-F10b (owner #26): the title in Arabic, nothing left in English but key names and the game's name.
 	SketchPrefs.set_language("ar")
 	await get_tree().process_frame
@@ -892,6 +893,10 @@ func _solo() -> void:
 	var bought: bool = entry.airship.data["upgrades"].has("extra_bridge") \
 		and int(entry.airship.data["salvage"]) == salvage - 20 and plank.disabled
 	var title_ok: bool = Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought
+	# SS-F8a (owner #11): a solo escape earned "First Escape" on this device.
+	if not SketchFeats.has("first_escape"):
+		_finish(false, "no First Escape feat after a solo escape: %s" % [SketchFeats.earned()])
+		return
 	title_menu.queue_free()
 	# SS-F7c (owner #41): the practice cove: alone, no monsters, no tide, instant chalk, signs, nothing saved.
 	var salvage_before := int(entry.airship.data["salvage"])

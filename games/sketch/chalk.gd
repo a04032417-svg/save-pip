@@ -186,6 +186,7 @@ func _process(delta: float) -> void:
 				var guess := preview_stroke(simple, _drawer_position(Net.my_id()), Time.get_ticks_msec())
 				if guess != "" and guess != "cooling":
 					_local_sent[guess] = Time.get_ticks_msec()
+					SketchFeats.drew(guess) # SS-F8a: Chalk Master
 				elif guess == "cooling":
 					show_note("Recharging...")
 				else:
@@ -204,6 +205,7 @@ func _process(delta: float) -> void:
 		var hit_decoy: Dictionary = _raycast_mouse()
 		if not hit_decoy.is_empty():
 			request_decoy(hit_decoy["position"])
+			SketchFeats.drew("decoy")
 
 func _sample_raft_point(point: Vector3, released: bool = false) -> void:
 	if not point.is_finite():
@@ -264,8 +266,10 @@ func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
 ## SS-F1 (Codex #14): every gadget the host can build has a cooldown here, so lantern, hook, slick
 ## and spring strokes get the same live recognition and "recharging" feedback as the others.
 ## The recharge the host gives a gadget a peer just built: none in the practice cove (SS-F7c).
-func _recharge(_peer_id: int, seconds: float) -> float:
-	return 0.0 if Net.lobby_enabled and Lobby.practice else seconds
+func _recharge(peer_id: int, seconds: float) -> float:
+	if Net.lobby_enabled and Lobby.practice:
+		return 0.0
+	return SketchHeroes.cooldown(players_root, peer_id, seconds) # SS-F8a: the Mage recharges faster
 
 func cooldown_for(kind: String) -> float:
 	if Net.lobby_enabled and Lobby.practice:

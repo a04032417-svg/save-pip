@@ -2,6 +2,8 @@ class_name PlayerCharacter
 extends CharacterBody3D
 
 var stun_count: int = 0
+## SS-F8a: the Knight's "Steady" was used this raid (host).
+var steady_used := false
 var visual_slot: int = 0
 ## Earned airship wardrobe trim for this player ("" for none); chosen on the airship.
 var trim: String = ""
@@ -232,6 +234,11 @@ func _simulate_host_physics(delta: float) -> void:
 		dir = dir.normalized()
 
 	var speed: float = BASE_SPEED * (CARRY_SLOWDOWN * carry_speed_factor if is_carrying else 1.0)
+	# SS-F8a (owner #12): the Barbarian carries at full speed, the Rogue is quicker empty-handed.
+	if is_carrying and visual_slot == SketchHeroes.BARBARIAN:
+		speed = BASE_SPEED
+	elif not is_carrying and visual_slot == SketchHeroes.ROGUE:
+		speed = BASE_SPEED * SketchHeroes.LIGHT_FEET
 	if _spring_launch != Vector3.ZERO:
 		velocity.y = _spring_launch.y
 		_spring_push = Vector3(_spring_launch.x, 0, _spring_launch.z)
@@ -323,6 +330,11 @@ func trigger_bee_catch() -> void:
 func trigger_monster_catch() -> void:
 	if not Net.is_server_active() or is_stunned:
 		return
+	if Net.lobby_enabled and visual_slot == SketchHeroes.KNIGHT and not steady_used:
+		# SS-F8a: the Knight shrugs off the first catch of each raid (a short stagger, no trip back).
+		steady_used = true
+		_rpc_steady.rpc()
+		return
 	is_stunned = true
 	stun_count += 1
 	anim_state = "cover_head"
@@ -330,6 +342,14 @@ func trigger_monster_catch() -> void:
 	await get_tree().create_timer(0.3).timeout
 	respawn_at_checkpoint()
 	is_stunned = false
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_steady() -> void:
+	SketchSound.play("hit", -6.0, 1.3)
+	if body_mat != null:
+		var flash := create_tween()
+		flash.tween_property(self, "scale", Vector3.ONE * 1.12, 0.08)
+		flash.tween_property(self, "scale", Vector3.ONE, 0.18)
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_fade_and_respawn() -> void:

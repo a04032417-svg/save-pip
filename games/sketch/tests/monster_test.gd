@@ -12,6 +12,18 @@ func _ready() -> void:
 	_run.call_deferred()
 
 ## SS-F7a (owner #10): every island keeps the shared play spine on its own coastline.
+## SS-F8a (owner #12): the Knight shrugs off the first catch of a raid, not the second.
+func _knight_checks() -> void:
+	var stuns := player.stun_count
+	player.visual_slot = SketchHeroes.KNIGHT
+	player.steady_used = false
+	player.trigger_monster_catch()
+	var shrugged := player.stun_count == stuns and player.steady_used and not player.is_stunned
+	player.trigger_monster_catch()
+	await get_tree().create_timer(0.5).timeout
+	_check(shrugged and player.stun_count == stuns + 1, "the Knight shrugs off the first catch only (%d -> %d)" % [stuns, player.stun_count])
+	player.visual_slot = SketchHeroes.MAGE
+
 func _island_shape_checks() -> void:
 	var outlines := {}
 	for id: String in ["sunbreak_cove", "ram_ridge", "lantern_marsh"]:
@@ -72,6 +84,7 @@ func _run() -> void:
 	world.add_child(players)
 	chalk.players_root = players
 	player = PlayerCharacter.new()
+	player.visual_slot = SketchHeroes.MAGE # SS-F8a: a Knight would shrug off the first catch
 	player.name = "Player_1"
 	player.peer_id = 1
 	player.spawn_point = Vector3(-6, 1.0, 0)
@@ -88,6 +101,7 @@ func _run() -> void:
 	await _shield_checks()
 	await _frog_checks()
 	await _island_shape_checks()
+	await _knight_checks()
 
 	world.queue_free()
 	Net.close_session()
