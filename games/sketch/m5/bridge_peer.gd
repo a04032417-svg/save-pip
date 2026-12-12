@@ -25,6 +25,8 @@ const CHUNK := 36000 # raw bytes per batch: about 48 KB of base64, under the rel
 const PART_WHOLE := 0
 const PART_MORE := 1
 const FRAME_HEADER := 11
+# A batch can cross CHUNK when it appends one final fragment before flushing.
+const MAX_BATCH_BYTES := CHUNK * 2 + FRAME_HEADER
 ## A packet still arriving in parts may not grow past this (Gemini on #57): a peer sending parts that
 ## never end is dropped instead of filling memory. The game's largest packet is far smaller.
 const MAX_PACKET := 1 << 22
@@ -222,7 +224,14 @@ func _flush() -> void:
 	if _out.get_size() == 0:
 		return
 	_batch += 1
-	_send("p", {"s": _batch, "b": Marshalls.raw_to_base64(_out.data_array)}, SketchRelay.OTHERS if _host else SketchRelay.HOST)
+	var raw := _out.data_array
+	var compressed := raw.compress(FileAccess.COMPRESSION_DEFLATE)
+	var data := {"s": _batch}
+	if not compressed.is_empty() and compressed.size() + 4 < raw.size():
+		data["z"] = Marshalls.raw_to_base64(compressed)
+	else:
+		data["b"] = Marshalls.raw_to_base64(raw)
+	_send("p", data, SketchRelay.OTHERS if _host else SketchRelay.HOST)
 	_out.clear()
 	_flushed_at = clock.call()
 
@@ -284,8 +293,16 @@ func _read_batch(from: String, sender: int, data: Dictionary) -> void:
 	var number := int(data.get("s", 0))
 	if number <= int(_last_batch.get(from, 0)):
 		return # a duplicate after the relay reconnected
+	var packed := data.has("z")
+	var encoded: Variant = data.get("z" if packed else "b")
+	if not encoded is String or encoded.length() > ceili(MAX_BATCH_BYTES / 3.0) * 4:
+		return
+	var bytes := Marshalls.base64_to_raw(encoded)
+	if packed:
+		bytes = bytes.decompress_dynamic(MAX_BATCH_BYTES, FileAccess.COMPRESSION_DEFLATE)
+	if bytes.is_empty() or bytes.size() > MAX_BATCH_BYTES:
+		return
 	_last_batch[from] = number
-	var bytes := Marshalls.base64_to_raw(str(data.get("b", "")))
 	var stream := StreamPeerBuffer.new()
 	stream.data_array = bytes
 	while stream.get_available_bytes() >= FRAME_HEADER:
