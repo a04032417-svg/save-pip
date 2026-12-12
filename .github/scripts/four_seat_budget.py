@@ -61,6 +61,7 @@ def measure(url, out, chromium):
         context.add_init_script(path=os.path.join(TESTS, "fake_relay.js"))
         context.add_init_script(script=COUNTER)
         pages = {}
+        checkpoint = "browser startup"
 
         def open_tab(name):
             if not pages:
@@ -80,6 +81,8 @@ def measure(url, out, chromium):
             return page.evaluate("Object.assign({}, window.sketchOnlineTest || {}, {meter: window.relayMeter || {}, t: performance.now()})")
 
         def wait_for(page, expression, timeout=60_000):
+            nonlocal checkpoint
+            checkpoint = "room code entry" if "sketchOnlineTest.field" in expression else expression
             page.wait_for_function(f"window.sketchOnlineTest && ({expression})", timeout=timeout)
             print(f"[FOUR_SEAT] {expression}", flush=True)
 
@@ -184,11 +187,16 @@ def measure(url, out, chromium):
                                  "guest_received_bytes_per_s": MAX_BYTES},
                       "window_s": WINDOW, "seats": seats, "failures": failures, "errors": errors[:20],
                       "pass": not failures and not errors}
-        except Exception:
+        except Exception as error:
+            result = {"pass": False, "checkpoint": checkpoint, "error_type": type(error).__name__,
+                      "errors": errors[:20], "seats": {}}
             for name, page in pages.items():
                 if not page.is_closed():
-                    print(f"[FOUR_SEAT] {name}: {state(page)}", flush=True)
-            raise
+                    try:
+                        snapshot = state(page)
+                        result["seats"][name] = {key: snapshot.get(key) for key in ("state", "ready", "seats", "fps", "meter")}
+                    except Exception as snapshot_error:
+                        result["seats"][name] = {"error_type": type(snapshot_error).__name__}
         finally:
             browser.close()
     with open(out, "w") as f:

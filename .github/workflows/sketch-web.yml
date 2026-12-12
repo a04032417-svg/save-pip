@@ -49,7 +49,12 @@ jobs:
       - name: SS-F11 evidence - four-seat relay budget over 60 s (host plus three guests, real key input)
         run: |
           pip install --quiet playwright==1.*
-          timeout -k 5 1200 python3 .github/scripts/four_seat_budget.py build/web-smoke "$RUNNER_TEMP/four-seat.json" "$(command -v google-chrome)"
+          status=0
+          timeout -k 5 1200 python3 .github/scripts/four_seat_budget.py build/web-smoke "$RUNNER_TEMP/four-seat.json" "$(command -v google-chrome)" || status=$?
+          if [[ ! -s "$RUNNER_TEMP/four-seat.json" ]]; then
+            printf '{"pass":false,"checkpoint":"test process exit","exit_code":%s}\n' "$status" > "$RUNNER_TEMP/four-seat.json"
+          fi
+          exit "$status"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
