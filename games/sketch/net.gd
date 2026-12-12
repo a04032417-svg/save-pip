@@ -106,6 +106,30 @@ func start_solo() -> void:
 	client_inputs[1] = _default_input()
 	print("[NET] solo room (no network)")
 
+## SS-F11a (owner #4, #5): a web room on the Playgama relay. The relay is already in the room and
+## says who hosts; the game traffic then runs exactly as over ENet.
+## Synchronized state goes out 20 times a second over the relay (F11 plan): the players already
+## ease toward the synced position, and the host's upload stays under 24 KB/s at any frame rate.
+const RELAY_SYNC_INTERVAL := 0.05
+
+func start_relay(relay: SketchRelay, host: bool) -> void:
+	if not get_tree().node_added.is_connected(_pace_synchronizer):
+		get_tree().node_added.connect(_pace_synchronizer)
+	for node in get_tree().root.find_children("*", "MultiplayerSynchronizer", true, false):
+		_pace_synchronizer(node)
+	var peer := SketchBridgePeer.new()
+	peer.start(relay, host)
+	is_host = host
+	multiplayer.multiplayer_peer = peer
+	if host:
+		client_inputs[1] = _default_input()
+	print("[NET] relay room %s as %s, id %d" % [relay.room_id(), "host" if host else "guest", peer.get_unique_id()])
+
+## Why a relay room ended ("" for ENet or an open room), so the lobby can say it plainly.
+func relay_end_reason() -> String:
+	var peer := multiplayer.multiplayer_peer as SketchBridgePeer
+	return peer.end_reason if peer != null else ""
+
 func start_host(port: int = DEFAULT_PORT) -> bool:
 	var peer: MultiplayerPeer = create_transport_peer(true, "", port)
 	if peer == null:
@@ -141,7 +165,14 @@ func start_client(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> bo
 	print("[NET] client connecting to %s:%d" % [address, port])
 	return true
 
+func _pace_synchronizer(node: Node) -> void:
+	if node is MultiplayerSynchronizer:
+		node.replication_interval = RELAY_SYNC_INTERVAL
+		node.delta_interval = RELAY_SYNC_INTERVAL
+
 func close_session() -> void:
+	if get_tree().node_added.is_connected(_pace_synchronizer):
+		get_tree().node_added.disconnect(_pace_synchronizer)
 	is_host = false
 	client_inputs.clear()
 	if multiplayer.multiplayer_peer != null:

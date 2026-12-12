@@ -42,6 +42,11 @@ func _ready() -> void:
 	bees.players_root = players_root
 	bees.chalk_ref = chalk
 	add_child(bees)
+	if Net.lobby_enabled and Lobby.practice:
+		# SS-F7c: no monsters in the practice cove; the swarm sleeps far below so code that expects it stays happy.
+		bees.process_mode = Node.PROCESS_MODE_DISABLED
+		bees.visible = false
+		bees.position = Vector3(0, -80, 0)
 
 	if Net.lobby_enabled:
 		_build_m3_marsh(Lobby.island)
@@ -53,7 +58,7 @@ func _ready() -> void:
 		add_child(island_round)
 		island_round.setup(self)
 		chalk.island_round = island_round
-		if not Net.island_test and (not Net.lobby_enabled or SketchIslands.has_monster(Lobby.island, "ram")):
+		if not Net.island_test and (not Net.lobby_enabled or SketchIslands.has_monster(Lobby.island, "ram") and not Lobby.practice):
 			ram = RollingRam.new()
 			ram.name = "RollingRam"
 			ram.position = SketchIsland.RAM_SPAWN
@@ -82,7 +87,8 @@ func _ready() -> void:
 					_spawn_player_entity(id, false)
 			elif not Net.island_test:
 				_spawn_player_entity(1, false)
-			_fill_island_bots()
+			if not (Net.lobby_enabled and Lobby.practice): # the practice cove is yours alone
+				_fill_island_bots()
 			island_bots = load("res://m2/bots.gd").new()
 			island_bots.game = self
 			add_child(island_bots)
@@ -189,6 +195,7 @@ const M3_GHOST_START := Vector3(-4.0, 1.2, -6.5)
 const M3_FROG_START := Vector3(-11.0, 0.3, 6.0)
 var ghost: BogGhost
 var frog: MarshFrog
+var crabs: Array[SnapperCrab] = [] # SS-N9: one per gap on "crabs" stages
 
 func _apply_stage_mods() -> void:
 	if SketchStages.has_mod(Lobby.stage, "extra_bees"):
@@ -198,6 +205,16 @@ func _apply_stage_mods() -> void:
 		extra_bees.players_root = players_root
 		extra_bees.chalk_ref = chalk
 		add_child(extra_bees)
+	if SketchStages.has_mod(Lobby.stage, "crabs") and not Lobby.practice:
+		# SS-N9: a Snapper Crab in the sea channel of each gap, after the bridges.
+		for i in SketchIsland.GAPS.size():
+			var crab: SnapperCrab = load("res://m3/snapper_crab.gd").new()
+			crab.name = "SnapperCrab%d" % (i + 1)
+			crab.setup(SketchIsland.GAPS[i][0], SketchIsland.GAPS[i][1])
+			crab.players_root = players_root
+			crab.chalk_ref = chalk
+			add_child(crab)
+			crabs.append(crab)
 	if SketchStages.has_mod(Lobby.stage, "night"):
 		# Moonlit raid: a deep blue sky and ambient, a dim cool key light; lanterns and chalk carry the scene.
 		for node in level.find_children("*", "WorldEnvironment", true, false):
@@ -217,6 +234,8 @@ func _apply_stage_mods() -> void:
 			light.light_energy *= 0.45
 
 func reset_m3_monsters() -> void:
+	for crab in crabs:
+		crab.reset_for_replay()
 	if ghost != null:
 		ghost.reset_for_replay(M3_GHOST_START)
 	if frog != null:
@@ -228,6 +247,11 @@ func _build_m3_marsh(variant: String) -> void:
 		anchor.name = "HookAnchor%d" % i
 		anchor.position = M3_ANCHORS[i]
 		level.add_child(anchor)
+	if Lobby.practice:
+		var cove := SketchPractice.new()
+		cove.island = level
+		add_child(cove)
+		return
 	# The map table's island variant decides which marsh monsters are out tonight.
 	if SketchIslands.has_monster(variant, "ghost"):
 		_add_ghost()

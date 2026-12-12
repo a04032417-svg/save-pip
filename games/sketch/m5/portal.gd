@@ -25,6 +25,21 @@ var _upgrades := -1
 var _cosmetics := -1
 var _purchase_source := "" # "local" (title), "room", or "" (no save yet)
 var _last_seconds := 0
+## SS-AD (owner's 28 negatives, #2; agreed with Gemini 2026-12-11): ads only at natural breaks. No
+## banners. One interstitial when this player is back on the airship deck after a real raid (never
+## after practice, never mid-raid, never before ADS_AFTER_RAIDS raids were finished on this device; the
+## portal's own minimum delay still applies). One optional rewarded ad on the SOLO result card only
+## (hidden in co-op, so nobody gains over a teammate): +AD_REWARD_SALVAGE, once per raid, saved as a
+## settlement of its own.
+const AD_REWARD_SALVAGE := 25
+const ADS_AFTER_RAIDS := 2
+var ad_log: Array[String] = [] # ad requests made, newest last (tests read it)
+var simulate_ads := false # tests: ads count as supported and nothing reaches the Bridge
+var rewarded_paid := {} # raid id -> true once its reward was asked to be saved
+var _rewarded_round := "" # the raid whose rewarded ad is showing
+var _real_raid_ended := false
+var _lobby_state := -1
+var _ad_playing := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -33,6 +48,9 @@ func _ready() -> void:
 		return
 	_bridge.platform.pause_state_changed.connect(_on_portal_pause)
 	_bridge.platform.audio_state_changed.connect(_on_portal_audio)
+	if _bridge.get("advertisement") != null:
+		_bridge.advertisement.interstitial_state_changed.connect(_on_ad_state.bind("interstitial"))
+		_bridge.advertisement.rewarded_state_changed.connect(_on_ad_state.bind("rewarded"))
 	_on_portal_audio(bool(_bridge.platform.is_audio_enabled))
 
 func _process(_delta: float) -> void:
@@ -42,6 +60,9 @@ func _process(_delta: float) -> void:
 		_send("game_ready")
 		track("load_ready", {"elapsed_ms": Time.get_ticks_msec(), "renderer": RenderingServer.get_current_rendering_method()})
 	_watch_purchases()
+	if int(Lobby.state) != _lobby_state:
+		_lobby_moved(_lobby_state, int(Lobby.state))
+		_lobby_state = int(Lobby.state)
 	var round := _find_round()
 	if round != _round:
 		if _round != null and _round_phase < SketchRound.Phase.ESCAPED:
@@ -55,27 +76,35 @@ func _process(_delta: float) -> void:
 	if phase == _round_phase:
 		_watch_raid() # resets and raid_start below come first on a new raid (Codex P2 on #42)
 		return
+	var level := not (Net.lobby_enabled and Lobby.practice) # SS-F7c: the practice cove is gameplay, not a level
 	if phase < SketchRound.Phase.ESCAPED and (_round_phase < 0 or _round_phase >= SketchRound.Phase.ESCAPED):
 		# A new raid, or the same island raided again from the card's Retry.
 		_send("gameplay_started")
-		_send("level_started", {"level": str(Lobby.stage + 1)})
+		if level:
+			_send("level_started", {"level": str(Lobby.stage + 1)})
 		_gadgets.clear()
 		_seen_gadgets.clear()
 		_tutorial_step = ""
 		_last_seconds = 0
-		track("raid_start", {"stage": Lobby.stage + 1})
+		track("raid_start" if level else "practice_start", {"stage": Lobby.stage + 1})
 	if phase == SketchRound.Phase.ESCAPED:
 		# Cleared means the stage goal was met (a star), not just any treasure (Codex P2 on #37).
 		var cleared := _round.extracted_count > 0
 		if Net.lobby_enabled:
 			cleared = SketchStages.stars(Lobby.stage, _round.extracted_count, _round.seconds_left, _round.full_duration) > 0
-		_send("level_completed" if cleared else "level_failed", {"level": str(Lobby.stage + 1)})
+		if level:
+			_send("level_completed" if cleared else "level_failed", {"level": str(Lobby.stage + 1)})
 		_send("gameplay_stopped")
 		_track_raid_end("cleared" if cleared else "short")
+		if level:
+			_count_real_raid()
 	elif phase == SketchRound.Phase.FLOODED:
-		_send("level_failed", {"level": str(Lobby.stage + 1)})
+		if level:
+			_send("level_failed", {"level": str(Lobby.stage + 1)})
 		_send("gameplay_stopped")
 		_track_raid_end("flooded")
+		if level:
+			_count_real_raid()
 	_round_phase = phase
 	_watch_raid()
 
@@ -191,3 +220,65 @@ func _on_portal_audio(is_enabled: bool) -> void:
 		SketchSound.instance.apply_settings()
 	else:
 		AudioServer.set_bus_mute(0, SketchSound.muted() or SketchSound.portal_silenced)
+	if _ad_playing:
+		AudioServer.set_bus_mute(0, true) # an ad that is showing stays silent until it closes
+
+func _count_real_raid() -> void:
+	_real_raid_ended = true
+	SketchSettings.set_value("raids_finished", int(SketchSettings.get_value("raids_finished", 0)) + 1)
+
+## Back on the airship deck after a real raid: the one natural break for an interstitial.
+func _lobby_moved(from: int, to: int) -> void:
+	if to == Lobby.State.HUB and from == Lobby.State.PLAYING and _real_raid_ended:
+		show_interstitial("airship")
+	if to != Lobby.State.PLAYING:
+		_real_raid_ended = false
+
+func show_interstitial(placement: String) -> bool:
+	if int(SketchSettings.get_value("raids_finished", 0)) < ADS_AFTER_RAIDS or not _supported("interstitial"):
+		return false
+	ad_log.append("interstitial:" + placement)
+	if not simulate_ads:
+		_bridge.advertisement.show_interstitial(placement)
+	return true
+
+## The solo result card's offer: a saved raid, not practice, no co-op teammates, once per raid.
+func can_offer_reward(round: SketchRound) -> bool:
+	return round != null and round.phase == SketchRound.Phase.ESCAPED and Net.lobby_enabled \
+		and not Lobby.practice and SketchRaidOverlay.is_solo() and Lobby.receipt_round == round.round_id \
+		and not rewarded_paid.has(round.round_id) and _rewarded_round.is_empty() and _supported("rewarded")
+
+func request_reward(round: SketchRound) -> bool:
+	if not can_offer_reward(round):
+		return false
+	_rewarded_round = round.round_id
+	ad_log.append("rewarded:result")
+	if not simulate_ads:
+		_bridge.advertisement.show_rewarded("result")
+	return true
+
+func _supported(kind: String) -> bool:
+	if simulate_ads:
+		return true
+	if _bridge == null or not OS.has_feature("web") or _bridge.get("advertisement") == null:
+		return false
+	return bool(_bridge.advertisement.is_interstitial_supported if kind == "interstitial" else _bridge.advertisement.is_rewarded_supported)
+
+func _on_ad_state(state: String, kind: String) -> void:
+	if ["opened", "closed", "failed", "rewarded"].has(state):
+		track("ad_" + kind, {"state": state})
+	if state == "opened":
+		_ad_playing = true
+		AudioServer.set_bus_mute(0, true)
+	elif state == "closed" or state == "failed":
+		_ad_playing = false
+		_on_portal_audio(not SketchSound.portal_silenced)
+	if kind != "rewarded":
+		return
+	if state == "rewarded" and not _rewarded_round.is_empty() and not rewarded_paid.has(_rewarded_round):
+		rewarded_paid[_rewarded_round] = true
+		var entry := get_tree().current_scene
+		if entry != null and entry.has_method("settle_bonus"):
+			entry.settle_bonus(_rewarded_round + "-ad", AD_REWARD_SALVAGE)
+	if state == "rewarded" or state == "closed" or state == "failed":
+		_rewarded_round = ""

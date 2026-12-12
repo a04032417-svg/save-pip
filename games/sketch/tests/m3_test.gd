@@ -1,7 +1,7 @@
 extends Node
 
 const LOBBY_WAIT := 4.8
-const SYNC_WAIT := 2.5
+const SYNC_WAIT := 4.0 # 2.5 s flaked under CI netem (45 ms delay, 2% loss) on busy runners
 var entry: Node
 var role: String
 var root: String
@@ -45,6 +45,16 @@ func _run() -> void:
 			await _hub_late()
 		"solo":
 			await _solo()
+		"bots":
+			await _bots()
+		"daily":
+			await _daily()
+		"rejoin-host":
+			await _rejoin_host()
+		"rejoin-client":
+			await _rejoin_client()
+		"rejoin-stranger":
+			await _rejoin_stranger()
 		"race-host":
 			await _race_host()
 		"race-client":
@@ -585,12 +595,48 @@ func _race_client() -> void:
 
 ## SS-M5: solo play (the web build's only mode) runs the full loop with no network: three bots fill the
 ## room, extraction settles to the save, the room returns to the airship deck, and a second raid starts.
+## SS-F10b (owner #26): visible text under `root` that is still English (key names and the game's name allowed).
+func _untranslated(root: Node) -> Array:
+	var allowed := ["Sketch & Scavenge", "English", "LMB", "RMB", "WASD", "Esc", "Space"]
+	for action: String in SketchPrefs.REBINDABLE:
+		if InputMap.has_action(action):
+			allowed.append(SketchKeys.label(action))
+	var latin := RegEx.create_from_string("[A-Za-z]{2,}")
+	var found := []
+	for node in root.find_children("*", "", true, false):
+		var text := ""
+		if node is Label or node is Button:
+			text = node.atr(node.text) # what is drawn: static text is translated by auto translate
+		else:
+			continue
+		if node is CanvasItem and not (node as CanvasItem).is_visible_in_tree():
+			continue
+		for word: String in allowed:
+			if word.length() > 1: # single letters never match the two-letter test below
+				text = text.replace(word, "")
+		if latin.search(text) != null:
+			found.append(text.left(40))
+	return found
+
 func _solo() -> void:
 	# SS-F4b (Gemini on #44): game sounds really go through the Effects bus (the Settings slider), not Master.
 	if SketchSound.instance == null or SketchSound.instance._voices[0].bus != &"Effects" or SketchSound.instance._ambience.bus != &"Effects":
 		_finish(false, "sounds are not on the Effects bus")
 		return
-	# The title's Play button: one call from the title straight into Sunbreak Cove as the Rogue.
+	# SS-F10 (owner #23): the title has the hub music.
+	if not await _until(func(): return Music.scene == "hub" and Music.gain("hub") > 0.5, 5.0):
+		_finish(false, "title music: scene %s hub gain %.2f" % [Music.scene, Music.gain("hub")])
+		return
+	SketchSettings.set_value("feats", []) # SS-F8a: feats are per device; this run starts with none
+	# SS-F10b (owner #26): the title in Arabic, nothing left in English but key names and the game's name.
+	SketchPrefs.set_language("ar")
+	await get_tree().process_frame
+	var title_left := _untranslated(get_tree().root)
+	SketchPrefs.set_language("en")
+	if not title_left.is_empty():
+		_finish(false, "title text not translated: %s" % [title_left])
+		return
+	# The title's Play button: one call from the title straight into Sunbreak Cove as the Scout.
 	Lobby.start_solo_raid(2)
 	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT):
 		_finish(false, "solo raid did not start with three bots: state %d seats %s" % [Lobby.state, Lobby.seats])
@@ -726,8 +772,54 @@ func _solo() -> void:
 	if not flag_open or not asks or SketchRaidOverlay.menu_open or raid2.round_id == before_restart or raid2.phase != SketchRound.Phase.SCAVENGE:
 		_finish(false, "pause menu: flag %s, leave asks %s, flag after %s, new id %s" % [flag_open, asks, SketchRaidOverlay.menu_open, raid2.round_id != before_restart])
 		return
+	# SS-F10 (owner #23): the raid music crossfades in; the tide layer joins in the last minute, in step.
+	var elapsed_before := raid2.elapsed
+	raid2.elapsed = raid2.full_duration - 50.0 # the clock is derived from elapsed
+	if not await _until(func(): return Music.scene == "raid" and is_equal_approx(Music.gain("raid"), SketchMusic.RAID_UNDER_TIDE) and Music.gain("tide") >= 1.0 \
+			and Music.gain("hub") <= 0.0, 6.0):
+		_finish(false, "raid music: scene %s raid %.2f tide %.2f hub %.2f" % [Music.scene, Music.gain("raid"),
+			Music.gain("tide"), Music.gain("hub")])
+		return
+	var music_raid: AudioStreamPlayer = Music.get_node("Music_raid")
+	var music_tide: AudioStreamPlayer = Music.get_node("Music_tide")
+	if absf(music_raid.get_playback_position() - music_tide.get_playback_position()) > 0.1:
+		_finish(false, "the tide layer is out of step: %.2f vs %.2f" % [music_raid.get_playback_position(), music_tide.get_playback_position()])
+		return
+	# SS-F7b (owner #44): with 50 s of tide left the surge is on: faster monsters, a banner for everyone.
+	if not raid2.surge or not is_equal_approx(SketchRound.pace, SketchRound.SURGE_PACE):
+		_finish(false, "tide surge: surge %s pace %.2f" % [raid2.surge, SketchRound.pace])
+		return
+	raid2.elapsed = elapsed_before
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if raid2.surge or not is_equal_approx(SketchRound.pace, 1.0):
+		_finish(false, "the surge did not end with the tide reset: surge %s pace %.2f" % [raid2.surge, SketchRound.pace])
+		return
+	# SS-F10b: the raid screens in Arabic: HUD, pause menu, settings.
+	SketchPrefs.set_language("ar")
+	for i in 3:
+		await get_tree().process_frame
+	entry.overlay.set_paused(true)
+	entry.overlay._open_settings()
+	await get_tree().process_frame
+	var raid_left := _untranslated(get_tree().root)
+	entry.overlay._settings.close()
+	entry.overlay.set_paused(false)
+	SketchPrefs.set_language("en")
+	await get_tree().process_frame
+	if not raid_left.is_empty():
+		_finish(false, "raid text not translated: %s" % [raid_left])
+		return
 	var player := entry.game.players_root.get_node("Player_1") as PlayerCharacter
 	var deck_spot := raid2.raft.global_position + Vector3(0, 1.15, 0)
+	# SS-F9: the chest rules below are checked with the bots standing still (the Hauler would fetch chests).
+	entry.game.island_bots.process_mode = Node.PROCESS_MODE_DISABLED
+	for chest in raid2.chests:
+		var carrier := chest.get_node_or_null(chest.carrier_path) as PlayerCharacter
+		if carrier != null and carrier.is_bot:
+			chest.drop()
+			chest.global_position = chest.home_position
+			chest.sync_position = chest.home_position
 	raid2.raft_drawn = true
 	# SS-F1b (Codex #51): a carrier who falls off the island leaves the chest where the raid put it.
 	raid2.chests[0].pickup(player)
@@ -794,6 +886,40 @@ func _solo() -> void:
 	if not events.has("raid_start") or ends.size() < 3 or not clean:
 		_finish(false, "analytics: %s" % [tracked])
 		return
+	# SS-AD (owner's negatives #2): the solo card offers one rewarded ad, saved once; interstitials
+	# come only when the crew is back on the airship deck after a real raid.
+	var ads := get_node("/root/Portal")
+	ads.simulate_ads = true
+	await _until(func(): return Lobby.receipt_round == raid2.round_id, 3.0)
+	await get_tree().process_frame
+	var ad_button: Button = entry.overlay._ad_button
+	if not ads.can_offer_reward(raid2) or not ad_button.is_visible_in_tree():
+		_finish(false, "solo card offers no rewarded ad (offer %s, shown %s)" % [ads.can_offer_reward(raid2), ad_button.is_visible_in_tree()])
+		return
+	var ad_salvage_start := int(entry.airship.data["salvage"])
+	ad_button.pressed.emit()
+	ads._on_ad_state("opened", "rewarded")
+	var muted_during_ad := AudioServer.is_bus_mute(0)
+	ads._on_ad_state("rewarded", "rewarded")
+	ads._on_ad_state("closed", "rewarded")
+	await _until(func(): return int(entry.airship.data["salvage"]) >= ad_salvage_start + Portal.AD_REWARD_SALVAGE, 3.0)
+	await get_tree().process_frame
+	ad_button.pressed.emit() # already paid: no second ad
+	ads._on_ad_state("rewarded", "rewarded") # a stray event pays nothing
+	for i in 3:
+		await get_tree().process_frame
+	var ad_paid := int(entry.airship.data["salvage"]) - ad_salvage_start
+	if ad_paid != Portal.AD_REWARD_SALVAGE or ads.ad_log.count("rewarded:result") != 1 or not ad_button.disabled \
+			or ads.can_offer_reward(raid2) or not muted_during_ad:
+		_finish(false, "rewarded ad: paid %d, asked %d, button off %s, muted %s" % [ad_paid, ads.ad_log.count("rewarded:result"), ad_button.disabled, muted_during_ad])
+		return
+	ads._real_raid_ended = true
+	ads._lobby_moved(Lobby.State.PLAYING, Lobby.State.HUB)
+	ads._lobby_moved(Lobby.State.PLAYING, Lobby.State.HUB) # no raid since the last ad: none
+	if ads.ad_log.count("interstitial:airship") != 1:
+		_finish(false, "interstitials on the deck: %s" % [ads.ad_log])
+		return
+	ads.simulate_ads = false
 	# A portal pause (ad) and the player's pause menu combine: the raid runs only when both resumed.
 	var portal := get_node("/root/Portal")
 	var states := []
@@ -839,5 +965,240 @@ func _solo() -> void:
 	if title_bought.size() != 1 or title_bought[0]["data"]["id"] != "extra_bridge":
 		_finish(false, "analytics for a title purchase: %s" % [title_bought])
 		return
-	_finish(Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought,
-		"solo: raid, settle, airship, raid again, buy an upgrade on the title")
+	var title_ok: bool = Lobby.state == Lobby.State.OFFLINE and entry.game == null and bought
+	# SS-F8a (owner #11): a solo escape earned "First Escape" on this device.
+	if not SketchFeats.has("first_escape"):
+		_finish(false, "no First Escape feat after a solo escape: %s" % [SketchFeats.earned()])
+		return
+	title_menu.queue_free()
+	# SS-F7c (owner #41): the practice cove: alone, no monsters, no tide, instant chalk, signs, nothing saved.
+	var salvage_before := int(entry.airship.data["salvage"])
+	Lobby.start_practice(0)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != null, SYNC_WAIT):
+		_finish(false, "the practice cove did not start: state %d" % Lobby.state)
+		return
+	var cove_game: Node3D = entry.game
+	await get_tree().create_timer(0.6).timeout
+	var cove := cove_game.get_node_or_null("PracticeCove")
+	var signs := cove.find_children("Sign_*", "Label3D", true, false).size() if cove != null else 0
+	var cove_round: SketchRound = cove_game.island_round
+	# Two bridges back to back: chalk really recharges at once here (the host's cooldown, not just the preview).
+	cove_game.chalk.request_bridge(SketchIsland.GAPS[0][0], SketchIsland.GAPS[0][1])
+	cove_game.chalk.request_bridge(SketchIsland.GAPS[1][0], SketchIsland.GAPS[1][1])
+	var instant_chalk: bool = cove_game.chalk.get_bridges().size() == 2
+	var practice_ok: bool = Lobby.practice and cove_game.players_root.get_child_count() == 1 and cove_game.ram == null \
+		and cove_game.ghost == null and cove_game.frog == null and not cove_game.bees.can_process() \
+		and is_equal_approx(cove_round.seconds_left, cove_round.full_duration) and cove_game.chalk.cooldown_for("bridge") == 0.0 \
+		and signs >= 20 and cove_game.get_node_or_null("Tutorial") == null and instant_chalk
+	var detail := "instant chalk %s players %d ram %s ghost %s frog %s bees %s tide %.1f/%.1f signs %d" % [instant_chalk,
+		cove_game.players_root.get_child_count(), cove_game.ram != null, cove_game.ghost != null, cove_game.frog != null,
+		cove_game.bees.can_process(), cove_round.seconds_left, cove_round.full_duration, signs]
+	Lobby.leave()
+	await get_tree().process_frame
+	if not practice_ok or Lobby.practice or int(entry.airship.data.get("salvage", salvage_before)) != salvage_before:
+		_finish(false, "practice cove: %s (practice after leave %s)" % [detail, Lobby.practice])
+		return
+	_finish(title_ok, "solo: raid, settle, airship, raid again, buy an upgrade on the title, practice cove")
+
+## SS-F9 (owner #29): in a stage-2 solo raid (goal 2) where the player picks up one chest and stands, the
+## Hauler fetches a chest, the Builder bridges the gaps it needs and draws the raft, the chest goes
+## aboard (after a fall that costs it the chest once); the Guard shields the player when the bees close
+## in, and not again within 8 s.
+func _bots() -> void:
+	SketchSettings.set_value("lessons_done", true)
+	Lobby.start_solo_raid(0, 1)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.get_child_count() == 4, SYNC_WAIT * 2):
+		_finish(false, "no stage-2 solo raid with three bots")
+		return
+	var game: Node3D = entry.game
+	var round: SketchRound = game.island_round
+	var me := game.players_root.get_node("Player_1") as PlayerCharacter
+	var brain: Node = game.island_bots
+	var hauler := game.players_root.get_node("Bot_9003") as PlayerCharacter
+	var guard_id := 9002
+	# The Guard: bees next to the player.
+	var bees: Node3D = game.bees
+	bees.global_position = me.global_position + Vector3(2.0, 0.4, 0)
+	bees.set("sync_position", bees.global_position)
+	var shielded := await _until(func(): return game.chalk.cooldowns.has("shield_%d" % guard_id), 3.0)
+	if not shielded:
+		_finish(false, "the Guard did not shield the player from the bees (shields %d)" % game.chalk.get_shields().size())
+		return
+	var first_shield_at: float = brain.clock
+	var shields_seen := {}
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 6000:
+		for shield in game.chalk.get_shields():
+			shields_seen[shield.get_instance_id()] = true
+		bees.global_position = me.global_position + Vector3(1.5, 0.4, 0)
+		await get_tree().physics_frame
+	if shields_seen.size() > 1 or brain._guard_ready_at < first_shield_at + 7.9:
+		_finish(false, "the Guard shielded again within 8 s (%d shields)" % shields_seen.size())
+		return
+	bees.global_position = Vector3(-30, 1, 12) # out of the way for the haul
+	bees.process_mode = Node.PROCESS_MODE_DISABLED
+	for monster in [game.get("ram"), game.get("ghost"), game.get("frog"), game.get("extra_bees")]:
+		if monster is Node:
+			monster.process_mode = Node.PROCESS_MODE_DISABLED # the player stands still: no catches
+	# The Hauler waits while nobody has the first chest; once the player carries one, it fetches another.
+	for i in 60:
+		await get_tree().physics_frame
+	if hauler.is_carrying:
+		_finish(false, "the Hauler took the first chest before the player")
+		return
+	var nearest: TreasureChest
+	for chest in round.chests:
+		if nearest == null or chest.global_position.distance_to(me.global_position) < nearest.global_position.distance_to(me.global_position):
+			nearest = chest
+	await _until(func(): return not me.is_stunned, 6.0) # the bees may have caught the player above
+	nearest.pickup(me)
+	for i in 5:
+		await get_tree().physics_frame
+	if not me.is_carrying:
+		_finish(false, "the player could not pick up the first chest")
+		return
+	var carried := await _until(func(): return brain.picked >= 1, 25.0)
+	if not carried:
+		var info := []
+		for chest in round.chests:
+			info.append("%s carried=%s extracted=%s" % [chest.global_position, not chest.carrier_path.is_empty(), chest.is_extracted])
+		_finish(false, "the Hauler never picked a chest up (at %s, me %s carrying %s, target %s, wait %.1f/%.1f, chests %s)" % [hauler.global_position, me.global_position, me.is_carrying, brain._haul_chest, brain._wait_until, brain.clock, info])
+		return
+	# Gemini on #58: a Hauler that falls with its chest loses it, waits, and goes for a chest again.
+	await _until(func(): return hauler.global_position.x > -6.0, 15.0)
+	hauler.global_position = Vector3(hauler.global_position.x, -7.5, 6.0)
+	if not await _until(func(): return not hauler.is_carrying, 3.0):
+		_finish(false, "the Hauler kept its chest through a fall")
+		return
+	if not await _until(func(): return brain.picked >= 2, 30.0):
+		_finish(false, "the Hauler did not go back for a chest after its fall (at %s)" % [hauler.global_position])
+		return
+	var aboard := await _until(func():
+		for chest in round.chests:
+			if chest.is_extracted:
+				return true
+		for chest in round._boarded_cargo():
+			if chest.carrier_path == hauler.get_path():
+				return true
+		return false, 60.0)
+	_finish(aboard and round.raft_drawn, "hauler aboard %s, raft %s, bridges %d, hauler at %s" % [aboard, round.raft_drawn, game.chalk.get_bridges().size(), hauler.global_position])
+
+## SS-16 (owner #16): a guest that loses a running raid takes its seat back (same hero, a bot makes
+## room); a stranger is still turned away mid-raid; kept seats end with the raid.
+func _rejoin_host() -> void:
+	Lobby.host(port)
+	Lobby.set_ready(true)
+	_mark("rejoin-listening")
+	if not await _until(func(): return Lobby.seats.size() == 2 and Lobby.can_start(), 8.0):
+		_finish(false, "the guest did not get ready")
+		return
+	Lobby.start_round()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), SYNC_WAIT * 2):
+		_finish(false, "raid did not start")
+		return
+	var guest_id: int = Lobby.seats.keys().filter(func(id): return id != 1)[0]
+	var guest_hero := int(Lobby.heroes[guest_id])
+	_mark("rejoin-started")
+	if not await _until(func(): return Lobby.seats.size() == 1 and entry.game.players_root.get_child_count() == 4, 8.0):
+		_finish(false, "the drop was not noticed or no bot took the seat")
+		return
+	_mark("rejoin-dropped")
+	if not await _until(func(): return _marked("stranger-refused"), 15.0):
+		_finish(false, "the stranger check did not finish")
+		return
+	_mark("rejoin-open")
+	if not await _until(func(): return Lobby.seats.size() == 2, 15.0):
+		_finish(false, "the guest did not come back")
+		return
+	var back: int = Lobby.seats.keys().filter(func(id): return id != 1)[0]
+	if not await _until(func(): return _marked("rejoin-playing"), 10.0):
+		_finish(false, "the returning guest never saw its raid")
+		return
+	var players: Node = entry.game.players_root
+	var avatar := players.get_node_or_null("Player_%d" % back) as PlayerCharacter
+	var same_seat := int(Lobby.heroes.get(back, -1)) == guest_hero and avatar != null and avatar.visual_slot == guest_hero
+	var bots := players.get_children().filter(func(p): return p.is_bot).size()
+	if not same_seat or players.get_child_count() != 4 or bots != 2 or not Lobby._kept_seats.is_empty():
+		_finish(false, "rejoin seat: hero %s (was %d), avatar %s, crew %d, bots %d, kept %d, seats %s heroes %s players %s" % [Lobby.heroes.get(back), guest_hero, avatar != null, players.get_child_count(), bots, Lobby._kept_seats.size(), Lobby.seats, Lobby.heroes, players.get_children().map(func(p): return p.name)])
+		return
+	_mark("rejoin-checked")
+	_finish(true, "guest back in the same seat (hero %d), a bot made room, stranger refused" % guest_hero)
+
+func _rejoin_client() -> void:
+	if not await _until(func(): return _marked("rejoin-listening"), 8.0):
+		_finish(false, "no host")
+		return
+	Lobby.join("127.0.0.1:%d" % port)
+	if not await _until(func(): return Lobby.state == Lobby.State.WAITING, LOBBY_WAIT):
+		_finish(false, "could not join: %s" % Lobby.message)
+		return
+	Lobby.choose_hero(3)
+	Lobby.set_ready(true)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game), SYNC_WAIT * 3):
+		_finish(false, "raid did not start for the guest")
+		return
+	# The connection drops (as when Wi-Fi goes): not a Leave, so the title offers Rejoin.
+	Net.close_session()
+	Lobby._return_to_lobby("Lost connection to the host.")
+	if not Lobby.can_rejoin() or Lobby.rejoin_endpoint != "127.0.0.1:%d" % port:
+		_finish(false, "no rejoin offer after losing the raid (%s)" % Lobby.rejoin_endpoint)
+		return
+	if not await _until(func(): return _marked("rejoin-open"), 20.0):
+		_finish(false, "host never opened for the rejoin")
+		return
+	Lobby.rejoin()
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.players_root.has_node("Player_%d" % Net.my_id()), SYNC_WAIT * 4):
+		_finish(false, "rejoin failed: state %s, %s" % [Lobby.State.keys()[Lobby.state], Lobby.message])
+		return
+	await get_tree().create_timer(0.5).timeout
+	if entry.game.players_root.get_child_count() != 4 or entry.game.island_round == null:
+		_finish(false, "the returning guest's raid is incomplete (crew %d)" % entry.game.players_root.get_child_count())
+		return
+	_mark("rejoin-playing")
+	if not await _until(func(): return _marked("rejoin-checked"), 10.0):
+		_finish(false, "the host did not confirm the seat")
+		return
+	_finish(true, "rejoined the running raid as id %d" % Net.my_id())
+
+func _rejoin_stranger() -> void:
+	if not await _until(func(): return _marked("rejoin-dropped"), 20.0):
+		_finish(false, "no dropped seat to try")
+		return
+	Lobby.join("127.0.0.1:%d" % port)
+	var refused := await _until(func(): return Lobby.state == Lobby.State.OFFLINE, LOBBY_WAIT * 2)
+	_mark("stranger-refused")
+	_finish(refused and Lobby.message == "This round has already started.", "stranger: %s" % Lobby.message)
+
+## SS-F8b (owner #11): the daily raid starts today's stage with its twist, pays salvage, records the
+## score and streak, and leaves the campaign's stars and times alone.
+func _daily() -> void:
+	SketchSettings.set_value("lessons_done", true)
+	SketchSettings.set_value("daily", {})
+	if not await _until(func(): return not Lobby.local_save_loading, 5.0):
+		_finish(false, "save never loaded")
+		return
+	var today := SketchDaily.pick(SketchDaily.today())
+	var stars_before: Dictionary = entry.airship.data["stages"].duplicate()
+	var salvage_before := int(entry.airship.data["salvage"])
+	Lobby.start_daily(1)
+	if not await _until(func(): return Lobby.state == Lobby.State.PLAYING and is_instance_valid(entry.game) and entry.game.island_round != null, SYNC_WAIT * 2):
+		_finish(false, "the daily raid did not start")
+		return
+	var twist := str(today["twist"])
+	if not Lobby.daily or Lobby.stage != int(today["stage"]) or (not twist.is_empty() and not SketchStages.has_mod(Lobby.stage, twist)):
+		_finish(false, "daily stage %d (want %d), twist %s on: %s" % [Lobby.stage, today["stage"], twist, SketchStages.has_mod(Lobby.stage, twist)])
+		return
+	var round: SketchRound = entry.game.island_round
+	var credited: bool = await entry.settle(round.round_id, PackedStringArray(["Sun Coin"]))
+	var result := Lobby.daily_result
+	var expect := SketchDaily.score(1, round.seconds_left)
+	if not credited or result.is_empty() or absi(int(result["score"]) - expect) > 2 or int(result["streak"]) != 1:
+		_finish(false, "daily settle: credited %s result %s (want about %d)" % [credited, result, expect])
+		return
+	if entry.airship.data["stages"] != stars_before or int(entry.airship.data["salvage"]) <= salvage_before:
+		_finish(false, "the daily raid touched the campaign (stars %s) or paid nothing" % [entry.airship.data["stages"]])
+		return
+	Lobby.leave()
+	await get_tree().process_frame
+	_finish(not Lobby.daily and SketchStages.daily_twist.is_empty() and SketchDaily.status()["best"] == int(result["score"]),
+		"daily: stage %d + %s, score %d, salvage +%d, campaign untouched" % [int(today["stage"]) + 1, twist, int(result["score"]), int(entry.airship.data["salvage"]) - salvage_before])

@@ -4,6 +4,7 @@
 2. A player's path works: clicking the normal "Play" button on the title starts a raid ([RAID] line).
 3. SS-F3a: Playgama Bridge initializes, the game tells the portal "game_ready" before any click and
    "gameplay_started" when the raid begins.
+4. SS-F10: the soundtrack loads ([MUSIC] loaded 3 tracks): the slim template keeps the Vorbis decoder.
 Fails on script errors.
 
 usage: python3 tests/web_start.py <build/web dir> <screenshot.png> [chrome executable]
@@ -18,7 +19,7 @@ handler.log_message = lambda *a: None
 server = socketserver.TCPServer(("127.0.0.1", 0), handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html?smoke=1"
-PLAY = (1032, 370)  # "Play · Stage N" on the title panel at 1280x720
+PLAY = (1060, 360)  # "Play · Stage N" on the title panel at 1280x720 (below the hero line, SS-F8a)
 
 lines, errors = [], []
 with sync_playwright() as p:
@@ -44,14 +45,17 @@ with sync_playwright() as p:
     browser.close()
 server.shutdown()
 
-bad = [l for l in lines if "SCRIPT ERROR" in l or "Parse Error" in l or "Failed loading resource" in l] + errors
+bad = [l for l in lines if "SCRIPT ERROR" in l or "Parse Error" in l or "Failed loading resource" in l
+       or "No loader found" in l or "music:" in l] + errors
+# SS-F10: the slim template keeps the Vorbis decoder, so the soundtrack loads in the distributable build.
+music = any("[MUSIC] loaded 3 tracks" in l for l in lines)
 raid = next((l for l in lines if "[RAID]" in l), "")
 bridge = any("PlaygamaBridge" in l and "initialized" in l for l in lines)
 started = any("[PORTAL] gameplay_started" in l for l in lines)
 result = {"smoke_hook_ran": hook_ran, "raid": raid, "bridge_initialized": bridge, "game_ready_before_play": ready_before_play,
-          "gameplay_started": started, "bad": bad[:10], "console_lines": len(lines)}
+          "gameplay_started": started, "music_loaded": music, "bad": bad[:10], "console_lines": len(lines)}
 print(json.dumps(result, indent=2))
 print("\n".join(lines[-12:]))
-ok = not hook_ran and "[RAID] started stage" in raid and bridge and ready_before_play and started and not bad
+ok = not hook_ran and "[RAID] started stage" in raid and bridge and ready_before_play and started and music and not bad
 print(f"[WEB_START] {'PASS' if ok else 'FAIL'}")
 sys.exit(0 if ok else 1)

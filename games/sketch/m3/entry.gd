@@ -19,6 +19,8 @@ var airship := SketchSave.new()
 var _hub_timer := 0.0
 ## In-memory fallback for awards whose journal write failed, and durable awards awaiting credit.
 var pending_settlements: Dictionary = {}
+## SS-27: the portal copy is checked once per launch.
+var _cloud_checked := false
 var _retry_timer := 0.0
 var _saving: Dictionary = {}
 var _refreshing := false
@@ -57,6 +59,11 @@ func _ready() -> void:
 		var test: Node = load("res://tests/web_touch.gd").new()
 		test.entry = self
 		add_child(test)
+	elif query.contains("smoke=online"):
+		# SS-F11a: two tabs play a web room over tests/fake_relay.js; the browser clicks the title.
+		var test: Node = load("res://tests/web_online.gd").new()
+		test.entry = self
+		add_child(test)
 	elif query.contains("smoke=check"):
 		_web_smoke_check.call_deferred()
 	elif query.contains("smoke"):
@@ -84,7 +91,7 @@ func prepare_round() -> void:
 		markers.game = game
 		game.add_child(markers)
 	# SS-M5.1: first-minute lessons until this device has finished (or skipped) them once.
-	if Net.lobby_enabled and game.island_round != null and not SketchTutorial.lessons_done():
+	if Net.lobby_enabled and game.island_round != null and not SketchTutorial.lessons_done() and not Lobby.practice:
 		var lessons := SketchTutorial.new()
 		lessons.name = "Tutorial"
 		lessons.game = game
@@ -95,8 +102,8 @@ func prepare_round() -> void:
 		var round_id_path := NodePath(".:round_id")
 		if not sync.replication_config.has_property(round_id_path):
 			sync.replication_config.add_property(round_id_path)
-	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null:
-		game.island_round.extracted.connect(settle)
+	if Net.lobby_enabled and Net.is_server_active() and game.island_round != null and not Lobby.practice:
+		game.island_round.extracted.connect(settle) # practice raids are never settled
 		game.chalk.apply_tuning(SketchUpgrades.tuning(airship.data["upgrades"]))
 
 ## Freeze the award at extraction so returning to the title or retrying cannot change its value.
@@ -116,9 +123,30 @@ func settle(round_id: String, loot: PackedStringArray, per_chest: int = -1, stag
 			stage_id = SketchStages.row(Lobby.stage)["id"]
 			stars = SketchStages.stars(Lobby.stage, loot.size(), round.seconds_left, round.full_duration)
 			seconds = maxf(round.full_duration - round.seconds_left, 0.0)
+	if Lobby.daily and is_instance_valid(game) and game.island_round != null and game.island_round.round_id == round_id:
+		# SS-F8b: a daily raid pays salvage but records no stars, best time or unlock; its score is
+		# this device's (and the platform board's).
+		stage_id = ""
+		stars = 0
+		if Lobby.daily_result.is_empty():
+			var points := SketchDaily.score(loot.size(), game.island_round.seconds_left)
+			Lobby.daily_result = SketchDaily.record(SketchDaily.today(), points)
+			SketchDaily.submit(points)
 	if not pending_settlements.has(round_id):
 		pending_settlements[round_id] = SketchSave.settlement(loot.size() * per_chest, trophies, stage_id, stars, seconds)
 	return await _save_settlement(round_id)
+
+## SS-AD: the solo rewarded ad's salvage, a settlement of its own (raid id + "-ad"), so it is saved
+## exactly once like the raid itself and never touches the raid's stars, best time or trophies.
+func settle_bonus(bonus_id: String, salvage: int) -> bool:
+	if not Net.is_server_active() or salvage <= 0 or airship.is_settled(bonus_id):
+		return false
+	if not pending_settlements.has(bonus_id):
+		pending_settlements[bonus_id] = SketchSave.settlement(salvage, {}, "", 0, -1.0)
+	var saved := await _save_settlement(bonus_id)
+	if saved:
+		Lobby.announce(SketchLang.t("Ad reward: +%d salvage") % salvage)
+	return saved
 
 func _save_settlement(round_id: String) -> bool:
 	if _saving.has(round_id):
@@ -163,6 +191,20 @@ func _refresh_progress() -> void:
 		return
 	_refreshing = true
 	var pending := await airship.refresh()
+	if not _cloud_checked and OS.has_feature("web"):
+		# SS-27: once per launch, before the first raid (Lobby.local_save_loading is still on).
+		_cloud_checked = true
+		var read: Dictionary = await SketchCloud.pull()
+		var remote: Dictionary = read.get("save", {})
+		var unreadable := not remote.is_empty() and SketchSave.migrate(remote).is_empty()
+		if bool(read.get("ok", false)) and not unreadable:
+			if SketchCloud.should_adopt(airship.data, remote):
+				await airship.adopt(remote)
+			# Uploads start only after a real read (Codex P1 on #51): a failed or slow read, or a portal copy
+			# from a newer version (Gemini on #51), leaves them off for this launch.
+			SketchCloud.launch_checked = true
+			if airship.available and SketchCloud.progress(airship.data) > 0 and SketchCloud.may_replace(read, airship.data):
+				SketchCloud.push(airship.data) # the portal copy starts from this browser's progress
 	pending_settlements.merge(pending)
 	for round_id: String in pending:
 		await _save_settlement(round_id)

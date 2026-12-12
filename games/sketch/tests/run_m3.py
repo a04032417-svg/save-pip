@@ -49,7 +49,7 @@ def run(godot: str, directory: Path, port: int) -> None:
         passed("hold", 5)
         marker("started", 5)
         passed("drop", 5)
-        marker("refilled", 3)
+        marker("refilled", 8)
         started = time.time()
         host.kill()
         if host.wait(timeout=1) != -signal.SIGKILL:
@@ -83,6 +83,24 @@ def run(godot: str, directory: Path, port: int) -> None:
         # SS-M5: solo play with bots and no network (the web build's mode).
         start("solo", port + 4)
         passed("solo", 35)
+
+        # SS-F9: bots that play (Builder, Guard, Hauler) in a stage-2 solo raid.
+        start("bots", port + 5)
+        passed("bots", 100)
+
+        # SS-F8b: today's daily raid (solo).
+        start("daily", port + 7)
+        passed("daily", 30)
+
+        # SS-16: a guest that loses a running raid comes back to its seat; a stranger may not.
+        rejoin_port = port + 6
+        start("rejoin-host", rejoin_port)
+        marker("rejoin-listening", 5, "rejoin-host")
+        start("rejoin-client", rejoin_port)
+        start("rejoin-stranger", rejoin_port)
+        passed("rejoin-stranger", 30)
+        passed("rejoin-client", 40)
+        passed("rejoin-host", 20)
 
         # SS-M4: a purchase races a disconnect and a second buyer. Again its own port.
         race_port = port + 3

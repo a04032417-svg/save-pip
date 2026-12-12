@@ -11,6 +11,40 @@ var player: PlayerCharacter
 func _ready() -> void:
 	_run.call_deferred()
 
+## SS-F7a (owner #10): every island keeps the shared play spine on its own coastline.
+## SS-F8a (owner #12): the Knight shrugs off the first catch of a raid, not the second.
+func _knight_checks() -> void:
+	var stuns := player.stun_count
+	player.visual_slot = SketchHeroes.KNIGHT
+	player.steady_used = false
+	player.trigger_monster_catch()
+	var shrugged := player.stun_count == stuns and player.steady_used and not player.is_stunned
+	player.trigger_monster_catch()
+	await get_tree().create_timer(0.5).timeout
+	_check(shrugged and player.stun_count == stuns + 1, "the Knight shrugs off the first catch only (%d -> %d)" % [stuns, player.stun_count])
+	player.visual_slot = SketchHeroes.MAGE
+
+func _island_shape_checks() -> void:
+	var outlines := {}
+	for id: String in ["sunbreak_cove", "ram_ridge", "lantern_marsh"]:
+		var island := SketchIsland.new()
+		island.variant = id
+		add_child(island)
+		await get_tree().process_frame
+		var off := []
+		for spot: Vector2 in SketchIsland.REQUIRED_SPOTS:
+			if not island._on_land(spot):
+				off.append(spot)
+		_check(off.is_empty(), "%s: every chest, monster, anchor, spawn and sign spot is on land %s" % [id, off])
+		_check(not island._on_land(Vector2(0, 0)) and not island._on_land(Vector2(15, 0)), "%s: both chalk gaps are open water" % id)
+		_check(island._on_land(Vector2(-2.7, 0)) and island._on_land(Vector2(2.7, 0)) and island._on_land(Vector2(12.8, 0))
+			and island._on_land(Vector2(17.2, 0)) and island._on_land(Vector2(30.8, 0)), "%s: both gap edges and the dock edge are land" % id)
+		outlines[id] = island.outlines.duplicate()
+		island.queue_free()
+		await get_tree().process_frame
+	_check(outlines["ram_ridge"] != outlines["sunbreak_cove"] and outlines["lantern_marsh"] != outlines["sunbreak_cove"]
+		and outlines["ram_ridge"] != outlines["lantern_marsh"], "the three islands have different coastlines")
+
 func _check(ok: bool, label: String) -> void:
 	print(("PASS " if ok else "FAIL ") + label)
 	if not ok:
@@ -50,6 +84,7 @@ func _run() -> void:
 	world.add_child(players)
 	chalk.players_root = players
 	player = PlayerCharacter.new()
+	player.visual_slot = SketchHeroes.MAGE # SS-F8a: a Knight would shrug off the first catch
 	player.name = "Player_1"
 	player.peer_id = 1
 	player.spawn_point = Vector3(-6, 1.0, 0)
@@ -65,6 +100,9 @@ func _run() -> void:
 	await _lantern_checks()
 	await _shield_checks()
 	await _frog_checks()
+	await _crab_checks()
+	await _island_shape_checks()
+	await _knight_checks()
 
 	world.queue_free()
 	Net.close_session()
@@ -391,3 +429,53 @@ func _frog_checks() -> void:
 	_check(_flat(chest.global_position, stood) < 1.0, "the prize stays where the player stood, within reach")
 	frog.queue_free()
 	chest.queue_free()
+
+## SS-N9: the Snapper Crab warns, then snips an unguarded bridge; a guard makes it duck; one at a time.
+func _crab_bridge(gap: int) -> ChalkBridge:
+	var bridge := ChalkBridge.new()
+	chalk.add_child(bridge)
+	bridge.configure(SketchIsland.GAPS[gap][0] + Vector3(-0.3, 0, 0), SketchIsland.GAPS[gap][1] + Vector3(0.3, 0, 0))
+	return bridge
+
+func _make_crab(gap: int) -> SnapperCrab:
+	var crab: SnapperCrab = load("res://m3/snapper_crab.gd").new()
+	crab.setup(SketchIsland.GAPS[gap][0], SketchIsland.GAPS[gap][1])
+	crab.players_root = players
+	crab.chalk_ref = chalk
+	world.add_child(crab)
+	crab.set_physics_process(false) # driven by hand below
+	return crab
+
+func _crab_checks() -> void:
+	for old in chalk.get_bridges():
+		old.free()
+	var bridge := _crab_bridge(0)
+	var crab := _make_crab(0)
+	player.global_position = Vector3(-10, 1.0, 6) # far from the crossing
+	crab.timer = 0.0
+	crab.step(0.016)
+	_check(crab.state == SnapperCrab.State.WARN and crab.target == bridge, "the crab goes for the unguarded bridge over its gap")
+	crab.step(SnapperCrab.WARN_SECONDS - 0.2)
+	_check(not bridge.is_queued_for_deletion(), "the crab warns for the whole warning time first")
+	crab.step(0.3)
+	_check(bridge.is_queued_for_deletion() and crab.snips == 1, "an unguarded bridge is snipped")
+	await get_tree().process_frame
+	var guarded := _crab_bridge(0)
+	crab._back_to_wait(0.0)
+	crab.step(0.016)
+	player.global_position = SketchIsland.GAPS[0][0] + Vector3(-0.5, 1.0, 0) # at the bank by the crossing
+	crab.step(0.1)
+	crab.step(SnapperCrab.WARN_SECONDS)
+	_check(crab.state == SnapperCrab.State.DUCK and crab.ducks == 1 and not guarded.is_queued_for_deletion(), "a player by the crossing makes the crab duck and the bridge stays")
+	player.global_position = Vector3(-10, 1.0, 6)
+	crab.state = SnapperCrab.State.WARN
+	var other_bridge := _crab_bridge(1)
+	var other := _make_crab(1)
+	other.timer = 0.0
+	other.step(0.016)
+	_check(other.state == SnapperCrab.State.WAIT and not other_bridge.is_queued_for_deletion(), "only one crab warns at a time")
+	crab.queue_free()
+	other.queue_free()
+	for b in chalk.get_bridges():
+		b.queue_free()
+	await get_tree().process_frame

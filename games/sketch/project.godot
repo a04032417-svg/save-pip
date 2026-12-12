@@ -27,6 +27,8 @@ Lobby="*res://m3/lobby.gd"
 Portal="*res://m5/portal.gd"
 Feel="*res://m5/feel.gd"
 Prefs="*res://m5/prefs.gd"
+Music="*res://m5/music.gd"
+Feats="*res://m5/feats.gd"
 Touch="*res://m5/touch.gd"
 
 [input]
@@ -106,6 +108,8 @@ common/physics_ticks_per_second=60
 
 [rendering]
 
+textures/vram_compression/import_etc2_astc=true
+
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.web="gl_compatibility"
@@ -126,3 +130,15 @@ occlusion_on={
 "type": "float",
 "value": 0.0
 }
+sketch_grain={
+"type": "float",
+"value": 1.0
+}
+
+[display]
+
+window/handheld/orientation=4
+
+[gui]
+
+theme/custom_font="res://art/fonts/craft_font.tres"

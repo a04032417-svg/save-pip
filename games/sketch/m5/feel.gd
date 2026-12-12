@@ -317,10 +317,9 @@ func _show_ping(at: Vector3, label: String, _from_id: int) -> void:
 	SketchSound.play("click", -2.0)
 
 func _update_pings(delta: float) -> void:
+	# Markers freed with their raid are dropped without erase(): a typed array refuses freed objects.
+	pings.assign(pings.filter(func(marker: Variant) -> bool: return is_instance_valid(marker)))
 	for marker in pings.duplicate():
-		if not is_instance_valid(marker):
-			pings.erase(marker)
-			continue
 		var left: float = float(marker.get_meta("left")) - delta
 		marker.set_meta("left", left)
 		var fade := clampf(left / 0.6, 0.0, 1.0)

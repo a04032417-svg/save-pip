@@ -1,15 +1,27 @@
 extends CanvasLayer
 
-const FRAME := preload("res://assets/ui/ribbon-frame.png")
-const INK := Color("#183140")
-const CREAM := Color("#fff2d3")
-const GOLD := Color("#ffd57d")
-const SEAFOAM := Color("#a4ead5")
+# Chalk-Pop Craft (Gemini, art/ART_BIBLE.md): its papercraft card, navy ink, chalk white, cyan chalk.
+const FRAME := preload("res://art/gemini/ui/panel_card.png")
+const INK := Color("#1D2440")
+const CREAM := Color("#FFF7E6")
+const GOLD := Color("#FFF7E6")
+const SEAFOAM := Color("#FFF7E6")
+const CHALK_CYAN := Color("#00E5FF")
+const CORAL_TEXT := Color("#E0352F")
 
 var round: SketchRound
 var timer: Label
 var objective: Label
+## SS-N13 (owner's negatives #13, Gemini): this player's hero and what its passive does, under the goal.
+const PASSIVE_SHORT := ["first catch shrugged off", "chalk recharges faster", "faster empty-handed", "full speed with treasure"]
+var passive: Label
+var _passive_panel: PanelContainer
 var prompt: Label
+## SS-F7b (owner #44): "The tide surges" banner, shown for a few seconds when the surge starts.
+var surge_banner: Label
+var _surge_seen := false
+var _surge_left := 0.0
+const SURGE_BANNER_SECONDS := 4.0
 var summary: PanelContainer
 var result: Label
 var replay: Button
@@ -23,13 +35,16 @@ func _ready() -> void:
 	title_font.variation_embolden = 1.0
 	title_font.variation_transform = Transform2D(Vector2(0.96, 0), Vector2(-0.16, 1), Vector2.ZERO)
 	# SS-M5.3: the crest names the island actually raided (and no glyph the web font lacks).
-	var island_name := String(SketchIslands.resolve(Lobby.island)["name"]).to_upper() if Net.lobby_enabled else "SUNBREAK COVE"
-	var crest := _label(island_name, 25, INK, true)
+	var island_name := SketchLang.t(String(SketchIslands.resolve(Lobby.island)["name"])).to_upper() if Net.lobby_enabled else SketchLang.t("Sunbreak Cove").to_upper()
+	var crest := _label(island_name, 25, CORAL_TEXT, true)
 	var title := _badge(crest, GOLD, Vector2(26, 25), Vector2(maxf(286.0, 40.0 + island_name.length() * 17.0), 45))
 	title.rotation = -0.025
 
-	objective = _label("", 20, CREAM)
+	objective = _label("", 20, INK)
 	_panel(Vector2(26, 79), objective)
+	passive = _label("", 15, INK)
+	_passive_panel = _panel(Vector2(26, 128), passive)
+	_passive_panel.visible = false
 	timer = _label("", 28, INK, true)
 	clock = _badge(timer, SEAFOAM, Vector2.ZERO, Vector2(175, 51))
 	clock.rotation = 0.026
@@ -48,10 +63,17 @@ func _ready() -> void:
 
 	stroke = Line2D.new()
 	stroke.width = 5.0
-	stroke.default_color = SEAFOAM
+	stroke.default_color = CHALK_CYAN
 	stroke.joint_mode = Line2D.LINE_JOINT_ROUND
 	add_child(stroke)
 
+	surge_banner = _label("The tide surges — monsters are restless!", 24, Color("#ffb347"), true)
+	surge_banner.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	surge_banner.add_theme_color_override("font_outline_color", INK)
+	surge_banner.add_theme_constant_override("outline_size", 9)
+	surge_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	surge_banner.visible = false
+	add_child(surge_banner)
 	prompt = _label("", 17, CREAM, true)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_color_override("font_outline_color", INK)
@@ -77,22 +99,51 @@ func _ready() -> void:
 	column.add_child(replay)
 	summary.hide()
 
+## SS-N9: a short heads-up in the surge banner's place (the first Snapper Crab warning of a raid).
+func flash(text: String) -> void:
+	if _surge_left > 0.0:
+		return
+	surge_banner.text = tr(text)
+	_surge_left = SURGE_BANNER_SECONDS
+
 func _process(_delta: float) -> void:
+	# SS-F5b: on a touch screen the stick and buttons replace the key bar (they sat on top of it).
+	keys.visible = not Touch.visible and not SketchRaidOverlay.menu_open
+	if round.surge and not _surge_seen:
+		surge_banner.text = tr("The tide surges — monsters are restless!")
+		_surge_left = SURGE_BANNER_SECONDS
+	_surge_seen = round.surge
+	_surge_left = maxf(0.0, _surge_left - _delta)
+	surge_banner.visible = _surge_left > 0.0 and round.phase < SketchRound.Phase.ESCAPED
+	if surge_banner.visible:
+		surge_banner.reset_size()
+		surge_banner.position = Vector2((get_viewport().get_visible_rect().size.x - surge_banner.size.x) * 0.5, 132)
+		surge_banner.modulate.a = clampf(_surge_left, 0.0, 1.0)
+	if passive.text.is_empty() and round.game != null:
+		var hero := SketchHeroes.of_peer(round.game.players_root, Net.my_id())
+		if hero >= 0:
+			passive.text = "%s · %s" % [tr(SketchSettings.HEROES[hero]), tr(PASSIVE_SHORT[hero])]
+			_passive_panel.reset_size()
+	_passive_panel.visible = not passive.text.is_empty() and round.phase < SketchRound.Phase.ESCAPED
 	var seconds := ceili(round.seconds_left)
-	timer.text = "TIDE   %d:%02d" % [seconds / 60, seconds % 60]
-	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else "Carry treasure to Tidebreak Dock"
+	timer.text = tr("TIDE   %d:%02d") % [seconds / 60, seconds % 60]
+	objective.text = SketchStages.goal_text(Lobby.stage) if Net.lobby_enabled else tr("Carry treasure to Tidebreak Dock")
+	var practicing := Net.lobby_enabled and Lobby.practice
+	clock.visible = not practicing # SS-F7c: no tide in the practice cove
 	var player := round.game.players_root.get_node_or_null("Player_%d" % Net.my_id()) as PlayerCharacter
 	# SS-F1 (Codex #20): at the dock the stage goal stays on screen, with what is already aboard.
 	var goal := int(SketchStages.row(Lobby.stage)["goal"]) if Net.lobby_enabled else 1
 	var aboard := round._boarded_cargo().size() if round.raft_drawn else 0
 	if player != null and player.global_position.x > 27:
-		objective.text = ("Chalk a closed loop in the shallows   ·   goal: %d treasure" % goal) if not round.raft_drawn \
-			else ("Board with your loot   ·   on the raft: %d / %d" % [aboard, goal])
+		objective.text = (tr("Chalk a closed loop in the shallows   ·   goal: %d treasure") % goal) if not round.raft_drawn \
+			else (tr("Board with your loot   ·   on the raft: %d / %d") % [aboard, goal])
 	if round.waiting_for > 0 and round.phase == SketchRound.Phase.SCAVENGE and aboard > 0:
-		objective.text = "Waiting for %d crew with treasure (%d s)   ·   on the raft: %d / %d" % [round.waiting_for,
+		objective.text = tr("Waiting for %d crew with treasure (%d s)   ·   on the raft: %d / %d") % [round.waiting_for,
 			ceili(SketchRound.CREW_WAIT_SECONDS - round.crew_wait), aboard, goal]
 	if round.phase == SketchRound.Phase.BOARDING:
-		objective.text = "Raft departs in %d   ·   on the raft: %d / %d" % [ceili(round.boarding_left), aboard, goal]
+		objective.text = tr("Raft departs in %d   ·   on the raft: %d / %d") % [ceili(round.boarding_left), aboard, goal]
+	if practicing and round.phase == SketchRound.Phase.SCAVENGE:
+		objective.text = tr("Practice cove · try every chalk shape · nothing is saved")
 	# SS-F1: the last minute of tide is shown, not only heard (players who muted the game see it too).
 	var urgent := round.seconds_left <= 60.0 and round.phase < SketchRound.Phase.ESCAPED
 	timer.add_theme_color_override("font_color", Color("#b3261e") if urgent and int(round.seconds_left * 2.0) % 2 == 0 else INK)
@@ -109,8 +160,8 @@ func _process(_delta: float) -> void:
 	replay.visible = Net.is_host
 	if summary.visible:
 		var heading := "ISLAND ESCAPED" if round.phase == SketchRound.Phase.ESCAPED else "THE TIDE CAME IN"
-		var loot := round.extracted_loot if round.extracted_count > 0 else "No loot extracted"
-		result.text = "%s\n%d extracted  •  %s\n%.1f seconds" % [heading, round.extracted_count, loot, round.elapsed]
+		var loot := SketchLang.list(round.extracted_loot) if round.extracted_count > 0 else tr("No loot extracted")
+		result.text = tr("%s\n%d extracted  •  %s\n%.1f seconds") % [tr(heading), round.extracted_count, loot, round.elapsed]
 
 func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 	prompt.hide()
@@ -120,7 +171,8 @@ func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 	var action := ""
 	if player.global_position.x > 29 and player.global_position.x < 37:
 		anchor = SketchIsland.RAFT_CENTER + Vector3.UP * 0.8
-		action = "BOARD THE RAFT" if round.raft_drawn else "LMB   DRAW A LOOP"
+		# SS-F5b (Gemini on #56): touch players have no mouse buttons or keys to read about.
+		action = "BOARD THE RAFT" if round.raft_drawn else ("DRAW A LOOP" if SketchSettings.touch_wording else "LMB   DRAW A LOOP")
 	elif not player.is_carrying:
 		var nearest := 2.25
 		for chest in round.chests:
@@ -130,7 +182,8 @@ func _update_prompt(player: PlayerCharacter, camera: Camera3D) -> void:
 			if distance < nearest:
 				nearest = distance
 				anchor = chest.global_position + Vector3.UP * 0.95
-				action = "E   " + chest.loot_label.to_upper()
+				var grab := tr("Grab").to_upper() if SketchSettings.touch_wording else SketchKeys.label("interact")
+				action = grab + "   " + tr(chest.loot_label).to_upper()
 	if action.is_empty() or camera.is_position_behind(anchor):
 		return
 	var pixel := camera.unproject_position(anchor)
@@ -194,7 +247,7 @@ func _key_cap(key: String, action: String) -> Control:
 	cap.add_theme_stylebox_override("panel", style)
 	cap.add_child(_label(key, 15, INK, true))
 	pair.add_child(cap)
-	pair.add_child(_label(action, 16, CREAM))
+	pair.add_child(_label(action, 16, INK))
 	return pair
 
 func _label(caption: String, points: int, color: Color, display: bool = false) -> Label:
@@ -209,6 +262,7 @@ func _label(caption: String, points: int, color: Color, display: bool = false) -
 func _badge(label: Label, color: Color, at: Vector2, size: Vector2) -> Control:
 	var badge := Control.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.layout_direction = Control.LAYOUT_DIRECTION_LTR # SS-F10b: placed by hand, never mirrored (set before the position)
 	badge.position = at
 	add_child(badge)
 	for layer in 2:
@@ -226,6 +280,7 @@ func _badge(label: Label, color: Color, at: Vector2, size: Vector2) -> Control:
 
 func _panel(at: Vector2, content: Control) -> PanelContainer:
 	var panel := PanelContainer.new()
+	panel.layout_direction = Control.LAYOUT_DIRECTION_LTR # SS-F10b: placed by hand, never mirrored
 	panel.position = at
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _frame(11.0))
@@ -236,9 +291,9 @@ func _panel(at: Vector2, content: Control) -> PanelContainer:
 func _frame(padding: float) -> StyleBoxTexture:
 	var style := StyleBoxTexture.new()
 	style.texture = FRAME
-	style.set_texture_margin_all(15.0)
-	style.content_margin_left = padding + 4
-	style.content_margin_right = padding + 7
-	style.content_margin_top = padding * 0.56
-	style.content_margin_bottom = padding * 0.71
+	style.set_texture_margin_all(22.0)
+	style.content_margin_left = padding + 10
+	style.content_margin_right = padding + 12
+	style.content_margin_top = padding * 0.95
+	style.content_margin_bottom = padding * 1.05
 	return style

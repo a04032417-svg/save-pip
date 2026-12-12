@@ -23,12 +23,89 @@ func _ready() -> void:
 	_stage_stars()
 	_key_names()
 	_prefs()
+	_heroes_and_feats()
+	_languages()
 	_clarity()
 	_simultaneous_stores()
 	await _journal_restart()
 	_stage_times()
+	_daily()
+	await _cloud()
 	print("[SAVE] %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+## SS-F8a (owner #11, #12): hero passives and device feats.
+func _heroes_and_feats() -> void:
+	_check(SketchHeroes.describe(SketchHeroes.MAGE).contains("Quick chalk") and SketchHeroes.PASSIVES.size() == 4, "every hero has a passive")
+	_check(is_equal_approx(SketchHeroes.cooldown(null, 1, 8.0), 8.0), "no players, no passive")
+	SketchSettings.set_value("feats", [])
+	SketchSettings.set_value("drawn_gadgets", [])
+	_check(SketchFeats.earn("first_escape") and not SketchFeats.earn("first_escape") and SketchFeats.has("first_escape"), "a feat is earned once")
+	for kind: String in SketchFeats.GADGETS.slice(0, 7):
+		SketchFeats.drew(kind)
+	SketchFeats.drew("bridge")
+	var almost := not SketchFeats.has("chalk_master")
+	SketchFeats.drew(SketchFeats.GADGETS[7])
+	_check(almost and SketchFeats.has("chalk_master"), "Chalk Master needs all 8 gadgets")
+	_check(SketchFeats.LIST.size() == 14, "fourteen feats (ten + two daily, SS-F8b + chapters 4-5, SS-N9)")
+	SketchSettings.set_value("feats", [])
+	SketchSettings.set_value("drawn_gadgets", [])
+
+## SS-F8b (owner #11): the daily raid's pick, score, best of the day and streak; it records no stars.
+func _daily() -> void:
+	var a := SketchDaily.pick("2026-12-11")
+	_check(a == SketchDaily.pick("2026-12-11"), "the daily pick is the same all day")
+	var days := {}
+	var twists_ok := true
+	for d in 30:
+		var date := Time.get_date_string_from_unix_time(Time.get_unix_time_from_datetime_string("2026-12-01T00:00:00") + d * 86400)
+		var p := SketchDaily.pick(date)
+		days[str(p["stage"]) + str(p["twist"])] = true
+		twists_ok = twists_ok and not (SketchStages.row(p["stage"])["mods"] as Array).has(p["twist"])
+	_check(days.size() >= 12 and twists_ok, "30 days give varied raids (%d kinds), never a twist the stage already has" % days.size())
+	_check(SketchDaily.score(2, 61.9) == 2061 and SketchDaily.score(1, 299.0) < SketchDaily.score(2, 0.0), "treasure outweighs any tide left")
+	_check(SketchDaily.yesterday("2026-03-01") == "2026-02-28", "yesterday crosses months")
+	SketchSettings.set_value("daily", {})
+	SketchSettings.set_value("feats", [])
+	var first := SketchDaily.record("2026-12-10", 1050)
+	var again := SketchDaily.record("2026-12-10", 900)
+	var next := SketchDaily.record("2026-12-11", 2100)
+	var third := SketchDaily.record("2026-12-12", 10)
+	_check(first["streak"] == 1 and again["best"] == 1050 and not again["new_best"] and again["streak"] == 1, "a second try the same day keeps the best and the streak")
+	_check(next["streak"] == 2 and third["streak"] == 3 and SketchFeats.has("daily_raider") and SketchFeats.has("daily_streak"), "three days in a row: streak 3 and both daily feats")
+	_check(SketchDaily.record("2026-12-14", 5)["streak"] == 1, "a missed day starts the streak again")
+	_check(SketchDaily.status("2026-12-16")["streak"] == 0 and SketchDaily.status("2026-12-14")["best"] == 5, "the title shows a broken streak as 0 and today's best")
+	_check(SketchDaily.board_type() == "not_available", "no leaderboard off the portal")
+	SketchStages.daily_twist = "night"
+	var night := SketchStages.has_mod(0, "night")
+	SketchStages.daily_twist = ""
+	_check(night and not SketchStages.has_mod(0, "night"), "the twist applies only while a daily raid runs")
+	SketchSettings.set_value("daily", {})
+	SketchSettings.set_value("feats", [])
+
+## SS-27 (owner #27): the portal copy wins only when it is further along; off the web nothing happens.
+func _cloud() -> void:
+	var fresh := SketchSave.defaults()
+	var played := SketchSave.defaults()
+	played["receipts"] = {"r1": {"loot": 10, "bonus": 0, "total": 10}}
+	played["salvage"] = 10
+	var more := played.duplicate(true)
+	more["upgrades"] = ["extra_bridge"]
+	_check(SketchCloud.progress(fresh) == 0 and SketchCloud.progress(played) == 1 and SketchCloud.progress(more) == 2, "save progress counts receipts and upgrades")
+	_check(SketchCloud.should_adopt(fresh, played) and SketchCloud.should_adopt(played, more), "a portal copy further along is taken")
+	_check(not SketchCloud.should_adopt(more, played) and not SketchCloud.should_adopt(played, played), "never a downgrade or a same-progress swap")
+	var future := more.duplicate(true)
+	future["schema"] = SketchSave.SCHEMA + 1
+	_check(not SketchCloud.should_adopt(fresh, future) and not SketchCloud.should_adopt(fresh, {}), "a newer-version or empty portal copy is ignored")
+	var broken := {"schema": 1, "receipts": null, "upgrades": "x", "settled_rounds": 7}
+	_check(SketchCloud.progress(broken) == 0 and not SketchCloud.should_adopt(fresh, broken), "a malformed portal copy counts as empty and never stops loading")
+	_check(not (await SketchCloud.pull())["ok"], "off the web a read is never 'ok' (uploads stay off)")
+	_check(SketchCloud.may_replace({"ok": true, "save": {}}, played) and SketchCloud.may_replace({"ok": true, "save": played}, more),
+		"an empty or older portal copy may be replaced")
+	_check(not SketchCloud.may_replace({"ok": false}, more) and not SketchCloud.may_replace({"ok": true, "save": more}, played)
+		and not SketchCloud.may_replace({"ok": true, "save": future}, more), "a failed read, more progress or a newer version is never overwritten")
+	var store := SketchSave.new("user://save_test/cloud.json")
+	_check(not await store.adopt(more), "desktop saves never adopt a portal copy")
 
 func _check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)
@@ -142,6 +219,30 @@ func _key_names() -> void:
 
 ## SS-F4b (owner #24): keys can be rebound (never onto a reserved or used key) and reset; volumes
 ## and quality are kept.
+## SS-F10b (owner #26): Arabic is a table, a font and a direction; automatic falls back to English here.
+func _languages() -> void:
+	SketchPrefs.set_language("ar")
+	var arabic := RegEx.create_from_string("[\\x{0600}-\\x{06FF}]")
+	_check(SketchLang.current() == "ar" and SketchLang.is_rtl(), "Arabic is the locale")
+	_check(arabic.search(TranslationServer.translate("Play")) != null and arabic.search(SketchSettings.HOW_TO) != null,
+		"menu words and the how-to text are in Arabic")
+	_check(TranslationServer.translate("Stage %d · %s · bring %s").count("%") == 3, "placeholders survive the translation")
+	_check(SketchLang.list("Sun Coin, River Jade").contains("، "), "a loot list from the host is shown in Arabic")
+	# Every Arabic line keeps the English line's placeholders, in order (String % Array would fail otherwise).
+	var marks := RegEx.create_from_string("%(?:\\.\\d+)?0?\\d*[sdf%]")
+	var broken := []
+	for key: String in SketchLangAr.STRINGS:
+		var want := marks.search_all(key).map(func(m: RegExMatch) -> String: return m.get_string())
+		var got := marks.search_all(SketchLangAr.STRINGS[key]).map(func(m: RegExMatch) -> String: return m.get_string())
+		if want != got:
+			broken.append(key)
+	_check(broken.is_empty() and SketchLangAr.STRINGS.size() > 250, "Arabic placeholders match the English ones %s" % [broken])
+	_check(ThemeDB.fallback_font.fallbacks.size() >= 1, "an Arabic fallback font is under the default font")
+	SketchPrefs.set_language("en")
+	_check(SketchLang.current() == "en" and TranslationServer.translate("Play") == "Play", "back to English")
+	_check(SketchLang.resolve("fr-FR") == "en" and SketchLang.resolve("ar_SA") == "ar", "unknown languages fall back to English")
+	SketchSettings.set_value("language", "")
+
 func _prefs() -> void:
 	SketchPrefs.ensure_buses()
 	_check(SketchPrefs.rebind("interact", KEY_ESCAPE) != "" and SketchPrefs.rebind("interact", KEY_W) != "", "reserved and used keys are refused")
@@ -263,6 +364,14 @@ func _stage_stars() -> void:
 	_check(not SketchStages.is_unlocked(3, {}, []) and SketchStages.is_unlocked(3, {}, ["extra_bridge"]), "chapter 2 opens with the plank")
 	_check(SketchStages.lock_reason(6, {}, []).begins_with("needs"), "a locked chapter names its upgrade")
 	_check(SketchStages.next_stage({"s1": 2}, []) == 1 and SketchStages.next_stage({}, []) == 0, "Play continues at the first uncleared stage")
+	# SS-N9 (owner's negatives #3): chapters 4-5 open in order, after the last stage before them.
+	var first_nine := {}
+	for i in 9:
+		first_nine[SketchStages.row(i)["id"]] = 1
+	var owned := ["extra_bridge", "lantern_oil"]
+	_check(SketchStages.count() == 15 and not SketchStages.is_unlocked(9, {}, owned) and SketchStages.is_unlocked(9, first_nine, owned), "chapter 4 opens only after stage 9")
+	_check(SketchStages.lock_reason(9, {}, owned) == "clear stage 9" and not SketchStages.is_unlocked(12, first_nine, owned), "chapter 5 waits for stage 12")
+	_check(SketchStages.has_mod(9, "crabs") and SketchStages.has_mod(14, "crabs") and not SketchStages.has_mod(8, "crabs"), "chapters 4-5 bring the Snapper Crab")
 	for i in SketchStages.count():
 		var row := SketchStages.row(i)
 		_check(SketchStages.chests(i).size() == 3 and int(row["goal"]) in [1, 2, 3] and float(row["tide"]) > 0.0

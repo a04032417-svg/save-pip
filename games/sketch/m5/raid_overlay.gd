@@ -20,6 +20,8 @@ var _settings: SketchSettingsPanel
 ## play input (move, draw, grab, ping) reads it, so an online raid keeps running for others but the
 ## player's own keys do nothing behind the menu.
 static var menu_open := false
+var _retry_button: Button
+var _ad_button: Button # SS-AD: the solo card's optional rewarded ad
 var _dim: ColorRect
 
 func _ready() -> void:
@@ -53,7 +55,7 @@ func _ready() -> void:
 	_leave_confirm.visible = false
 	var warning := Label.new()
 	warning.text = "Leave? Treasure from this raid is lost."
-	warning.add_theme_color_override("font_color", Color("#ffcf8a"))
+	warning.add_theme_color_override("font_color", Color("#C8324F"))
 	_leave_confirm.add_child(warning)
 	var answers := HBoxContainer.new()
 	_button(answers, "Leave", func():
@@ -70,10 +72,16 @@ func _ready() -> void:
 	card_body = Label.new()
 	card_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	card_column.add_child(card_body)
+	_ad_button = _button(card_column, "", func():
+		var game: Node3D = entry.game if entry != null and is_instance_valid(entry.game) else null
+		if game != null:
+			Portal.request_reward(game.island_round))
+	_ad_button.visible = false
 	card_buttons = HBoxContainer.new()
 	card_column.add_child(card_buttons)
 	_button(card_buttons, "Back to the airship", func(): Lobby.return_to_hub()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(card_buttons, "Retry stage", _raid_again).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_retry_button = _button(card_buttons, "Retry stage", _raid_again)
+	_retry_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	next_button = _button(card_buttons, "Next stage", _next_stage)
 	next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card_wait = Label.new()
@@ -139,25 +147,46 @@ func _fill_card(round: SketchRound) -> void:
 		var stage_row := SketchStages.row(Lobby.stage)
 		var stars := SketchStages.stars(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration)
 		var best_stars := int((Lobby.airship.get("stages", {}) as Dictionary).get(stage_row["id"], 0))
-		card_title.text = ("Stage %d cleared!" % (Lobby.stage + 1)) if stars > 0 else "Escaped, but short of the goal"
+		card_title.text = (tr("Stage %d cleared!") % (Lobby.stage + 1)) if stars > 0 else tr("Escaped, but short of the goal")
 		var receipt := Lobby.raid_receipt if Lobby.receipt_round == round.round_id else {}
-		var progress := "Not saved yet"
+		var progress := tr("Not saved yet")
 		if not receipt.is_empty():
-			progress = "Saved · Salvage +%d (%d loot + %d star bonus)\nAirship salvage %d" % [
-				int(receipt["total"]), int(receipt["loot"]), int(receipt["bonus"]), int(Lobby.airship.get("salvage", 0))]
+			progress = tr("Saved · Salvage +%d (%d loot + %d star bonus)") % [
+				int(receipt["total"]), int(receipt["loot"]), int(receipt["bonus"])]
 		var best_time := float(Lobby.airship.get("best_times", {}).get(stage_row["id"], -1.0))
-		card_body.text = "%s\n%s   ·   best %s   (%s)\nBrought home: %s\n%s\nTide left: %s   ·   Best stage time: %s" % [
-			SketchStages.goal_text(Lobby.stage), SketchStages.star_text(stars), SketchStages.star_text(best_stars),
+		card_body.text = tr("%s   ·   best %s   (%s)\nBrought home: %s\n%s\nTide left: %s   ·   Best stage time: %s") % [
+			SketchStages.star_text(stars), SketchStages.star_text(best_stars),
 			SketchStages.star_reason(Lobby.stage, round.extracted_count, round.seconds_left, round.full_duration),
-			round.extracted_loot, progress, SketchStages.clock(round.seconds_left),
+			SketchLang.list(round.extracted_loot), progress, SketchStages.clock(round.seconds_left),
 			SketchStages.clock(best_time) if best_time >= 0.0 else "—"]
 	else:
-		card_title.text = "Washed out by the tide"
-		card_body.text = "The island went under with the treasure.\nDraw the raft earlier next time: a loop on the water by the dock, then step onto it with the treasure."
+		card_title.text = tr("Washed out by the tide")
+		card_body.text = tr("The island went under with the treasure.\nDraw the raft earlier next time: a loop on the water by the dock, then step onto it with the treasure.")
 	var host := Net.is_server_active()
 	card_buttons.visible = host
 	card_wait.visible = not host
 	next_button.visible = _next_index() >= 0
+	_retry_button.visible = true
+	if Net.lobby_enabled and Lobby.daily:
+		# SS-F8b: the daily raid's score instead of stars; no next stage from here.
+		var result := Lobby.daily_result
+		card_title.text = tr("Daily raid") + " · " + SketchDaily.label().trim_prefix(tr("Daily · "))
+		var line := tr("Washed out: no daily score.") if result.is_empty() else tr("Daily score %d   ·   best today %d   ·   streak %d days") % [int(result["score"]), int(result["best"]), int(result["streak"])]
+		if round.phase == SketchRound.Phase.ESCAPED:
+			var paid := Lobby.raid_receipt if Lobby.receipt_round == round.round_id else {}
+			var saved := tr("Not saved yet") if paid.is_empty() else tr("Saved · Salvage +%d") % int(paid["total"])
+			line += "\n" + tr("Brought home: %s") % SketchLang.list(round.extracted_loot) + "\n" + saved
+		card_body.text = line
+		next_button.visible = false
+	if Net.lobby_enabled and Lobby.practice:
+		# SS-F7c: the practice cove has no stage result, no stars and saves nothing.
+		card_title.text = tr("Practice cove")
+		card_body.text = tr("Nothing is saved here. Practise again, or go back to the airship for a real raid.")
+		next_button.visible = false
+	var paid: bool = Portal.rewarded_paid.has(round.round_id)
+	_ad_button.visible = paid or Portal.can_offer_reward(round)
+	_ad_button.disabled = paid
+	_ad_button.text = (tr("Reward added: +%d salvage") if paid else tr("Watch an ad: +%d salvage")) % Portal.AD_REWARD_SALVAGE
 
 ## The next stage if this airship has it open (after the result is recorded), else -1.
 func _next_index() -> int:
@@ -189,6 +218,7 @@ func _open_settings() -> void:
 	_settings = SketchSettingsPanel.new()
 	_settings.closed.connect(func():
 		_settings = null
+		(pause_panel.find_child("HowTo", true, false) as Label).text = SketchSettings.HOW_TO # a new language or key
 		_set_menu_open(pause_panel.visible))
 	add_child(_settings)
 	_set_menu_open(true)
@@ -218,15 +248,20 @@ func _panel() -> PanelContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.layout_direction = Control.LAYOUT_DIRECTION_APPLICATION_LOCALE # menus read right to left in Arabic
 	add_child(center)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(460, 0)
+	# SS-N10 (owner's negatives #10, Gemini): the same cream card with a navy border as the title menu.
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#203b50")
+	style.bg_color = Color("#FFF7E6")
+	style.border_color = Color("#1D2440")
+	style.set_border_width_all(4)
 	style.set_corner_radius_all(18)
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
 		style.set_content_margin(side, 18)
 	panel.add_theme_stylebox_override("panel", style)
+	panel.theme = preload("res://m3/lobby_menu.gd")._card_theme()
 	panel.visible = false
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)

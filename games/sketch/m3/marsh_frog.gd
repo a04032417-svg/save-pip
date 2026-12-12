@@ -32,6 +32,7 @@ var pulls := 0
 var blocked := 0
 var decoy_hits := 0
 var _sac: MeshInstance3D
+var _doodle: Sprite3D
 var _aim_line: MeshInstance3D
 var _tongue: MeshInstance3D
 var _seen_flash := 0
@@ -61,25 +62,12 @@ func reset_for_replay(spawn: Vector3) -> void:
 	_tongue_left = 0.0
 
 func _build_visuals() -> void:
-	# Orange skin so the frog stands apart from the marsh grass (M3 visual gate).
-	var skin := M3Look.toon(Color("#ef7f2a"))
-	var belly := M3Look.toon(Color("#ffe38a"))
-	var body := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.7
-	sphere.height = 1.0
-	body.mesh = sphere
-	body.material_override = skin
-	body.position.y = 0.5
-	add_child(body)
+	# Gemini's frog doodle; it swells while it aims (the old vocal-sac telegraph).
 	_sac = MeshInstance3D.new()
-	var sac := SphereMesh.new()
-	sac.radius = 0.3
-	sac.height = 0.6
-	_sac.mesh = sac
-	_sac.material_override = belly
-	_sac.position = Vector3(0, 0.35, -0.55)
 	add_child(_sac)
+	_doodle = SketchCraft.billboard(SketchCraft.MONSTERS, 3, 1.45)
+	_doodle.name = "FrogDoodle"
+	_sac.add_child(_doodle)
 	_aim_line = MeshInstance3D.new()
 	var line := BoxMesh.new()
 	line.size = Vector3(TONGUE_WIDTH * 0.7, 0.02, RANGE)
@@ -116,7 +104,10 @@ func _process(delta: float) -> void:
 		_tongue.look_at(_tongue.global_position + aim_dir, Vector3.UP)
 	# Readable telegraph on every peer: the throat swells and the aim line shows where it will hit.
 	var swelling := state == State.INFLATE
-	_sac.scale = Vector3.ONE * (1.0 + 1.4 * (1.0 - inflate_left / INFLATE_SECONDS) if swelling else 1.0)
+	_sac.scale = Vector3.ONE * (1.0 + 0.35 * (1.0 - inflate_left / INFLATE_SECONDS) if swelling else 1.0)
+	if _doodle != null:
+		SketchCraft.show_frame(_doodle, 7 if _tongue_left > 0.0 else 3)
+		SketchCraft.face(_doodle, self)
 	_aim_line.visible = swelling
 	if swelling and aim_dir.length_squared() > 0.0001:
 		_aim_line.global_position = global_position + aim_dir * RANGE * 0.5 + Vector3.UP * 0.15
@@ -156,7 +147,7 @@ func step(delta: float) -> void:
 			if inflate_left <= 0.0:
 				_shoot()
 				state = State.RECOVER
-				timer = RECOVER_SECONDS
+				timer = RECOVER_SECONDS / SketchRound.pace
 		State.RECOVER:
 			timer -= delta
 			if timer <= 0.0:

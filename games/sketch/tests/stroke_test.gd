@@ -138,6 +138,22 @@ func _unit_checks() -> void:
 		noisy[i].z += 0.03 * sin(i)
 	var simple := StrokeShape.simplify(noisy)
 	_check(simple.size() <= 4 and simple[0] == noisy[0] and simple[-1] == noisy[-1], "simplify keeps the ends and drops jitter")
+	# SS-N28 (owner's negatives #28): a thumb on a small phone wobbles, bows the line and misses the
+	# ends a little; such a stroke over the gap must still be a bridge (fixed seed, 30 tries).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 28
+	var thumb_ok := 0
+	for attempt in 30:
+		var from := Vector3(-3.0 + rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
+		var to := Vector3(3.0 + rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
+		var bow := rng.randf_range(-0.45, 0.45)
+		var thumb := _line(from, to, 24)
+		for i in thumb.size():
+			var t := float(i) / (thumb.size() - 1)
+			thumb[i].z += bow * sin(t * PI) + rng.randf_range(-0.12, 0.12)
+		if StrokeShape.classify(StrokeShape.simplify(thumb), gap_tags).kind == "bridge":
+			thumb_ok += 1
+	_check(thumb_ok == 30, "a wobbly, bowed thumb stroke over the gap is still a bridge (%d/30)" % thumb_ok)
 
 func _host_checks() -> void:
 	# Run as a real ENet host so host-only timers (shield and decoy lifetimes) tick.
@@ -281,6 +297,7 @@ func _ground_gadget_checks(world: Node3D, chalk: ChalkSystem, players: Node3D, d
 	_check(chalk.get_ground_gadgets().size() == 2, "only the two approved gadgets spawned")
 
 	var target := PlayerCharacter.new()
+	target.visual_slot = SketchHeroes.MAGE # SS-F8a: a Knight would shrug off the first catch
 	target.is_bot = true
 	target.peer_id = 501
 	target.position = Vector3(-5, 0.85, -4)

@@ -11,10 +11,16 @@ const STEPS := ["bridge", "shield", "raft"]
 ## SS-F4a (owner #33): short enough for two lines in the pill; keys named for this keyboard (#25).
 ## Built when shown, so a key learned mid-session (web, AZERTY) is named right (Gemini on #43).
 static func text_for(step: String) -> String:
+	if SketchSettings.touch_wording: # SS-F5b: fingers, not mouse buttons and keys
+		return {
+			"bridge": SketchLang.t("Draw a line across the gap with your finger: it becomes a bridge."),
+			"shield": SketchLang.t("Bees! Draw a ring around yourself: it becomes a shield."),
+			"raft": SketchLang.t("At the dock, draw a loop on the water: a raft. Step on with treasure to sail (Grab sets a chest down)."),
+		}.get(step, "")
 	return {
-		"bridge": "Hold the left mouse button and draw a line across the gap: it becomes a bridge.",
-		"shield": "Bees! Draw a ring around yourself: it becomes a shield.",
-		"raft": "At the dock, draw a loop on the water: a raft. Step on with treasure to sail (%s sets a chest down)." % SketchKeys.label("interact"),
+		"bridge": SketchLang.t("Hold the left mouse button and draw a line across the gap: it becomes a bridge."),
+		"shield": SketchLang.t("Bees! Draw a ring around yourself: it becomes a shield."),
+		"raft": SketchLang.t("At the dock, draw a loop on the water: a raft. Step on with treasure to sail (%s sets a chest down).") % SketchKeys.label("interact"),
 	}.get(step, "")
 const SHIELD_AFTER := 25.0 # seconds after the bridge, if the bees have not come close yet
 const BEE_NEAR := 9.0
@@ -41,9 +47,10 @@ func _ready() -> void:
 	layer.add_to_group("hidden_by_menu") # no half-covered lesson under the pause menu (Gemini on #44)
 	add_child(layer)
 	var anchor := Control.new()
+	anchor.layout_direction = Control.LAYOUT_DIRECTION_APPLICATION_LOCALE # the lesson reads right to left in Arabic
 	anchor.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	anchor.offset_top -= 64 # the pill's bottom edge sits just above the controls bar (an offset: holds on resize)
-	anchor.offset_bottom -= 64
+	anchor.offset_top -= 84 # the pill's bottom edge sits clear above the controls bar (SS-N12; holds on resize)
+	anchor.offset_bottom -= 84
 	layer.add_child(anchor)
 	banner = PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -91,12 +98,20 @@ func _fit_banner() -> void:
 	banner_text.custom_minimum_size.x = width - 90.0 # wrap width known up front, so the height is right
 	banner.reset_size()
 	banner.size.x = width
-	# Grows upward from just above the controls bar, whatever its line count.
-	banner.position = Vector2(-width * 0.5, -banner.size.y)
+	# Grows upward from just above the controls bar, whatever its line count. SS-F5b: on touch, above
+	# the stick and buttons instead (they are taller than the key bar).
+	var lift := maxf(0.0, Touch.reserved_bottom() - 84.0)
+	banner.position = Vector2(-width * 0.5, -banner.size.y - lift)
 
 func finish() -> void:
 	SketchSettings.set_value("lessons_done", true)
 	_set_step("")
+
+## SS-F10b: a new language from Settings re-words the lesson on screen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and banner_text != null and not step.is_empty():
+		banner_text.text = text_for(step)
+		_fit_banner.call_deferred()
 
 func _set_step(next: String) -> void:
 	step = next

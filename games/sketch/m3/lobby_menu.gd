@@ -29,15 +29,29 @@ var _start: Button
 var _leave: Button
 var _backdrop: ColorRect
 var _hero_row: HBoxContainer
+var _logo: TextureRect
 var _hero_buttons: Array[Button] = []
 var _how_to: Label
 var _online: VBoxContainer
 var _sound: Button
+var _practice: Button
+var _hero_note: Label
 var _left_gap: Control
 var _right_gap: Control
+var _rejoin: Button
+var _daily: Button
+var _daily_note: Label
+var _daily_top: Array = []
+## SS-F11a: web rooms on the Playgama relay.
+var _web_buttons: Array[Button] = []
+var _room_field: LineEdit
+var _code_row: HBoxContainer
+var _code_label: Label
+var _invite: Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layout_direction = Control.LAYOUT_DIRECTION_APPLICATION_LOCALE # SS-F10b: the title mirrors in Arabic
 	_backdrop = ColorRect.new()
 	_backdrop.color = Color("#172c3e")
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -53,12 +67,17 @@ func _ready() -> void:
 	var panel := PanelContainer.new()
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	panel.custom_minimum_size.x = 420
+	# Gemini's title critique (Chalk-Pop Craft): a cream papercraft card with a navy ink edge, navy
+	# text, navy secondary buttons with chalk-white letters, the chosen hero in cyan chalk.
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#203b50")
-	style.set_corner_radius_all(18)
+	style.bg_color = Color("#FFF7E6")
+	style.border_color = NAVY
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(20)
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		style.set_content_margin(side, 12)
+		style.set_content_margin(side, 14)
 	panel.add_theme_stylebox_override("panel", style)
+	panel.theme = _card_theme()
 	center.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 3)
@@ -67,10 +86,15 @@ func _ready() -> void:
 	_right_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.add_child(_right_gap)
 
-	var title := Label.new()
-	title.text = "Sketch & Scavenge"
-	title.add_theme_font_size_override("font_size", 30)
-	column.add_child(title)
+	# Gemini's logo, one per language (Chalk-Pop Craft: every screen shows one language).
+	_logo = TextureRect.new()
+	_logo.name = "Logo"
+	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_logo.custom_minimum_size = Vector2(0, 86)
+	_logo.tooltip_text = "Sketch & Scavenge"
+	_set_logo()
+	column.add_child(_logo)
 	# SS-M5.1: the adventurer you play, on the title and between raids (saved on this device).
 	_hero_row = HBoxContainer.new()
 	column.add_child(_hero_row)
@@ -79,6 +103,13 @@ func _ready() -> void:
 		var pick := _button(_hero_row, SketchSettings.HEROES[i], func(): _pick_hero(hero))
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_hero_buttons.append(pick)
+	# SS-F8a (owner #12): what the chosen hero does differently.
+	_hero_note = Label.new()
+	_hero_note.add_theme_font_size_override("font_size", 13)
+	_hero_note.add_theme_color_override("font_color", Color("#D6304F"))
+	_hero_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hero_note.custom_minimum_size.x = 380
+	column.add_child(_hero_note)
 	_connect_panel = VBoxContainer.new()
 	_connect_panel.add_theme_constant_override("separation", 8)
 	column.add_child(_connect_panel)
@@ -93,14 +124,41 @@ func _ready() -> void:
 	play.custom_minimum_size.y = 46
 	# The one action that matters on the title gets the accent color (Gemini on #30).
 	for state_name in ["normal", "hover", "pressed", "focus"]:
-		var accent := StyleBoxFlat.new()
-		accent.bg_color = Color("#f2a93b") if state_name != "hover" else Color("#ffbd55")
-		accent.set_corner_radius_all(10)
+		var accent := _flat(Color("#FFC72C") if state_name != "hover" else Color("#FFD65C"), 15, NAVY, 3)
 		play.add_theme_stylebox_override(state_name, accent)
-	play.add_theme_color_override("font_color", Color("#2a1d14"))
-	play.add_theme_color_override("font_hover_color", Color("#2a1d14"))
+	play.add_theme_color_override("font_color", NAVY)
+	play.add_theme_color_override("font_hover_color", NAVY)
+	# SS-16 (owner #16): back into a raid the connection dropped, for two minutes.
+	_rejoin = _button(_connect_panel, "Rejoin raid", Lobby.rejoin)
+	_rejoin.name = "RejoinButton"
 	var extras := HBoxContainer.new()
 	_connect_panel.add_child(extras)
+	var more := HBoxContainer.new()
+	_connect_panel.add_child(more)
+	# SS-F7c (owner #41): the practice cove: every chalk shape, no monsters, no tide, nothing saved.
+	_practice = _button(more, "Practice", func(): Lobby.start_practice(SketchSettings.hero()))
+	# SS-F8a (owner #11): the feats earned on this device.
+	var feats := _button(more, "Feats", func():
+		if get_node_or_null("Feats") == null:
+			var feats_panel := SketchFeatsPanel.new()
+			feats_panel.name = "Feats"
+			add_child(feats_panel))
+	feats.name = "FeatsButton"
+	feats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_practice.name = "Practice"
+	_practice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# SS-F8b (owner #11): today's daily raid, with this device's best and streak (and the platform's
+	# daily top 5 where the portal has boards).
+	_daily = _button(_connect_panel, "", func(): Lobby.start_daily(SketchSettings.hero()))
+	_daily.name = "DailyButton"
+	_daily_note = Label.new()
+	_daily_note.name = "DailyNote"
+	_daily_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_daily_note.add_theme_font_size_override("font_size", 12)
+	_connect_panel.add_child(_daily_note)
+	SketchDaily.fetch_top(func(rows: Array) -> void:
+		_daily_top = rows
+		_refresh.call_deferred()) # may answer at once, before the rest of the menu exists
 	_button(extras, "How to play", func():
 		_how_to.text = SketchSettings.HOW_TO # re-read: key names learned since (Codex P2 on #43)
 		_how_to.visible = not _how_to.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -115,8 +173,10 @@ func _ready() -> void:
 			var settings := SketchSettingsPanel.new()
 			settings.name = "Settings"
 			add_child(settings)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if not OS.has_feature("web"):
-		_button(extras, "Play with friends", func(): _online.visible = not _online.visible).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# SS-F11a (owner #4): the web build offers friends too, through the Playgama relay.
+	var friends := _button(extras, "Play with friends", func(): _online.visible = not _online.visible)
+	friends.name = "FriendsButton"
+	friends.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_how_to = Label.new()
 	_how_to.visible = false
 	_how_to.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -127,35 +187,24 @@ func _ready() -> void:
 	online.visible = false
 	_online = online
 	_connect_panel.add_child(online)
-	var host_row := HBoxContainer.new()
-	online.add_child(host_row)
-	_port = SpinBox.new()
-	_port.min_value = 1024
-	_port.max_value = 65535
-	_port.value = Net.DEFAULT_PORT
-	_port.prefix = "Port"
-	host_row.add_child(_port)
-	_button(host_row, "Host room", func(): Lobby.host(int(_port.value)))
-	_address = LineEdit.new()
-	_address.placeholder_text = "127.0.0.1:24567"
-	_address.text_submitted.connect(func(value): Lobby.join(value))
-	online.add_child(_address)
-	var address_row := HBoxContainer.new()
-	online.add_child(address_row)
-	_button(address_row, "Join", func(): Lobby.join(_address.text))
-	_button(address_row, "Save address", _save_address)
-	_button(address_row, "Remove saved", _remove_address)
-	_saved = ItemList.new()
-	_saved.custom_minimum_size.y = 90
-	_saved.item_selected.connect(func(index): _address.text = _saved.get_item_text(index))
-	online.add_child(_saved)
-	_save.load(SAVED_PATH)
-	for endpoint: String in _save.get_value("rooms", "addresses", PackedStringArray()):
-		_saved.add_item(endpoint)
+	if OS.has_feature("web"):
+		_build_web_online(online)
+	else:
+		_build_ip_online(online)
 
 	_roster = Label.new()
 	_roster.add_theme_font_size_override("font_size", 14)
 	column.add_child(_roster)
+	# SS-F11a: the room's own id, to copy and share as-is (Gemini on #55), and the portal's invite.
+	_code_row = HBoxContainer.new()
+	column.add_child(_code_row)
+	_code_label = Label.new()
+	_code_label.name = "RoomCode"
+	_code_row.add_child(_code_label)
+	_button(_code_row, "Copy room id", func():
+		DisplayServer.clipboard_set(Lobby.room_code)
+		_status.text = tr("Room id copied.")).name = "CopyRoomId"
+	_invite = _button(_code_row, "Invite friends", SketchOnline.invite)
 	_room_actions = HBoxContainer.new()
 	column.add_child(_room_actions)
 	_ready_button = _button(_room_actions, "Ready", func(): Lobby.set_ready(not Lobby.seats.get(Net.my_id(), false)))
@@ -204,6 +253,96 @@ func _ready() -> void:
 	column.add_child(_status)
 	Lobby.changed.connect(_refresh)
 	_refresh()
+
+## Desktop: ENet rooms by IP and port, with saved addresses.
+func _build_ip_online(online: VBoxContainer) -> void:
+	var host_row := HBoxContainer.new()
+	online.add_child(host_row)
+	_port = SpinBox.new()
+	_port.min_value = 1024
+	_port.max_value = 65535
+	_port.value = Net.DEFAULT_PORT
+	_port.prefix = "Port"
+	host_row.add_child(_port)
+	_button(host_row, "Host room", func(): Lobby.host(int(_port.value)))
+	_address = LineEdit.new()
+	_address.placeholder_text = "127.0.0.1:24567"
+	_address.text_submitted.connect(func(value): Lobby.join(value))
+	online.add_child(_address)
+	var address_row := HBoxContainer.new()
+	online.add_child(address_row)
+	_button(address_row, "Join", func(): Lobby.join(_address.text))
+	_button(address_row, "Save address", _save_address)
+	_button(address_row, "Remove saved", _remove_address)
+	_saved = ItemList.new()
+	_saved.custom_minimum_size.y = 90
+	_saved.item_selected.connect(func(index): _address.text = _saved.get_item_text(index))
+	online.add_child(_saved)
+	_save.load(SAVED_PATH)
+	for endpoint: String in _save.get_value("rooms", "addresses", PackedStringArray()):
+		_saved.add_item(endpoint)
+
+## SS-F11a (owner #4, #5): web rooms. Without the relay (anywhere but Playgama with the game's token)
+## the panel says so in one line and the web game stays solo.
+func _build_web_online(online: VBoxContainer) -> void:
+	if not SketchOnline.supported():
+		var note := Label.new()
+		note.name = "NoRelay"
+		note.text = "Playing with friends opens on Playgama. Here you raid with three bots."
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.add_theme_font_size_override("font_size", 13)
+		online.add_child(note)
+		return
+	var row := HBoxContainer.new()
+	online.add_child(row)
+	_web_buttons.append(_button(row, "Quick match", SketchOnline.quick_match))
+	_web_buttons.append(_button(row, "Make a room", SketchOnline.make_room))
+	var join_row := HBoxContainer.new()
+	online.add_child(join_row)
+	_room_field = LineEdit.new()
+	_room_field.name = "RoomField"
+	_room_field.placeholder_text = "Room id"
+	_room_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_room_field.text_submitted.connect(SketchOnline.join)
+	join_row.add_child(_room_field)
+	_web_buttons.append(_button(join_row, "Join room", func(): SketchOnline.join(_room_field.text)))
+	for button in _web_buttons:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_web_buttons[0].name = "QuickMatch"
+	_web_buttons[1].name = "MakeRoom"
+	_web_buttons[2].name = "JoinRoom"
+	# A friend's invite link opens the game straight into their room.
+	SketchOnline.join_from_invite.call_deferred()
+
+const NAVY := Color("#1D2440")
+const CHALK_WHITE := Color("#FFF7E6")
+const CHALK_CYAN := Color("#00E5FF")
+
+static func _flat(fill: Color, radius: int, border: Color = Color("#1D2440"), width: int = 2) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = border
+	box.set_border_width_all(width)
+	box.set_corner_radius_all(radius)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 3
+	box.content_margin_bottom = 3
+	return box
+
+static func _card_theme() -> Theme:
+	var theme := Theme.new()
+	theme.set_color("font_color", "Label", NAVY)
+	theme.set_stylebox("normal", "Button", _flat(NAVY, 11))
+	theme.set_stylebox("hover", "Button", _flat(Color("#2E3A66"), 11))
+	theme.set_stylebox("pressed", "Button", _flat(CHALK_CYAN, 11))
+	theme.set_stylebox("focus", "Button", _flat(Color(0, 0, 0, 0), 11, CHALK_CYAN, 2))
+	theme.set_stylebox("disabled", "Button", _flat(Color("#9AA0B5", 0.55), 11, Color("#9AA0B5", 0.8))) # SS-N24: plainly off
+	for key in ["font_color", "font_hover_color", "font_focus_color"]:
+		theme.set_color(key, "Button", CHALK_WHITE)
+	theme.set_color("font_pressed_color", "Button", NAVY)
+	theme.set_color("font_disabled_color", "Button", Color(NAVY, 0.5))
+	return theme
 
 func _button(parent: Control, label: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -263,31 +402,66 @@ func _pick_hero(hero: int) -> void:
 	else:
 		Lobby.changed.emit() # the title deck shows the new adventurer
 
+## SS-F10b: a new language from Settings re-labels everything built from code.
+func _set_logo() -> void:
+	if _logo != null:
+		var arabic := TranslationServer.get_locale().begins_with("ar")
+		_logo.texture = load("res://art/gemini/logo/logo_ar.png" if arabic else "res://art/gemini/logo/logo_en.png")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_set_logo()
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh()
+
 func _refresh() -> void:
 	# The title screen stands on the airship deck too (SS-M5.1), so the panel always docks to the side.
 	var on_deck := Lobby.is_gathering() or Lobby.state == Lobby.State.OFFLINE
 	_hero_row.visible = on_deck
+	_hero_note.visible = on_deck
 	var title := Lobby.state == Lobby.State.OFFLINE
 	var workbench_open := title or Lobby.state == Lobby.State.HUB
 	if title:
 		_play.disabled = Lobby.local_save_loading
 		var next := _title_stage()
-		_play.text = "Play · Stage %d" % (next + 1)
-	_sound.text = "Sound: off" if SketchSound.muted() else "Sound: on"
+		_play.text = tr("Play · Stage %d") % (next + 1)
+	_sound.text = tr("Sound: off") if SketchSound.muted() else tr("Sound: on")
+	_rejoin.visible = Lobby.can_rejoin()
+	if title:
+		_daily.text = SketchDaily.label()
+		_daily.disabled = Lobby.local_save_loading
+		var daily_status := SketchDaily.status()
+		var notes := PackedStringArray()
+		if int(daily_status["best"]) >= 0:
+			notes.append(tr("Best today %d") % int(daily_status["best"]))
+		if int(daily_status["streak"]) > 0:
+			notes.append(tr("Streak %d days") % int(daily_status["streak"]))
+		for row: Dictionary in _daily_top:
+			notes.append("%d. %s %d" % [int(row["rank"]), str(row["name"]), int(row["score"])])
+		_daily_note.text = "   ·   ".join(notes)
+		_daily_note.visible = not notes.is_empty()
 	var mine := int(Lobby.heroes.get(Net.my_id(), SketchSettings.hero())) if Lobby.is_gathering() else SketchSettings.hero()
 	for i in _hero_buttons.size():
 		var taken := false
 		for id: int in Lobby.heroes:
 			taken = taken or (id != Net.my_id() and int(Lobby.heroes[id]) == i)
-		_hero_buttons[i].text = SketchSettings.HEROES[i] + (" (you)" if i == mine else (" · taken" if taken else ""))
+		_hero_buttons[i].text = tr(SketchSettings.HEROES[i]) + (tr(" (you)") if i == mine else (tr(" · taken") if taken else ""))
+		_hero_buttons[i].tooltip_text = SketchHeroes.describe(i) # SS-F8a: each hero's passive
 		_hero_buttons[i].disabled = i == mine or taken
+		if i == mine:
+			_hero_buttons[i].add_theme_stylebox_override("disabled", _flat(CHALK_CYAN, 11))
+			_hero_buttons[i].add_theme_color_override("font_disabled_color", NAVY)
+		else:
+			_hero_buttons[i].remove_theme_stylebox_override("disabled")
+			_hero_buttons[i].remove_theme_color_override("font_disabled_color")
+	_hero_note.text = SketchHeroes.describe(mine) if mine >= 0 else ""
 	_backdrop.visible = not on_deck
 	_right_gap.size_flags_stretch_ratio = 0.04 if on_deck else 1.0
 	# The airship (HUB) gathers players for the next raid exactly like the first lobby.
 	var solo := SketchRaidOverlay.is_solo()
 	_roster.visible = (Lobby.is_gathering() or Lobby.state == Lobby.State.STARTING) and not solo
 	_ready_button.visible = Lobby.is_gathering()
-	_ready_button.text = "Unready" if Lobby.seats.get(Net.my_id(), false) else "Ready"
+	_ready_button.text = tr("Unready") if Lobby.seats.get(Net.my_id(), false) else tr("Ready")
 	_start.visible = Net.is_server_active() and Lobby.is_gathering()
 	_start.disabled = not Lobby.can_start() and not (solo and Lobby.is_gathering())
 	if solo:
@@ -296,7 +470,7 @@ func _refresh() -> void:
 	if (_tab == "workbench" and not workbench_open) or (title and _tab == "wardrobe"):
 		_tab = "stages"
 	_tab_bar.visible = on_deck
-	_tab_buttons["stages"].text = "Home" if title else "Stages"
+	_tab_buttons["stages"].text = tr("Home") if title else tr("Stages")
 	_tab_buttons["wardrobe"].visible = not title
 	_tab_buttons["workbench"].visible = workbench_open
 	for tab: String in _tab_pages:
@@ -311,7 +485,7 @@ func _refresh() -> void:
 	for i in _stage_buttons.size():
 		var open := SketchStages.is_unlocked(i, best, unlocked_with)
 		var stars := int(best.get(SketchStages.row(i)["id"], 0))
-		_stage_buttons[i].text = ("Stage %d · %d/3" % [i + 1, stars]) if open else ("Stage %d · locked" % (i + 1))
+		_stage_buttons[i].text = (tr("Stage %d · %d/3") % [i + 1, stars]) if open else (tr("Stage %d · locked") % (i + 1))
 		_stage_buttons[i].tooltip_text = SketchStages.goal_text(i) + ("" if open else " · " + SketchStages.lock_reason(i, best, unlocked_with))
 		_stage_buttons[i].disabled = not open or not Net.is_server_active() or Lobby.stage == i
 	var island_row := SketchIslands.resolve(Lobby.island)
@@ -319,20 +493,21 @@ func _refresh() -> void:
 	for i in _stage_buttons.size():
 		var best_time := float(best_times.get(SketchStages.row(i)["id"], -1.0))
 		if best_time >= 0.0:
-			_stage_buttons[i].tooltip_text += " · Best time %s" % SketchStages.clock(best_time)
-	_stage_goal.text = "Next: %s · %s · %d salvage per chest" % [SketchStages.goal_text(Lobby.stage), island_row["name"], int(island_row["salvage_per_chest"])]
+			_stage_buttons[i].tooltip_text += tr(" · Best time %s") % SketchStages.clock(best_time)
+	_stage_goal.text = tr("Next: %s · %s · %d salvage per chest") % [SketchStages.goal_text(Lobby.stage), tr(island_row["name"]), int(island_row["salvage_per_chest"])] \
+		+ "\n" + SketchStages.star_rules_text()
 	# The wardrobe: trims earned by bringing treasure home; each player picks their own.
 	# Also in the first lobby: trims earned in earlier sessions can be worn on the first raid (Codex P2).
 	_wardrobe.visible = Lobby.is_gathering()
 	var shelf: Dictionary = Lobby.airship.get("trophies", {})
 	var wearing: String = Lobby.trims.get(Net.my_id(), "")
-	_trim_buttons[""].text = "No trim" + (" · wearing" if wearing.is_empty() else "")
+	_trim_buttons[""].text = tr("No trim") + (tr(" · wearing") if wearing.is_empty() else "")
 	_trim_buttons[""].disabled = wearing.is_empty()
 	for row: Dictionary in SketchWardrobe.ROWS:
 		var trim_button: Button = _trim_buttons[row["id"]]
 		var earned := SketchWardrobe.is_unlocked(row["id"], shelf)
-		var note := "wearing" if wearing == row["id"] else ("" if earned else SketchWardrobe.missing(row["id"], shelf))
-		trim_button.text = row["name"] + ("" if note.is_empty() else " · " + note)
+		var note := tr("wearing") if wearing == row["id"] else ("" if earned else SketchWardrobe.missing(row["id"], shelf))
+		trim_button.text = tr(row["name"]) + ("" if note.is_empty() else " · " + note)
 		trim_button.disabled = not earned or wearing == row["id"]
 	# The airship workbench: shared salvage buys upgrades between raids.
 	_workbench.visible = workbench_open
@@ -342,21 +517,26 @@ func _refresh() -> void:
 	for row: Dictionary in SketchUpgrades.ROWS:
 		var button: Button = _upgrade_buttons[row["id"]]
 		var refusal := SketchUpgrades.refusal(row["id"], owned, salvage)
-		var label := "%s · %d salvage" % [row["name"], int(row["cost"])]
-		button.text = label + (" · built" if owned.has(row["id"]) else ("" if refusal.is_empty() else " · " + refusal))
+		var label := tr("%s · %d salvage") % [tr(row["name"]), int(row["cost"])]
+		button.text = label + (tr(" · built") if owned.has(row["id"]) else ("" if refusal.is_empty() else " · " + refusal))
 		button.disabled = (title and Lobby.local_save_loading) or not refusal.is_empty()
-	_leave.text = "Cancel" if Lobby.state == Lobby.State.CONNECTING else "Leave"
+	_leave.text = tr("Cancel") if Lobby.state == Lobby.State.CONNECTING else tr("Leave")
+	for button in _web_buttons:
+		button.disabled = SketchOnline.busy or Lobby.local_save_loading
+	_code_row.visible = not Lobby.room_code.is_empty() and not title
+	_code_label.text = tr("Room id: %s") % Lobby.room_code
+	_invite.visible = SketchOnline.can_invite()
 	var lines := PackedStringArray()
 	for id: int in Lobby.seats:
-		var name := "Host" if id == 1 else "Player %d" % (lines.size() + 1)
+		var name := tr("Host") if id == 1 else tr("Player %d") % (lines.size() + 1)
 		if id == Net.my_id():
-			name += " (you)"
-		lines.append("%s · %s" % [name, "ready" if Lobby.seats[id] else "waiting"])
+			name += tr(" (you)")
+		lines.append("%s · %s" % [name, tr("ready") if Lobby.seats[id] else tr("waiting")])
 	for vacancy in Lobby.ROOM_SIZE - Lobby.seats.size():
-		lines.append("Open seat")
+		lines.append(tr("Open seat"))
 	_roster.text = "\n".join(lines)
-	_status.text = "Loading the island…" if Lobby.state == Lobby.State.STARTING else Lobby.message
+	_status.text = tr("Loading the island…") if Lobby.state == Lobby.State.STARTING else tr(Lobby.message)
 	if workbench_open and profile.has("salvage"):
 		if not _status.text.is_empty():
 			_status.text += "\n"
-		_status.text += "Airship salvage: %d" % salvage
+		_status.text += tr("Airship salvage: %d") % salvage + tr(" · spend it at the Workbench")

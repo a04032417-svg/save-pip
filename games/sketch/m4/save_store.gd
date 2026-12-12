@@ -279,6 +279,21 @@ func _commit(round_id: String, award: Dictionary, write: Callable) -> Dictionary
 	data = next
 	return {"receipt": receipt(round_id), "credited": true}
 
+## SS-27: take the portal's copy (web only) when it is further along than this browser's save. The
+## pending journal of this browser is kept, so its unsettled raids are still credited afterwards.
+func adopt(remote: Dictionary) -> bool:
+	if not OS.has_feature("web") or not SketchCloud.should_adopt(data, remote):
+		return false
+	var result := await _web_transaction(func(store: SketchSave, record: Dictionary) -> Dictionary:
+		if store.read_only or not SketchCloud.should_adopt(store.data, remote):
+			return {}
+		var incoming := migrate(remote)
+		if not store._write_web_record(record, incoming):
+			return {}
+		store.data = incoming
+		return {"adopted": true})
+	return result.has("adopted")
+
 func purchase(upgrade_id: String) -> String:
 	if not OS.has_feature("web"):
 		return buy(upgrade_id)
@@ -311,6 +326,7 @@ func _web_transaction(action: Callable) -> Dictionary:
 	var request := WebRequest.new()
 	var result := {}
 	var loaded := [false]
+	var wrote := [false]
 	var apply := JavaScriptBridge.create_callback(func(args: Array):
 		var bridge: JavaScriptObject = args[0]
 		var current := String(bridge.current)
@@ -324,6 +340,7 @@ func _web_transaction(action: Callable) -> Dictionary:
 		result.merge(action.call(worker, record))
 		var next := JSON.stringify(record)
 		if next != current:
+			wrote[0] = true
 			bridge.next = next)
 	var finish := JavaScriptBridge.create_callback(func(args: Array): request.completed.emit(bool(args[0])))
 	_web_database.run(_abs(worker.path), apply, finish)
@@ -335,6 +352,8 @@ func _web_transaction(action: Callable) -> Dictionary:
 	data = worker.data
 	read_only = worker.read_only
 	load_note = worker.load_note
+	if wrote[0] and not read_only:
+		SketchCloud.push(data) # SS-27: the portal's copy follows every committed change
 	last_bonus = int(result.get("receipt", {}).get("bonus", 0)) if result.get("credited", false) else 0
 	return result
 

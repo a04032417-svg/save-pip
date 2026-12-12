@@ -29,13 +29,13 @@ static func row(id: String) -> Dictionary:
 static func refusal(id: String, owned: Array, salvage: int) -> String:
 	var r := row(id)
 	if r.is_empty():
-		return "unknown upgrade"
+		return SketchLang.t("unknown upgrade")
 	if owned.has(id):
-		return "already built"
+		return SketchLang.t("already built")
 	if not String(r["requires"]).is_empty() and not owned.has(r["requires"]):
-		return "needs " + String(row(r["requires"]).get("name", r["requires"]))
+		return SketchLang.t("needs %s") % SketchLang.t(String(row(r["requires"]).get("name", r["requires"])))
 	if salvage < int(r["cost"]):
-		return "needs %d salvage" % int(r["cost"])
+		return SketchLang.t("needs %d salvage") % int(r["cost"])
 	return ""
 
 ## Gadget tuning for a round, from the upgrades the airship owns. Unknown ids are ignored so an

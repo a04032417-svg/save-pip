@@ -201,6 +201,7 @@ func _deploy_decoy_at(cursor: Vector2) -> void:
 	var hit := _raycast_cursor(cursor)
 	if not hit.is_empty():
 		request_decoy(hit["position"])
+		SketchFeats.drew("decoy")
 
 # SS-F6 owns the ping and its replication. Give it the same ground hit and snap target
 # it uses for mouse pings, with a screen position suitable for touch or a controller.
@@ -270,6 +271,7 @@ func _end_input_stroke(cursor: Vector2) -> void:
 			show_note("Recharging...")
 		elif guess != "":
 			_local_sent[guess] = Time.get_ticks_msec()
+			SketchFeats.drew(guess) # SS-F8a: Chalk Master
 		else:
 			var why := stroke_note(classify_stroke(simple, drawer))
 			if not why.is_empty():
@@ -344,7 +346,15 @@ func tick_preview(delta: float, drawer: Vector3, now_msec: int) -> String:
 
 ## SS-F1 (Codex #14): every gadget the host can build has a cooldown here, so lantern, hook, slick
 ## and spring strokes get the same live recognition and "recharging" feedback as the others.
+## The recharge the host gives a gadget a peer just built: none in the practice cove (SS-F7c).
+func _recharge(peer_id: int, seconds: float) -> float:
+	if Net.lobby_enabled and Lobby.practice:
+		return 0.0
+	return SketchHeroes.cooldown(players_root, peer_id, seconds) # SS-F8a: the Mage recharges faster
+
 func cooldown_for(kind: String) -> float:
+	if Net.lobby_enabled and Lobby.practice:
+		return 0.0 # SS-F7c: chalk recharges at once in the practice cove
 	var cooldowns := {"bridge": BRIDGE_COOLDOWN, "decoy": DECOY_COOLDOWN, "shield": SHIELD_COOLDOWN,
 		"ramp": RAMP_COOLDOWN, "slick": GROUND_GADGET_COOLDOWN, "spring": GROUND_GADGET_COOLDOWN,
 		"lantern": LANTERN_COOLDOWN, "hook": hook_cooldown}
@@ -553,7 +563,7 @@ func validate_and_spawn_stroke(peer_id: int, points: PackedVector3Array) -> Dict
 		if not note.is_empty():
 			if peer_id == Net.my_id():
 				show_note(note)
-			elif peer_id > 1:
+			elif peer_id > 1 and multiplayer.get_peers().has(peer_id): # bots have no screen (SS-F9)
 				_rpc_stroke_note.rpc_id(peer_id, note)
 	last_refusal = ""
 	return result
@@ -594,7 +604,7 @@ func _rpc_stroke_note(note: String) -> void:
 
 ## Shown next to the pointer for a moment.
 func show_note(note: String) -> void:
-	last_note = note
+	last_note = note # English (it may have come from the host); shown in this player's language below
 	_note_time = NOTE_SECONDS
 	if _note_label == null and is_inside_tree():
 		var layer := CanvasLayer.new()
@@ -608,7 +618,7 @@ func show_note(note: String) -> void:
 		_note_label.add_theme_color_override("font_color", Color("#ffb4a8"))
 		layer.add_child(_note_label)
 	if _note_label != null:
-		_note_label.text = note
+		_note_label.text = SketchLang.t(note)
 		_note_label.position = get_viewport().get_mouse_position() + Vector2(18, 4)
 		_note_label.modulate.a = 1.0
 		_note_label.visible = true
@@ -658,7 +668,7 @@ func _fire_hook(peer_id: int, anchor_pos: Vector3) -> bool:
 	var drawer := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D if players_root != null else null
 	if drawer == null:
 		return false
-	cooldowns[cd_key] = hook_cooldown
+	cooldowns[cd_key] = _recharge(peer_id, hook_cooldown)
 	if drawer is PlayerCharacter:
 		(drawer as PlayerCharacter).begin_hook(anchor_pos)
 	spawner.spawn({"kind": "hook", "name": "Hook_%d_%d" % [peer_id, Time.get_ticks_usec()],
@@ -676,6 +686,8 @@ func _drawer_position(peer_id: int) -> Vector3:
 	if players_root == null:
 		return Vector3.INF
 	var player := players_root.get_node_or_null("Player_%d" % peer_id) as Node3D
+	if player == null:
+		player = players_root.get_node_or_null("Bot_%d" % peer_id) as Node3D # SS-F9: the Guard draws too
 	return player.global_position if player != null else Vector3.INF
 
 ## "floor" if ground or chalk lies under the point, otherwise "gap".
@@ -708,7 +720,7 @@ func _spawn_capped(peer_id: int, kind: String, cooldown: float, existing: Array,
 				last_refusal = "someone is on every ramp"
 				return false
 		oldest.queue_free()
-	cooldowns[cd_key] = cooldown
+	cooldowns[cd_key] = _recharge(peer_id, cooldown)
 	data["kind"] = kind
 	data["name"] = "%s_%d_%d" % [kind.capitalize(), peer_id, Time.get_ticks_usec()]
 	spawner.spawn(data)
@@ -757,7 +769,7 @@ func _validate_and_spawn_bridge(peer_id: int, start_pos: Vector3, end_pos: Vecto
 			return false
 		free_one.queue_free()
 
-	cooldowns[cd_key] = BRIDGE_COOLDOWN
+	cooldowns[cd_key] = _recharge(peer_id, BRIDGE_COOLDOWN)
 	var bridge_name: String = "Bridge_%d" % (existing.size() + 1)
 	spawner.spawn({
 		"kind": "bridge",
@@ -776,7 +788,7 @@ func _validate_and_spawn_decoy(peer_id: int, world_pos: Vector3) -> bool:
 	if existing.size() >= MAX_DECOYS:
 		existing[0].queue_free()
 
-	cooldowns[cd_key] = DECOY_COOLDOWN
+	cooldowns[cd_key] = _recharge(peer_id, DECOY_COOLDOWN)
 	var decoy_name: String = "Decoy_%d" % (existing.size() + 1)
 	spawner.spawn({
 		"kind": "decoy",
