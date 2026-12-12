@@ -18,6 +18,7 @@ extends MultiplayerPeerExtension
 ##   SILENCE seconds is gone, even when the relay never says so (an unclean disconnect).
 
 const FLUSH_HZ := 30.0
+const FLUSH_INTERVAL := 1.0 / FLUSH_HZ
 const KEEPALIVE := 1.0
 const SILENCE := 8.0
 const HELLO_EVERY := 1.0
@@ -57,7 +58,7 @@ var _parts := {} # Godot id -> bytes of a packet still arriving in parts
 var _inbox: Array = [] # [from, channel, mode, bytes]
 var _out := StreamPeerBuffer.new()
 var _batch := 0
-var _flushed_at := -INF
+var _next_flush_at := -INF
 var _sent_at := -INF
 var _hello_at := -INF
 var _started_at := 0.0
@@ -184,8 +185,8 @@ func _poll() -> void:
 			_hello_at = now
 			_send("hi", {}, SketchRelay.HOST)
 		return
-	if _out.get_size() > 0 and now - _flushed_at >= 1.0 / FLUSH_HZ - 0.002: # 2 ms slack: frame times jitter
-		_flush()
+	if _out.get_size() > 0 and now >= _next_flush_at:
+		_flush(true)
 	elif now - _sent_at >= KEEPALIVE:
 		_send("k", {}, SketchRelay.OTHERS if _host else SketchRelay.HOST)
 	for id: int in _heard.keys():
@@ -220,7 +221,7 @@ func _disconnect_peer(peer: int, _force: bool) -> void:
 
 # --- relay side ---
 
-func _flush() -> void:
+func _flush(paced: bool = false) -> void:
 	if _out.get_size() == 0:
 		return
 	_batch += 1
@@ -233,7 +234,12 @@ func _flush() -> void:
 		data["b"] = Marshalls.raw_to_base64(raw)
 	_send("p", data, SketchRelay.OTHERS if _host else SketchRelay.HOST)
 	_out.clear()
-	_flushed_at = clock.call()
+	var now: float = clock.call()
+	# Carry frame-rounding delay into the next interval without banking idle time.
+	if paced and now - _next_flush_at < FLUSH_INTERVAL:
+		_next_flush_at += FLUSH_INTERVAL
+	else:
+		_next_flush_at = now + FLUSH_INTERVAL
 
 func _send(type: String, data: Dictionary, to: String) -> void:
 	if _host and to == SketchRelay.OTHERS and _peers.is_empty():
