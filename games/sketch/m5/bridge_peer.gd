@@ -26,8 +26,12 @@ const CHUNK := 36000 # raw bytes per batch: about 48 KB of base64, under the rel
 const PART_WHOLE := 0
 const PART_MORE := 1
 const FRAME_HEADER := 11
-# A batch can cross CHUNK when it appends one final fragment before flushing.
-const MAX_BATCH_BYTES := CHUNK * 2 + FRAME_HEADER
+const MAX_BATCH_BYTES := CHUNK + FRAME_HEADER
+# Leave headroom for the SDK envelope and control traffic.
+const SEND_BURST := 28.0
+const SEND_REFILL := 50.0
+const BYTE_BURST := 65000.0
+const BYTE_REFILL := 65536.0
 ## A packet still arriving in parts may not grow past this (Gemini on #57): a peer sending parts that
 ## never end is dropped instead of filling memory. The game's largest packet is far smaller.
 const MAX_PACKET := 1 << 22
@@ -57,6 +61,11 @@ var _last_batch := {} # relay id -> last batch number
 var _parts := {} # Godot id -> bytes of a packet still arriving in parts
 var _inbox: Array = [] # [from, channel, mode, bytes]
 var _out := StreamPeerBuffer.new()
+var _pending: Array[Dictionary] = []
+var _pending_bytes := 0
+var _send_credit := SEND_BURST
+var _byte_credit := BYTE_BURST
+var _budget_at := 0.0
 var _batch := 0
 var _next_flush_at := -INF
 var _sent_at := -INF
@@ -80,6 +89,7 @@ func start(room: SketchRelay, host: bool) -> void:
 	relay = room
 	_host = host
 	_started_at = clock.call()
+	_budget_at = _started_at
 	relay.message.connect(_on_message)
 	relay.player_left.connect(_on_player_left)
 	relay.host_changed.connect(_on_host_changed)
@@ -154,6 +164,9 @@ func _get_packet_script() -> PackedByteArray:
 func _put_packet_script(buffer: PackedByteArray) -> Error:
 	if _status != MultiplayerPeer.CONNECTION_CONNECTED:
 		return ERR_UNCONFIGURED
+	# Reject new work before accepting any of it if the waiting queue is full.
+	if _pending_bytes + (_out.get_size() + buffer.size()) * 2 > MAX_PACKET * 3:
+		return ERR_OUT_OF_MEMORY
 	packets_out += 1
 	var target := _target if _host else 1
 	# One part per CHUNK bytes (at least one, for an empty packet): a bounded loop (Gemini on #57).
@@ -161,6 +174,8 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 	for part in parts:
 		var offset := part * CHUNK
 		var length := mini(CHUNK, buffer.size() - offset)
+		if _out.get_size() + FRAME_HEADER + length > MAX_BATCH_BYTES:
+			_flush()
 		_out.put_32(target)
 		_out.put_u8(_channel)
 		_out.put_u8(_mode)
@@ -185,6 +200,7 @@ func _poll() -> void:
 			_hello_at = now
 			_send("hi", {}, SketchRelay.HOST)
 		return
+	_drain_pending(now)
 	if _out.get_size() > 0 and now >= _next_flush_at:
 		_flush(true)
 	elif now - _sent_at >= KEEPALIVE:
@@ -232,14 +248,34 @@ func _flush(paced: bool = false) -> void:
 		data["z"] = Marshalls.raw_to_base64(compressed)
 	else:
 		data["b"] = Marshalls.raw_to_base64(raw)
-	_send("p", data, SketchRelay.OTHERS if _host else SketchRelay.HOST)
 	_out.clear()
 	var now: float = clock.call()
+	if not _host or not _peers.is_empty():
+		var charge := JSON.stringify(data).to_utf8_buffer().size() + 64
+		_pending.append({"data": data, "charge": charge})
+		_pending_bytes += charge
+		_drain_pending(now)
 	# Carry frame-rounding delay into the next interval without banking idle time.
 	if paced and now - _next_flush_at < FLUSH_INTERVAL:
 		_next_flush_at += FLUSH_INTERVAL
 	else:
 		_next_flush_at = now + FLUSH_INTERVAL
+
+func _drain_pending(now: float) -> void:
+	var elapsed := maxf(now - _budget_at, 0.0)
+	_budget_at = now
+	_send_credit = minf(SEND_BURST, _send_credit + elapsed * SEND_REFILL)
+	_byte_credit = minf(BYTE_BURST, _byte_credit + elapsed * BYTE_REFILL)
+	while not _pending.is_empty():
+		var next := _pending[0]
+		var charge: int = next["charge"]
+		if _send_credit < 1.0 or _byte_credit < charge:
+			return
+		_pending.pop_front()
+		_pending_bytes -= charge
+		_send_credit -= 1.0
+		_byte_credit -= charge
+		_send("p", next["data"], SketchRelay.OTHERS if _host else SketchRelay.HOST)
 
 func _send(type: String, data: Dictionary, to: String) -> void:
 	if _host and to == SketchRelay.OTHERS and _peers.is_empty():
@@ -392,3 +428,5 @@ func _release() -> void:
 	_inbox.clear()
 	_parts.clear()
 	_out.clear()
+	_pending.clear()
+	_pending_bytes = 0
