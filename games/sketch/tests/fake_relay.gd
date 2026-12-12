@@ -7,6 +7,7 @@ extends RefCounted
 var players: Array[Endpoint] = []
 var host := ""
 var jitter := true
+var enforce_budget := false
 var _queue: Array = [] # [due, receiver, from, type, data]
 var _last_due := {} # "from>to" -> due
 var _now := 0.0
@@ -18,6 +19,12 @@ class Endpoint extends SketchRelay:
 	var alive := true
 	var left := false
 	var sent := 0
+	var refused := 0
+	var largest_raw := 0
+	var largest_compressed := 0
+	var _message_tokens := 30.0
+	var _byte_tokens := 71680.0
+	var _credit_at := 0.0
 
 	func my_id() -> String:
 		return id
@@ -30,6 +37,22 @@ class Endpoint extends SketchRelay:
 
 	func send(type: String, data: Dictionary, to: String) -> void:
 		if alive and not left:
+			var bytes := JSON.stringify(data).to_utf8_buffer().size()
+			if data.has("b"):
+				largest_raw = maxi(largest_raw, bytes)
+			elif data.has("z"):
+				largest_compressed = maxi(largest_compressed, bytes)
+			if hub.enforce_budget:
+				var now: float = hub._now
+				var elapsed := maxf(now - _credit_at, 0.0)
+				_credit_at = now
+				_message_tokens = minf(30.0, _message_tokens + elapsed * 50.0)
+				_byte_tokens = minf(71680.0, _byte_tokens + elapsed * 65536.0)
+				if bytes > 65536 or _message_tokens < 1.0 or _byte_tokens < bytes:
+					refused += 1
+					return
+				_message_tokens -= 1.0
+				_byte_tokens -= bytes
 			sent += 1
 			hub.post(id, type, data, to)
 

@@ -20,6 +20,7 @@ func _run() -> void:
 	_handshake_and_targets()
 	_large_packet_and_budget()
 	_fast_frame_budget()
+	_fragment_budget()
 	_stress_and_cut_parts()
 	_duplicates_and_damage()
 	_departures()
@@ -157,6 +158,40 @@ func _fast_frame_budget() -> void:
 			var calls: int = peers[seat].sent_messages - before[seat]
 			_check(calls <= int(30 * duration) + 1, "seat %d at %d fps stays under 30 sends/s (%d calls)" % [seat, int(fps), calls])
 
+func _fragment_budget() -> void:
+	var room := _room(3)
+	var hub = room[0]
+	hub.enforce_budget = true
+	var peers: Array = room[1]
+	var host: SketchBridgePeer = peers[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31415
+	var edges: Array[PackedByteArray] = []
+	for length in [SketchBridgePeer.CHUNK - SketchBridgePeer.FRAME_HEADER - 1, 100000]:
+		var packet := PackedByteArray()
+		packet.resize(length)
+		for i in length:
+			packet[i] = rng.randi_range(0, 255)
+		edges.append(packet)
+	var repeated := PackedByteArray()
+	repeated.resize(SketchBridgePeer.CHUNK)
+	edges.append(repeated)
+	_step(hub, peers, 0.5)
+	host.set_target_peer(0)
+	for packet in edges:
+		_check(host.put_packet(packet) == OK, "relay queues the complete packet")
+	_step(hub, peers, 4.0)
+	var endpoint = hub.players[0]
+	_check(endpoint.refused == 0, "large reliable bursts stay within both SDK buckets")
+	_check(endpoint.largest_raw > 0 and endpoint.largest_raw <= 65536, "raw frames fit the SDK envelope")
+	_check(endpoint.largest_compressed > 0 and endpoint.largest_compressed <= 65536, "compressed frames fit the SDK envelope")
+	for i in range(1, peers.size()):
+		var got := _drain(peers[i])
+		var delivered := got.size() == edges.size()
+		for j in range(mini(got.size(), edges.size())):
+			delivered = delivered and got[j][2] == edges[j]
+		_check(delivered, "guest %d gets all queued packets in order" % i)
+
 ## Gemini on #57: a flood of packets keeps order and the message bound; a host cut off in the
 ## middle of a large packet leaves the guest with nothing half-read, and the guest gives up.
 func _stress_and_cut_parts() -> void:
@@ -222,6 +257,10 @@ func _duplicates_and_damage() -> void:
 	_check(guest.get_available_packet_count() == 0, "a frame longer than its batch is not read")
 	endpoint.message.emit("stranger", "p", {"s": 100, "b": Marshalls.raw_to_base64(frame.data_array)})
 	_check(guest.get_available_packet_count() == 0, "a guest ignores anyone but its host")
+	endpoint.message.emit("h0st", "p", {"s": 100, "b": false})
+	_check(guest.get_available_packet_count() == 0, "a non-string batch body is rejected")
+	endpoint.message.emit("h0st", "p", {"s": 100, "b": Marshalls.raw_to_base64(frame.data_array)})
+	_check(_drain(guest).size() == 1, "a rejected body leaves valid retry sequencing intact")
 	# Parts that never end: the host drops that guest instead of growing a packet without limit.
 	var gone := []
 	host.peer_disconnected.connect(func(id): gone.append(id))
