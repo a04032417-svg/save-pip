@@ -113,10 +113,12 @@ func _large_packet_and_budget() -> void:
 	for i in big.size():
 		big[i] = (i * 31 + 7) % 256
 	guest.set_target_peer(1)
+	var bytes_before := guest.sent_bytes
 	guest.put_packet(big)
 	_step(hub, peers, 0.5)
 	var got := _drain(host)
 	_check(got.size() == 1 and got[0][2] == big, "a 100 KB packet arrives whole, in parts under the relay's message size")
+	_check(guest.sent_bytes - bytes_before < big.size() / 2, "a repetitive multipart packet uses less than half its raw bytes on the relay")
 	# A busy raid: the host sends 3 packets every frame at 60 fps for 4 s.
 	var before := host.sent_messages
 	var start := float(_t.now)
