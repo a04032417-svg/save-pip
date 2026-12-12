@@ -19,6 +19,7 @@ func _check(ok: bool, what: String) -> void:
 func _run() -> void:
 	_handshake_and_targets()
 	_large_packet_and_budget()
+	_fast_frame_budget()
 	_stress_and_cut_parts()
 	_duplicates_and_damage()
 	_departures()
@@ -34,11 +35,11 @@ func _peer(endpoint: SketchRelay, host: bool) -> SketchBridgePeer:
 	peer.start(endpoint, host)
 	return peer
 
-## Advances time in 1/60 s frames: deliver, then poll every peer.
-func _step(hub, peers: Array, seconds: float, each_frame: Callable = Callable()) -> void:
-	var frames := int(round(seconds * 60.0))
+## Advances fake time: deliver, then poll every peer.
+func _step(hub, peers: Array, seconds: float, each_frame: Callable = Callable(), fps: float = 60.0) -> void:
+	var frames := int(round(seconds * fps))
 	for i in frames:
-		_t.now = float(_t.now) + 1.0 / 60.0
+		_t.now = float(_t.now) + 1.0 / fps
 		hub.tick(_t.now)
 		if each_frame.is_valid():
 			each_frame.call()
@@ -133,6 +134,28 @@ func _large_packet_and_budget() -> void:
 	before = host.sent_messages
 	_step(hub, peers, 5.0)
 	_check(host.sent_messages - before <= 6 and guest.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED, "a quiet room sends only keepalives and stays connected")
+
+func _fast_frame_budget() -> void:
+	var room := _room(3)
+	var hub = room[0]
+	var peers: Array = room[1]
+	var before := PackedInt32Array()
+	var duration := 10.0
+	var packet := PackedByteArray([1, 2, 3, 4])
+	for fps in [60.0, 95.0, 144.0]:
+		_step(hub, peers, 0.5)
+		before.clear()
+		for peer: SketchBridgePeer in peers:
+			before.append(peer.sent_messages)
+		var frame := func():
+			for peer: SketchBridgePeer in peers:
+				peer.set_target_peer(0)
+				peer.put_packet(packet)
+				_drain(peer)
+		_step(hub, peers, duration, frame, fps)
+		for seat in peers.size():
+			var calls: int = peers[seat].sent_messages - before[seat]
+			_check(calls <= int(30 * duration) + 1, "seat %d at %d fps stays under 30 sends/s (%d calls)" % [seat, int(fps), calls])
 
 ## Gemini on #57: a flood of packets keeps order and the message bound; a host cut off in the
 ## middle of a large packet leaves the guest with nothing half-read, and the guest gives up.
